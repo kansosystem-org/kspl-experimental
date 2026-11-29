@@ -308,7 +308,9 @@ impl sema_type_env.Env
         ret_id: = ret_node.type_id
         if !r.is_pointer(ret_id)
             return false
-        return r.strip_const(r.strip_ptr(ret_id)) == r.strip_const(node.type_id)
+        // **Compare with aliases resolved**: `first<|Count|>` over a `T[]`, with `typedef Count =
+        // I32`, read the two sides as two types, and lowering then stopped the compiler.
+        return r.get_clean_real_type(r.strip_ptr(ret_id)) == r.get_clean_real_type(node.type_id)
 
     // ==========================================
     // **Whether a node names a place** ("Places, and the rules for when they may be written" in

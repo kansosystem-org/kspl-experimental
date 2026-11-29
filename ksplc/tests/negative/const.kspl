@@ -369,3 +369,16 @@ const LIMIT: I32 = 10
 fn main(): I32
   count += LIMIT
   return count + limit
+// ==== case priv_const_in_a_size
+//< Another file's `priv` constant is refused in a size, as in a value
+//< An array's length folds quietly first, so the refusal once went unsaid there, and a buffer
+//< followed a constant its file may change.
+// EXPECT: priv_const_in_a_size.kspl:8:14: error: cannot access symbol 'MAX_ALIGN'
+// EXPECT: priv_const_in_a_size.kspl:11:12: error: cannot access symbol 'ALLOC_HEADER_SIZE'
+import "std/mem"
+
+priv $g: I32[mem.MAX_ALIGN] = ::{}
+
+fn main(): I32
+    x: I32[mem.ALLOC_HEADER_SIZE] = ::{}
+    return I32::x.len + I32::g.len

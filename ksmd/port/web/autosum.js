@@ -9,12 +9,16 @@ function ksmdAutosum(ks) {
   const FUNCTIONS = { "autosum-sum": "sum", "autosum-average": "average", "autosum-count": "count",
     "autosum-max": "max", "autosum-min": "min" };
   const wrapOf = (block) => ks.view.blocks()[block];
-  const isNumber = (v) => !!v && v[0] === ks.CELL.NUMBER;
+  // What each function totals: count, max and min take dates too, as their own rules do, so a
+  // column of dates finds its range; in a sum or an average a date is `#VALUE!`.
+  const DATED = new Set(["count", "max", "min"]);
+  const totals = (fn) => (v) => !!v && (v[0] === ks.CELL.NUMBER || (DATED.has(fn) && v[0] === ks.CELL.DATE));
   const isEmpty = (v) => !v || v[0] === ks.CELL.EMPTY;
   const at = (column, row) => `${ks.table.letters(column)}${row + 1}`;
 
   function one(c, fn) {
     const values = wrapOf(c.block).values;
+    const isNumber = totals(fn);
     let range = "";
     if (values.slice(0, c.row).some((row) => isNumber(row[c.column]))) {
       range = `${at(c.column, 0)}:${at(c.column, c.row - 1)}`;
@@ -30,6 +34,7 @@ function ksmdAutosum(ks) {
   // which the table gains where it ends. A row under it that holds a value is never written over.
   function many(r, fn) {
     const values = wrapOf(r.block).values;
+    const isNumber = totals(fn);
     const first = Math.max(r.r1, 0);
     const columns = Array.from({ length: r.c2 - r.c1 + 1 }, (_, k) => r.c1 + k);
     const lastEmpty = r.r2 > first && columns.every((c) => isEmpty(values[r.r2][c]));
@@ -42,7 +47,8 @@ function ksmdAutosum(ks) {
     const row = columns.map((c) => (values.slice(first, end + 1).some((line) => isNumber(line[c])) ?
       `=${fn}(${at(c, first)}:${at(c, end)})` : ""));
     if (row.every((t) => t === "")) {
-      ks.say("The range holds no numbers to total.");
+      ks.say(DATED.has(fn) ? "The range holds no numbers or dates to total." :
+        "The range holds no numbers to total.");
       return null;
     }
     return ks.act("ksmd_web_paste_cells", r.block, target, r.c1, ks.put(JSON.stringify([row])));

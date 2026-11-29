@@ -311,7 +311,7 @@ function ksmdFind(ks) {
   box.addEventListener("compositionend", () => refresh(true));
   matchCase.addEventListener("change", () => refresh(true));
   bar.addEventListener("keydown", (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (ks.imeKey(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       close();

@@ -362,7 +362,7 @@ function ksmdCellBox(ks, table) {
   }
 
   function keys(e) {
-    if (!open || e.isComposing) return;
+    if (!open || ks.imeKey(e)) return;
     const { block, row, column } = open;
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       // The cell stays open, so each press moves the edge one more step.

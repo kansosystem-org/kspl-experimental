@@ -251,7 +251,10 @@ priv fn read_capped(path: U8[], cap: Sz, cut: Bool$@, arena: Arena$@): U8$[]? //
     //< A longer file sets `cut`: one byte past the cap is read to tell.
     //< Caution: **Keep the cap** (`io.read_file_capped`): even a child that writes forever stops at
     //< it.
-    got: = io.read_file_capped(path, cap + 1 if cap >= 0 else 0, arena) catch
+    // **One past `SZ_MAX` wraps below zero**, which reads nothing: a cap meaning "keep it all"
+    // then lost the whole output with no flag set.
+    probe: = 0 if cap < 0 else cap if cap == mem.SZ_MAX else cap + 1
+    got: = io.read_file_capped(path, probe, arena) catch
         return .none
     if got.len > cap
         cut$ = true

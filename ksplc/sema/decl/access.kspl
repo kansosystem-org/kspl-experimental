@@ -877,6 +877,13 @@ impl Sema_ctx
         else
             out.s(sym.name)
 
+    fn may_reach(r: Self@, sym: Sema_symbol$@): Bool //< whether this file may name sym
+        //< The test `check_visibility_and_mark_used` reports on, for a caller that must also stop.
+        defined_in: = sym.get_defined_in()
+        return defined_in.len == 0 || defined_in.equals(r.file_name) ||
+            r.is_exempt_generic_reference(sym, defined_in) ||
+            r.vis_allows_here(sym.vis, defined_in)
+
     fn check_visibility_and_mark_used(r: Self$@, sym: Sema_symbol$@, loc: Ast_node$@)
         defined_in: = sym.get_defined_in()
         if defined_in.len == 0 || defined_in.equals(r.file_name)

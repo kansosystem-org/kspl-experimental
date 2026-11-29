@@ -418,7 +418,7 @@ fn main()
 // EXPECT: [W0107] 'close' releases the receiver
 // EXPECT: [W0107] 'free' releases the receiver
 // EXPECT: [W0107] 'destroy' releases the receiver
-// EXPECT: [W0107] 'teardown' releases the receiver, but its type does not conform to 'Manual_free'. Use-after-free is therefore not tracked. Add 'impl H: Manual_free {}' and spell the method 'free'. 'free' returns nothing and cannot fail
+// EXPECT: [W0107] 'teardown' releases the receiver, but its type does not conform to 'Manual_free'. Use-after-free is therefore not tracked. Move the method into an 'impl H: Manual_free' block, spelled 'free'. 'free' returns nothing and cannot fail
 // EXPECT: [W0107] 'dispose' releases its first parameter
 // EXPECT-NOT: [W0107] 'take'
 // EXPECT-NOT: [W0107] 'clear'
@@ -772,12 +772,14 @@ fn main()
 //< [W0110] A container's `Self$@` method keeps a trait value made from local storage
 //< `xs.push(sq)` makes the trait value from `sq` with no `@` written, and the list keeps its
 //< address. Behind a pointer, in a global, or in a local of an outer block, the list outlives
-//< `sq`. **Four must stay silent**: a list in the same block as `sq`, a pointer upcast, a call that
+//< `sq`, and a trait value bound to a local first takes the trait's advice, not a slice's.
+//< **Four must stay silent**: a list in the same block as `sq`, a pointer upcast, a call that
 //< only reads (`show(sq)`), and a `Self$@` method of a type that holds no `Shape`.
-// EXPECT: trait_value_kept_by_container.kspl:27:11: warning: [W0110]
-// EXPECT: trait_value_kept_by_container.kspl:31:17: warning: [W0110]
-// EXPECT: trait_value_kept_by_container.kspl:37:13: warning: [W0110]
-// EXPECT: 0 error(s), 3 warning(s)
+// EXPECT: trait_value_kept_by_container.kspl:29:11: warning: [W0110]
+// EXPECT: trait_value_kept_by_container.kspl:33:17: warning: [W0110]
+// EXPECT: trait_value_kept_by_container.kspl:39:13: warning: [W0110]
+// EXPECT: trait_value_kept_by_container.kspl:55:11: warning: [W0110] This call can keep a trait value
+// EXPECT: 0 error(s), 4 warning(s)
 import "std/ds" { List }
 import "std/mem" { Arena }
 
@@ -818,6 +820,11 @@ impl Painter
 priv fn show(s: Shape): I32
   return s.area()
 
+priv fn through_local(xs: List<|Shape|>$@)
+  sq: = Sq::{ .n = 7 }
+  sh: Shape = sq
+  xs.push(sh)
+
 priv fn silent(arena: Arena$@): I32
   sq: = Sq::{ .n = 5 }
   $xs: = List<|Shape|>(arena)
@@ -832,6 +839,54 @@ fn main()
   g_shapes = arena.create(List<|Shape|>(arena))
   $xs: = List<|Shape|>(arena)
   into_param(xs@)
+  through_local(xs@)
   into_global()
   _n: = into_outer_local(arena)
   _m: = silent(arena)
+// ==== case slice_kept_by_container
+//< [W0110] A container's `Self$@` method keeps a slice over a local array or a run
+//< A run's array ends with its block, and each pass of a loop writes over it. So every record a
+//< loop pushes holds the last pass's elements. **Three must stay silent**: elements copied into
+//< the arena first, a list in the same block as the run, and a map that a key over a local buffer
+//< only reaches: no guess refuses returning it.
+// EXPECT: slice_kept_by_container.kspl:17:15: warning: [W0110]
+// EXPECT: slice_kept_by_container.kspl:28:16: warning: [W0110]
+// EXPECT: 0 error(s), 2 warning(s)
+import "std/ds" { List, Map }
+import "std/mem" { Arena }
+
+struct Job
+  argv: U8[][]
+
+priv fn from_runs(jobs: List<|Job|>$@)
+  for name in U8[][]::{ "a", "b" }
+    jobs.push(Job::{ .argv = U8[][]::{ "x", name } })
+
+priv fn from_copies(jobs: List<|Job|>$@, arena: Arena$@)
+  for name in U8[][]::{ "a", "b" }
+    $argv: = List<|U8[]|>(arena)
+    argv.push_all(U8[][]::{ "x", name })
+    jobs.push(Job::{ .argv = argv.slice() })
+
+priv fn from_buffers(names: List<|U8[]|>$@)
+  for _i in Range.asc(2)
+    $buf: U8[4] = ::{}
+    names.push(U8[]::buf)
+
+priv fn keyed(arena: Arena$@): Map<|U8[], I32|>
+  $m: = Map<|U8[], I32|>(arena)
+  $buf: U8[2] = ::{}
+  buf[0] = 'a'
+  _gone: = m.remove(U8[]::buf)
+  return m
+
+fn main()
+  defer arena: = Arena(4096)
+  $jobs: = List<|Job|>(arena)
+  from_runs(jobs@)
+  from_copies(jobs@, arena)
+  $names: = List<|U8[]|>(arena)
+  from_buffers(names@)
+  $same: = List<|Job|>(arena)
+  same.push(Job::{ .argv = U8[][]::{ "x" } })
+  _m: = keyed(arena)

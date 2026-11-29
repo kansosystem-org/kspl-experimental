@@ -306,6 +306,45 @@ function ksmdCommands(ks) {
     return !!el && el.classList.contains("wrap");
   };
 
+  // What is on where the person works, for each command in `STATED` (`commands.js`): the chosen
+  // cell's look and its column's, or the look of the text at the caret. Read from the page as
+  // drawn, so asking costs no call into the editor.
+  ks.stateNow = () => {
+    const on = {};
+    for (const name of Object.keys(STATED)) on[name] = false;
+    const c = ks.where === "cell" ? chosen() : null;
+    if (c) {
+      const wrap = ks.view.blocks()[c.block];
+      const el = wrap.querySelector(`[data-r="${c.row}"][data-c="${c.column}"]`);
+      if (el) {
+        const align = el.classList.contains("across") ? "across" : el.style.textAlign;
+        for (const [name, value] of Object.entries(aligns)) on[name] = align === value;
+        on["wrap-text"] = el.classList.contains("wrap");
+        // The format in use: the cell's own, else its column's. General and the plain date are
+        // one state, as calculated, so General alone is ticked for it.
+        const format = (el.dataset.format || (wrap.columnFormats || [])[c.column] || "").split(":")[0];
+        const formats = { "": "format-none", general: "format-none", number: "format-number",
+          grouped: "format-grouped", percent: "format-percent", currency: "format-currency",
+          date: "format-date-slash" };
+        if (formats[format]) on[formats[format]] = true;
+        for (const name of Object.keys(on).filter((n) => n.startsWith("size-"))) {
+          on[name] = el.style.fontSize === (name === "size-default" ? "" : `${name.slice(5)}pt`);
+        }
+      }
+      on["column-rows"] = wrap.rowColours === c.column;
+      on["column-merge"] = (wrap.merged || []).includes(c.column);
+      return on;
+    }
+    const h = ks.where === "cell" ? null : ks.here;
+    if (!h) return on;
+    for (const [name, k] of Object.entries(marks)) on[name] = h.m[k] === 1;
+    for (const name of ["bullets", "numbers", "checks", "quote"]) on[name] = isOn(name, h);
+    for (const [name, value] of Object.entries(aligns)) on[name] = h.a === value;
+    const kind = h.k === "heading" ? `h${h.l}` : { paragraph: "p", code: "c" }[h.k];
+    if (kind) on[kind] = true;
+    return on;
+  };
+
   // An open cell's edit is taken before the browser prints, also when Ctrl+P prints. The printed
   // page's header shows the time of this print (`@top-left` in `print.css`).
   window.addEventListener("beforeprint", () => {
@@ -437,9 +476,12 @@ function ksmdCommands(ks) {
   const MARKS = new Set(["strong", "emphasis", "code", "link"]);
   ks.enableTable = () => {
     const c = chosen();
+    const on = ks.stateNow();
     ks.showRedo();
     for (const el of document.querySelectorAll(".menu [data-cmd], .quick [data-cmd]")) {
       const name = el.dataset.cmd;
+      // A menu item is ticked, and a tool pressed in, where its look is on.
+      if (name in on) el.setAttribute(el.closest(".quick") ? "aria-pressed" : "aria-checked", String(on[name]));
       if (name === "undo") {
         el.disabled = ks.readOnly || !ks.canUndo;
         continue;

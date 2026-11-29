@@ -60,6 +60,7 @@ function ksmdCatalog(ks) {
     group.addEventListener("change", () => fill(null));
     // The arrow keys in the search box move in the list, as in a combo box; Enter inserts.
     search.addEventListener("keydown", (e) => {
+      if (ks.imeKey(e)) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         const to = names.selectedIndex + (e.key === "ArrowDown" ? 1 : -1);

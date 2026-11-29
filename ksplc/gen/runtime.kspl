@@ -109,14 +109,30 @@ fn write_decls($out: Writer): Writer //<
 /* Puts handler on sig for every delivery, and returns the handler before it (or SIG_ERR). It is
    hosted.c's kspl_signal on POSIX. C's signal() under -std=c99 is System V's: the first delivery
    puts the default back, so a second signal ends the program. SA_RESTART makes a read or write
-   that a signal cuts short go on, in C code (stdio, a C library) as well as in the runtime. */
+   that a signal cuts short go on, in C code (stdio, a C library) as well as in the runtime.
+   **A handler it returns is put back whole.** One taken with SA_SIGINFO (the runtime's crash
+   handler, on its own stack) is kept, and given back with its flags: set as a plain handler, it
+   read a siginfo that was never passed, and lost the stack an overflow is reported on. */
+#define KSPL_KEPT_SIGNALS 65 /* every signal number up to Linux's last real-time one; NSIG is
+                                 not in strict C99's headers */
+static struct sigaction kspl_kept_actions[KSPL_KEPT_SIGNALS];
+static int kspl_kept_whole[KSPL_KEPT_SIGNALS];
 __attribute__((unused)) static void (*kspl_sigaction_kept(int sig, void (*handler)(int)))(int) {
     struct sigaction sa, old;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = handler;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_RESTART;
+    if (sig <= 0 || sig >= KSPL_KEPT_SIGNALS) return SIG_ERR;
+    if (kspl_kept_whole[sig] && kspl_kept_actions[sig].sa_handler == handler) {
+        sa = kspl_kept_actions[sig];
+    } else {
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = handler;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = SA_RESTART;
+    }
     if (sigaction(sig, &sa, &old) != 0) return SIG_ERR;
+    if (old.sa_flags & SA_SIGINFO) {
+        kspl_kept_actions[sig] = old;
+        kspl_kept_whole[sig] = 1;
+    }
     return old.sa_handler;
 }
 

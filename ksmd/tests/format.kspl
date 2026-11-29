@@ -51,6 +51,12 @@ priv fn rounding()
     shows("and 1.005 is 1.01", 1.005, "number:2", "1.01")
     shows("12.5% with no places is 13%", 0.125, "percent:0", "13%")
     shows("a carry can add a digit", 9.995, "number:2", "10.00")
+    // **The 15 digits a person reads, as with no format**: the shortest digits of the sum are
+    // 12345678.299999999, the noise of binary floating point.
+    shows("many places show the 15 digits, not the float's noise", 12345678.1 + 0.2, "number:9",
+        "12345678.300000000")
+    shows("and a large number shows its 15 digits, then zeros", 123456789012345678.0, "grouped:0",
+        "123,456,789,012,346,000")
     shows("and a group", 999999.5, "grouped:0", "1,000,000")
     shows("a half below the first place rounds up", 0.005, "number:2", "0.01")
     shows("anything smaller is zero", 0.0049, "number:2", "0.00")
@@ -88,8 +94,8 @@ priv fn edges()
     shows("a small negative number that rounds to zero shows no minus", -0.001, "number:2", "0.00")
     shows("a small number keeps its digits", 1.5e-7, "number:9", "0.000000150")
     shows("a large number is written whole", 1.0e21, "grouped:0", "1,000,000,000,000,000,000,000")
-    shows("its digits past the seventeenth are zeros", 123456789012345678901.0, "grouped:0",
-        "123,456,789,012,345,680,000")
+    shows("its digits past the fifteenth are zeros", 123456789012345678901.0, "grouped:0",
+        "123,456,789,012,346,000,000")
     defer $out: = Str()
     show(1.0e300, fmt("number:0"), out@)
     verdict.check("the largest numbers are written whole too",

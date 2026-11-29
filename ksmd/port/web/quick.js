@@ -61,8 +61,8 @@ function ksmdQuick(ks) {
     render();
   };
 
-  // A command's tool: its icon, with its name and key on pointing. It is ticked where its menu
-  // item is.
+  // A command's tool: its icon, with its name and key on pointing. A View choice is ticked where
+  // its menu item is; a look is pressed in where it is on (`ks.enableTable`).
   function button(name) {
     const { label, key } = COMMAND.get(name);
     const b = ks.button("", null, key ? `${label} (${key})` : label);
@@ -70,7 +70,7 @@ function ksmdQuick(ks) {
     b.setAttribute("aria-label", label);
     b.appendChild(ksmdIcon(name));
     const twin = ks.bar.querySelector(`[data-cmd="${name}"]`);
-    if (twin && twin.hasAttribute("aria-checked")) b.setAttribute("aria-checked", twin.getAttribute("aria-checked"));
+    if (CHECKED[name] && twin) b.setAttribute("aria-checked", twin.getAttribute("aria-checked"));
     return b;
   }
 
@@ -345,21 +345,13 @@ function ksmdQuick(ks) {
     show();
   }
 
-  // What stands at the caret shows on the tools, as in Word: the kind of block in its list, and
-  // each mark, kind of list and alignment pressed where it is on. A chosen cell shows none.
+  // The kind of block at the caret shows in its list, as in Word. The tools pressed in are set
+  // with the menus' ticks (`ks.enableTable`).
   function show() {
     const h = ks.where === "cell" ? null : ks.here;
     const kinds = { paragraph: "p", code: "c", quote: "quote" };
     const kind = !h ? "" : h.k === "heading" ? `h${h.l}` : kinds[h.k] || "";
     for (const sel of bar.querySelectorAll('[data-quick="kind-list"]')) sel.value = kind;
-    const list = !!h && h.k === "list";
-    const on = { emphasis: !!h && h.m[0] === 1, strong: !!h && h.m[1] === 1, code: !!h && h.m[2] === 1,
-      bullets: list && h.o === 0 && h.c === 0, numbers: list && h.o === 1, checks: list && h.c > 0,
-      quote: !!h && h.k === "quote", "align-left": !!h && h.a === "left",
-      "align-center": !!h && h.a === "center", "align-right": !!h && h.a === "right" };
-    for (const el of bar.querySelectorAll("[data-cmd]")) {
-      if (el.dataset.cmd in on) el.setAttribute("aria-pressed", String(on[el.dataset.cmd]));
-    }
   }
 
   // The caret moving in the text asks the editor what stands there, once a frame at most. A
@@ -379,6 +371,8 @@ function ksmdQuick(ks) {
     });
   });
   ks.placeHooks.push(sync);
+  // A command changes the look where the person works.
+  ks.rendered.push(sync);
   ks.rendered.push(sync);
 
   ks.handle("quick-choose", () => choose(), { looks: true });

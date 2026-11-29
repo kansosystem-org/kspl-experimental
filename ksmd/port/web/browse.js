@@ -173,7 +173,7 @@ function ksmdBrowse(local) {
     replacing = null;
   });
   name.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !ks.imeKey(e)) {
       e.preventDefault();
       choose();
     }

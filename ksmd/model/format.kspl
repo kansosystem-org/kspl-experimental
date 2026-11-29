@@ -105,7 +105,10 @@ fn write_format(format: Number_format, out: Str$@) //<
 fn show(number: F64, format: Number_format, out: Str$@) //<
     //< writes a finite number as `format` shows it
     //< A number that rounds to zero shows no minus sign: `-0.00` would read as a value below zero.
+    //< **Its digits are rounded to `SHOWN_DIGITS` first**, as `show_plain`'s are, so a format with
+    //< many places never shows the noise of binary floating point (`12345678.299999999`).
     $d: = digits_of(-number if number < 0.0 else number)
+    cut(d@, SHOWN_DIGITS)
     if format.kind == .percent
         d.point += 2
     cut(d@, d.point + format.places)

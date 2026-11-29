@@ -592,6 +592,13 @@ const sections = {
     check(await td(0, 1) === "12%" && await td(1, 1) === "", "a formula's result shows as a percent; an empty cell stays empty");
     check((await js("ksmd.source()")).includes('| =A1/10000 {format="percent:0"} |'),
       "a format on a chosen cell is that cell's own, written in its braces", await js("ksmd.source()"));
+    const tick = (cmd) => js(`document.querySelector('.menu.context [data-cmd="${cmd}"]').getAttribute('aria-checked')`);
+    check(await tick("format-percent") === "true" && await tick("format-none") === "false",
+      "the right-click menu ticks the chosen cell's own format, Percent");
+    await click('#doc td[data-r="0"][data-c="0"]');
+    check(await tick("format-grouped") === "true" && await tick("format-percent") === "false",
+      "and at a cell with none of its own, its column's: Thousands");
+    await click('#doc td[data-r="0"][data-c="1"]');
     await menu("format-more");
     check(await td(0, 1) === "12.3%", "More decimal places shows one more");
     browser.answerPrompts("jpy");

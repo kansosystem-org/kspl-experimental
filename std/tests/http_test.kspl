@@ -525,6 +525,18 @@ fn test_http_response_length()
     assert(not_mod.body.len == 0 && not_mod.consumed == 48,
         "a 304's Content-Length names the representation, not a body that follows")
 
+    // **An interim answer is passed over** (RFC 9110 §15.2), as the connection's reader does: a
+    // server can send `103 Early Hints` unasked, and read as the answer it would lose the body.
+    hinted: =
+        "HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n\r\nHTTP/1.1 100 \
+            Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"
+    final: = http.parse_response(hinted, arena)
+        catch panic("a 200 after interim answers must parse")
+    assert(final.status == 200 && final.body.equals("hi") && final.consumed == hinted.len,
+        "the interim answers are passed over, and consumed counts them")
+    assert(response_error("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200", arena)
+        .equals("incomplete"), "an answer still arriving after an interim one is incomplete")
+
     // **The answer to a HEAD ends at its head**, whatever it names (RFC 9110 §9.3.2). Read as any
     // answer, it waits for a body that never comes.
     named: = "HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nHTTP/1.1 200 OK\r\n"

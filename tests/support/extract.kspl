@@ -239,9 +239,20 @@ priv fn case_alone(dir: U8[], part: Part, arena: Arena$@) //<
     lost: = make_in(copy, uses, "test", U8[][]::{ "SUITES=" }, arena)
     verdict.check(proof, !lost.exited_with(0), lost.out)
 
+priv const ALONE_LIMIT_MS: I32 = 3600000 //< the limit on one package's whole case run as a child
+    //< A package's whole case on a slow Windows machine ran for over ten minutes, the usual limit.
+
+priv const ALONE_OUTPUT_CAP: Sz = 64 * 1024 * 1024 //< how much of one package's output is kept
+
 fn run(only: U8[], except: U8[][], part: Part): I32 //<
     //< Every package with its own `Makefile`, or only `only`, minus `except`; the suite's exit code
+    //< **A child started for one package is given its folder** as its one argument
+    //< (`side_by_side`), and checks that package alone.
     arena: = harness.begin(64 * 1024 * 1024)
+    args: = sys.args()
+    if args.len == 2
+        case_alone(arena.dup_str(args[1]), part, arena)
+        return ksplc_harness.finish()
     $pkgs: = List<|U8[]|>(arena)
     for dir in packages_with_make(arena)
         $left_out: = false
@@ -253,6 +264,58 @@ fn run(only: U8[], except: U8[][], part: Part): I32 //<
     verdict.check("a package carries its own Makefile", pkgs.len > 0,
         "no top folder holds a Makefile" if only.len == 0
         else arena.text().s("\{only\} holds no Makefile").take())
-    for dir in pkgs
-        case_alone(dir, part, arena)
+    if pkgs.len == 1
+        case_alone(pkgs.get(0), part, arena)
+    else if pkgs.len > 1
+        side_by_side(pkgs.slice(), arena)
     return ksplc_harness.finish()
+
+priv fn side_by_side(pkgs: U8[][], arena: Arena$@) //<
+    //< Checks each package in a child of its own, side by side, and reports what each one said
+    //< **One package after another kept most cores idle**: a package's own tests use a few, and
+    //< this was the longest suite (756 s of its gate's 763 on a Windows machine). Each child is
+    //< this program given one folder, since `make_in` sets the environment for the whole process.
+    //< Half the cores run packages: each package's `make` runs jobs of its own.
+    $buf: U8[4096] = ::{}
+    me: = sys.exe_path(U8$[]::buf) catch
+        verdict.check("this suite finds its own program, to check each package in a child", false,
+            "the OS does not say where it is")
+        return
+    $items: = List<|subproc.Job|>(arena)
+    for dir in pkgs
+        $argv: = List<|U8[]|>(arena)
+        argv.push_all(U8[][]::{ me, dir })
+        items.push(subproc.Job::{ .argv = argv.slice(), .cwd = "" })
+    half: = verdict.jobs() / 2
+    outs: = subproc.run_many(items.slice(), half if half > 0 else 1, ALONE_LIMIT_MS,
+        ALONE_OUTPUT_CAP, harness.sandbox("extract_side_by_side"), arena)
+    for i in Range.asc(outs.len)
+        name: = arena.text().s("\{pkgs[i]\}'s copy passes every check of its own").take()
+        got: = outs.get(i) catch
+            verdict.check(name, false, "its child did not start")
+            continue
+        relay(got.text(arena), arena)
+        verdict.check(name, got.exited_with(0),
+            "it did not end in time" if got.exit_code.is_none() else "its FAIL lines are above")
+
+priv fn relay(said: U8[], arena: Arena$@) //<
+    //< Passes on what a package's child said, but its `RESULT:` line, whose verdict is checked
+    //< apart. **A SKIP is reported again as this run's own**, so the `RESULT:` line here names it.
+    for line in said.lines(arena)
+        if line.starts_with("RESULT:")
+            continue
+        if !line.starts_with("SKIP ")
+            io.out().s(line).c('\n')
+            continue
+        // `SKIP <label>: <check>: <why>`, as `verdict` writes it.
+        rest: = line.sub_from(5)
+        $after: = rest
+        if label_end: = rest.find_str(": ")
+            after = rest.sub_from(label_end + 2)
+        if at: = after.find_str(": ")
+            relay_skip(after.sub(0, at), after.sub_from(at + 2))
+        else
+            relay_skip(after, "")
+
+priv fn relay_skip(check: U8[], why: U8[]) //< reports again a check a package's child skipped
+    verdict.skip_check(check, why)

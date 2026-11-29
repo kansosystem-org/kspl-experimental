@@ -3,6 +3,10 @@
  * shared part it reads, to make one translation unit. The joining order is held by
  * write_impl in ksplc/gen/runtime.kspl. */
 #ifdef _WIN32
+/* The room each pipe to a child asks for: Linux's default, so a child's output fills as much
+ * before it waits on every OS. */
+#define KSPL_WIN_PIPE_BYTES 65536
+
 /* The extensions a bare name with none is looked up with, in this order. **The same list as
  * RUN_EXTS in std/fs.kspl**, which says what can be started; change both together (`make
  * test-conventions` holds them to one list).
@@ -263,9 +267,11 @@ KSPL_LINK I64 kspl_proc_start(const U8 *argv_buf, Sz argv_buf_len, I32 argc, con
         if (job == NULL) goto fail;
         flags |= CREATE_SUSPENDED;
     }
-    if (pipe_in && !CreatePipe(&in_r, &in_w, &sa, 0)) goto fail;
-    if (pipe_out && !CreatePipe(&out_r, &out_w, &sa, 0)) goto fail;
-    if (pipe_err && !CreatePipe(&err_r, &err_w, &sa, 0)) goto fail;
+    /* **Each pipe asks for 64 KiB, Linux's default.** Windows's own is 4096 bytes, so a child that
+     * wrote more than that before its reader looked waited, where on POSIX it ran on and ended. */
+    if (pipe_in && !CreatePipe(&in_r, &in_w, &sa, KSPL_WIN_PIPE_BYTES)) goto fail;
+    if (pipe_out && !CreatePipe(&out_r, &out_w, &sa, KSPL_WIN_PIPE_BYTES)) goto fail;
+    if (pipe_err && !CreatePipe(&err_r, &err_w, &sa, KSPL_WIN_PIPE_BYTES)) goto fail;
     if (in_w != NULL) SetHandleInformation(in_w, HANDLE_FLAG_INHERIT, 0);
     if (out_r != NULL) SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
     if (err_r != NULL) SetHandleInformation(err_r, HANDLE_FLAG_INHERIT, 0);

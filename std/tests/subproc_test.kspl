@@ -271,16 +271,13 @@ fn test_beside_child_writes_its_file(ksplc: U8[], arena: Arena$@) //< ksplc runs
         "both outputs stand in the one file")
     verdict.pass("the child's two outputs reached its file, and its wait gave 0.")
 
-fn test_many_arguments(arena: Arena$@) //<
+fn test_many_arguments(ksplc: U8[], arena: Arena$@) //< ksplc builds the stand-in
     //< A child starts with 300 arguments, more than the 256 a fixed array once held
     //< Past that array the start failed as `spawn_failed`, with no reason given. The OS's own
     //< limit on the total size is the only one now.
     verdict.start("[Sys] a child with 300 arguments starts and gets every one...")
-    if sys.is_windows()
-        verdict.skip("it hands over POSIX-specific executable paths")
-        return
     $argv: = List<|U8[]|>(arena)
-    argv.push_all(U8[][]::{ "/bin/sh", "-c", "echo $#", "sh" })
+    argv.push_all(U8[][]::{ sys_test.stand_in(ksplc, arena), "count" })
     for _i in Range.asc(300)
         argv.push("x")
     r: = subproc.run_capture(argv.slice(), "", 60000, 4096, arena) catch
@@ -347,15 +344,13 @@ fn test_argument_not_utf8(ksplc: U8[], arena: Arena$@) //< ksplc runs the child
     sys_test.expect_output(r, "the child echoing its arguments", want, 0, arena)
     verdict.pass("The arguments that are not UTF-8 reached the child as their bytes.")
 
-fn test_run_many_frees_slots_early(arena: Arena$@) //<
+fn test_run_many_frees_slots_early(ksplc: U8[], arena: Arena$@) //< ksplc builds the stand-in
     //< A job that ends early frees its slot for the next, while an earlier job still runs
     //< The long job waits for the mark the third job leaves, and only then ends. Waited on in start
     //< order, the third would start only after the long one ended: the long one would wait until
     //< its limit stops it. A fixed wait in its place fails on a machine slow to start the third.
     verdict.start("[Sys] run_many starts the next job as soon as any slot is free...")
-    if sys.is_windows()
-        verdict.skip("it hands over POSIX-specific executable paths")
-        return
+    si: = sys_test.stand_in(ksplc, arena)
     dir: = "out/tmp/kspl_test_run_many_slots"
     fs.remove_path(dir) catch {}
     fs.mkdir_all(dir) catch panic("the work directory must be creatable")
@@ -364,12 +359,9 @@ fn test_run_many_frees_slots_early(arena: Arena$@) //<
     // not empty, and a mark left there would let a run in start order pass.
     fs.remove_path(mark) catch {}
     jobs: = subproc.Job[]::{
-        subproc.Job::{ .argv = U8[][]::{ "/bin/sh", "-c",
-            arena.text().s("while [ ! -e '\{mark\}' ]; do sleep 0.02; done; echo seen").take() },
-            .cwd = "" },
-        subproc.Job::{ .argv = U8[][]::{ "/bin/sh", "-c", "exit 0" }, .cwd = "" },
-        subproc.Job::{ .argv = U8[][]::{ "/bin/sh", "-c",
-            arena.text().s("touch '\{mark\}'").take() }, .cwd = "" },
+        subproc.Job::{ .argv = U8[][]::{ si, "wait_for", mark, "echo", "seen" }, .cwd = "" },
+        subproc.Job::{ .argv = U8[][]::{ si, "exit", "0" }, .cwd = "" },
+        subproc.Job::{ .argv = U8[][]::{ si, "touch", mark }, .cwd = "" },
     }
     rs: = subproc.run_many(jobs, 2, 30000, 256, dir, arena)
     first: = rs.get(0) catch panic("the long job must start")
@@ -381,24 +373,20 @@ fn test_run_many_frees_slots_early(arena: Arena$@) //<
     sys_test.assert_run(third.exited_with(0), third@, "the results keep the jobs' order", arena)
     verdict.pass("The slot a quick job freed went to the next job while the long one still ran.")
 
-fn test_time_limit_ends_the_whole_run(arena: Arena$@) //<
+fn test_time_limit_ends_the_whole_run(ksplc: U8[], arena: Arena$@) //< ksplc builds the stand-in
     //< A time limit stops what the child started, and what it started cannot hold up its end
     //< The grandchild leaves a mark a second after the limit: killed with the child, it leaves
-    //< none. The background `sleep` keeps the pipes open past the child's end.
+    //< none. The child left running keeps the pipes open past the child's end.
     verdict
         .start("[Sys] a time limit stops a child's own children, and a child's end is not held up \
             by them...")
-    if sys.is_windows()
-        verdict.skip("it hands over shell command lines")
-        return
+    si: = sys_test.stand_in(ksplc, arena)
     dir: = "out/tmp/kspl_test_whole_run"
     fs.mkdir_all(dir) catch panic("the work directory must be creatable")
     mark: = arena.text().s(dir).s("/mark").take()
     fs.remove_path(mark) catch {}
-    nested: = arena.text().s("sh -c 'sleep 1; touch \"\{mark\}\"'; true").take()
-    r: =
-        subproc.run_capture(U8[][]::{ "/bin/sh", "-c", nested }, "", 300, 1024, arena)
-        catch panic("the child must start")
+    nested: = U8[][]::{ si, "start", si, "sleep", "1000", "touch", mark, "--" }
+    r: = subproc.run_capture(nested, "", 300, 1024, arena) catch panic("the child must start")
     sys_test.assert_run(r.exit_code.is_none(), r@, "the child waiting on its own child times out",
         arena)
     sys.sleep_ms(1500)
@@ -408,9 +396,8 @@ fn test_time_limit_ends_the_whole_run(arena: Arena$@) //<
     orphan: = arena.text().s(dir).s("/orphan").take()
     fs.remove_path(orphan) catch {}
     left: =
-        subproc.run_capture(U8[][]::{ "/bin/sh", "-c",
-        arena.text().s("echo before; (sleep 30; touch \"\{orphan\}\") & exit 3").take() }, "", 60000,
-        1024, arena) catch panic("the child must start")
+        subproc.run_capture(U8[][]::{ si, "out", "before\\n", "leave", si, "sleep", "30000", "touch",
+        orphan, "--", "exit", "3" }, "", 60000, 1024, arena) catch panic("the child must start")
     sys_test.assert_run(left.exited_with(3), left@,
         "a child that ended in time gives its own code, though its outputs stay open", arena)
     sys_test.assert_run(left.stdout_data.trim_end().equals("before"), left@,
@@ -421,18 +408,17 @@ fn test_time_limit_ends_the_whole_run(arena: Arena$@) //<
         .pass("A time limit killed the child's own child too, and a child whose outputs stayed open \
             returned its own code at its end.")
 
-fn test_capture_reads_all_past_its_time(arena: Arena$@) //<
+fn test_capture_reads_all_past_its_time(ksplc: U8[], arena: Arena$@) //< ksplc builds the stand-in
     //< What an ended child wrote is read whole, though the time is up when the reader looks
     //< **The reader looks only after the time is up**, as when this program waited for the CPU
     //< longer than the grace. Before it read what was in the pipes, it returned them empty.
     verdict.start("[Sys] run_capture reads all an ended child wrote, though its time is up...")
-    if sys.is_windows()
-        verdict.skip("it hands over shell command lines")
-        return
-    // **Each output takes more than one read** (4096 bytes), and fits a pipe on every POSIX OS
-    // (16 KiB at the least), so the child ends with all of it still unread.
-    sh: = "head -c 12000 /dev/zero; head -c 5000 /dev/zero 1>&2; exit 4"
-    $child: = subproc.spawn_piped(U8[][]::{ "/bin/sh", "-c", sh }, "")
+    si: = sys_test.stand_in(ksplc, arena)
+    // **Each output takes more than one read** (4096 bytes), and fits a pipe on every OS (16 KiB at
+    // the least on POSIX, the 64 KiB the start asks Windows for), so the child ends with all of it
+    // still unread.
+    $child: =
+        subproc.spawn_piped(U8[][]::{ si, "zeros", "12000", "zeros_err", "5000", "exit", "4" }, "")
         catch panic("the child must start")
     child.close_stdin()
     give_up: = sys.mono_us() + 60000000I64
@@ -450,7 +436,7 @@ fn test_capture_reads_all_past_its_time(arena: Arena$@) //<
     // **The read past the time is bounded**: a process the child left writes without end. Once
     // the pipes close, it dies at its next write. Unbounded, the read would never return.
     endless: =
-        subproc.run_capture(U8[][]::{ "/bin/sh", "-c", "head -c 1000000000 /dev/zero & exit 5" },
+        subproc.run_capture(U8[][]::{ si, "leave", si, "zeros", "1000000000", "--", "exit", "5" },
         "", 60000, 1024, arena) catch panic("the child must start")
     verdict.check("a writer left behind does not hold the read past the grace",
         endless.exited_with(5),
@@ -466,12 +452,15 @@ priv fn said(got: subproc.Wait_end?): U8[] //< how a wait came back, as a word; 
     case .timed_out
         return "timed_out"
 
-priv const LIVE_SRC: U8[] = //< a child that starts a limited one writing a line, then sleeping
+priv const LIVE_SRC: U8[] = //<
+    //< starts the stand-in it is given limited, writing a line, then sleeping
     """import "std/io"
 import "std/subproc"
+import "std/sys"
 
 fn main(): I32
-  $c: = subproc.spawn_limited(U8[][]::{ "/bin/sh", "-c", "echo first; sleep 30" }, "", 3000)
+  argv: = U8[][]::{ sys.args()[1], "out", "first\\n", "sleep", "30000" }
+  $c: = subproc.spawn_limited(argv, "", 3000)
     catch
     return 2
   if end: = c.wait(60000)
@@ -490,12 +479,10 @@ fn test_limited_child(ksplc: U8[], arena: Arena$@) //< ksplc runs the child writ
     verdict
         .start("[Sys] a limited child writes as it goes, gives its own code in time, and past its \
             limit is stopped with all it started...")
-    if sys.is_windows()
-        verdict.skip("it hands over shell command lines")
-        return
+    si: = sys_test.stand_in(ksplc, arena)
     // **`cat` ends only at its input's end**, so its own code shows the input was at its end.
     $reads: =
-        subproc.spawn_limited(U8[][]::{ "/bin/sh", "-c", "cat; exit 5" }, "", 30000)
+        subproc.spawn_limited(U8[][]::{ si, "cat", "exit", "5" }, "", 30000)
         catch panic("the child reading its input must start")
     assert(said(reads.wait(30000)).equals("ended 5"),
         "a child ending in time gives its own code, its standard input at its end")
@@ -505,9 +492,8 @@ fn test_limited_child(ksplc: U8[], arena: Arena$@) //< ksplc runs the child writ
     fs.mkdir_all(dir) catch panic("the work directory must be creatable")
     mark: = arena.text().s(dir).s("/mark").take()
     fs.remove_path(mark) catch {}
-    nested: = arena.text().s("sh -c 'sleep 1; touch \"\{mark\}\"'; true").take()
-    $over: =
-        subproc.spawn_limited(U8[][]::{ "/bin/sh", "-c", nested }, "", 300)
+    nested: = U8[][]::{ si, "start", si, "sleep", "1000", "touch", mark, "--" }
+    $over: = subproc.spawn_limited(nested, "", 300)
         catch panic("the child waiting on its own child must start")
     assert(said(over.wait(0)).equals("running"), "a wait shorter than the limit finds it running")
     assert(said(over.wait(30000)).equals("timed_out"), "a longer wait stops it at its limit")
@@ -515,9 +501,10 @@ fn test_limited_child(ksplc: U8[], arena: Arena$@) //< ksplc runs the child writ
     assert(!fs.exists(mark), "the child's own child is stopped with it at the limit")
     fs.remove_path(dir) catch {}
 
-    $starter: =
-        subproc.spawn_piped(sys_test.child_argv(ksplc, "live", LIVE_SRC, arena), "")
-        catch panic("the starter must start")
+    $live: = List<|U8[]|>(arena)
+    live.push_all(sys_test.child_argv(ksplc, "live", LIVE_SRC, arena))
+    live.push(si)
+    $starter: = subproc.spawn_piped(live.slice(), "") catch panic("the starter must start")
     $buf: U8[64] = ::{}
     n: = starter.read(U8$[]::buf, 300000) catch panic("the limited child's line must arrive")
     running: = starter.exit_code().is_none()
@@ -563,65 +550,57 @@ fn test_spawn_feed(ksplc: U8[], arena: Arena$@) //< ksplc runs the children
         .pass("spawn_feed gives the code of a child that took it all, and refuses one that took \
             none.")
 
-priv const NESTED_HEAD: U8[] = //< a starter whose own child leads a group of its own, the start
+priv const NESTED_SRC: U8[] = //< a starter whose own child leads a group (a job) of its own
+    //< Its arguments: the stand-in, the mark of the start, the release, and the mark of a child
+    //< that outlived the limit.
     """import "std/mem" { Arena }
 import "std/subproc"
+import "std/sys"
 
 fn main(): I32
   arena: = Arena(4096)
-  sh: = "echo $$ > '"""
-priv const NESTED_TAIL: U8[] = //< the rest: the child writes its pid, then sleeps past any limit
-    """'; exec sleep 30"
-  r: = subproc.run_capture(U8[][]::{ "/bin/sh", "-c", sh }, "", 120000, 256, arena) catch
+  a: = sys.args()
+  argv: = U8[][]::{ a[1], "touch", a[2], "wait_for", a[3], "touch", a[4] }
+  r: = subproc.run_capture(argv, "", 120000, 256, arena) catch
     return 1
   return 0 if r.exited_with(0) else 1
 """
 
-priv fn still_runs(pid_file: U8[], arena: Arena$@): Bool //< whether the pid the file names lives
-    probe: = arena.text().s("kill -0 \"$(cat '\{pid_file\}')\" 2>/dev/null").take()
-    r: =
-        subproc.run_capture(U8[][]::{ "/bin/sh", "-c", probe }, "", 10000, 256, arena) catch
-            return false
-    return r.exited_with(0)
-
 fn test_limit_reaches_a_starters_own_group(ksplc: U8[], arena: Arena$@) //< ksplc builds it
-    //< The limited child is a shell running a KSPL starter, whose `run_capture` child leads a
+    //< The limited child is a stand-in running a KSPL starter, whose `run_capture` child leads a
     //< group of its own, out of the limit's reach. Stopped at once with SIGKILL, the starter could
     //< not pass the stop on; asked with SIGTERM first, it does, and nothing outlives the limit.
+    //< On Windows the starter's job nests in the limit's, and goes with it.
+    //< **The grandchild waits for a release, then leaves a mark.** Released after the limit, one
+    //< that outlived it leaves the mark; a fixed sleep in its place fails on a slow machine.
     verdict.start("[Sys] a time limit reaches a KSPL starter's own grouped child...")
-    if sys.is_windows()
-        verdict.skip("it hands over shell command lines; a job nests in a job there")
-        return
+    si: = sys_test.stand_in(ksplc, arena)
     dir: = "out/tmp/kspl_test_nested_group"
     fs.mkdir_all(dir) catch panic("the work directory must be creatable")
-    pid_file: = arena.text().s(dir).s("/pid").take()
-    fs.remove_path(pid_file) catch {}
-    src: = arena.text().s(NESTED_HEAD).s(pid_file).s(NESTED_TAIL).take()
+    began: = arena.text().s(dir).s("/began").take()
+    release: = arena.text().s(dir).s("/release").take()
+    outlived: = arena.text().s(dir).s("/outlived").take()
+    for mark in U8[][]::{ began, release, outlived }
+        fs.remove_path(mark) catch {}
     src_path: = arena.text().s(dir).s("/starter.kspl").take()
-    exe: = arena.text().s(dir).s("/starter").take()
-    io.write_file(src_path, src) catch panic("the starter's source must be writable")
+    exe: = arena.text().s(dir).s("/starter.exe").take()
+    io.write_file(src_path, NESTED_SRC) catch panic("the starter's source must be writable")
     built: =
         subproc.run_capture(U8[][]::{ ksplc, src_path, exe }, "", 300000, 1 << 16, arena)
         catch panic("ksplc must start to build the starter")
     sys_test.assert_run(built.exited_with(0), built@, "the starter must build", arena)
-    gate: = arena.text().s(exe).s("; true").take()
-    $limited: =
-        subproc.spawn_limited(U8[][]::{ "/bin/sh", "-c", gate }, "", 3000)
-        catch panic("the gate-like child must start")
+    gate: = U8[][]::{ si, "start", exe, si, began, release, outlived, "--" }
+    $limited: = subproc.spawn_limited(gate, "", 3000) catch panic("the gate-like child must start")
     assert(said(limited.wait(120000)).equals("timed_out"), "the limit stops the gate-like child")
-    assert(fs.exists(pid_file), "the starter's own child must have started within the limit")
-    // The signal passed on lands at once; the bound only allows for a loaded runner.
-    deadline: = sys.mono_us() + 10000000I64
-    $alive: = still_runs(pid_file, arena)
-    for alive && sys.mono_us() < deadline
-        sys.sleep_ms(20)
-        alive = still_runs(pid_file, arena)
-    if alive
-        stop: = arena.text().s("kill -9 \"$(cat '\{pid_file\}')\"").take()
-        subproc.run_capture(U8[][]::{ "/bin/sh", "-c", stop }, "", 10000, 256, arena) catch {}
-    fs.remove_path(pid_file) catch {}
-    assert(!alive, "the starter's own grouped child is stopped with the limited child")
-    verdict.pass("The limit's SIGTERM reached the starter, which passed it on to its own group.")
+    assert(fs.exists(began), "the starter's own child must have started within the limit")
+    // **A grandchild still running ends once released**, so none is left behind either way.
+    io.write_file(release, "") catch panic("the release must be writable")
+    sys.sleep_ms(1500)
+    survived: = fs.exists(outlived)
+    for mark in U8[][]::{ began, release, outlived }
+        fs.remove_path(mark) catch {}
+    assert(!survived, "the starter's own grouped child is stopped with the limited child")
+    verdict.pass("The limit reached the starter's own group, and nothing it started outlived it.")
 
 priv const RELAY_SRC: U8[] = //< a child that pipes "hi" through cat and exits 0 if it comes back
     """import "std/ds"
@@ -644,7 +623,9 @@ fn test_pipe_reaches_child_of_closed_parent(ksplc: U8[], arena: Arena$@) //< ksp
     //< its close-on-exec mark stayed, and the child started with that stream closed.
     verdict.start("[Sys] a program started with closed streams pipes to its child...")
     if sys.is_windows()
-        verdict.skip("it hands over shell command lines that close a stream")
+        verdict
+            .skip("it closes a standard stream to free its POSIX file number, which Windows does \
+                not have")
         return
     dir: = "out/tmp/kspl_test_closed_streams"
     fs.mkdir_all(dir) catch panic("the work directory must be creatable")
@@ -686,7 +667,9 @@ fn test_failed_start_reported_by_closed_parent(ksplc: U8[], arena: Arena$@) //< 
     //< closed it, so the start looked successful and the error went into the file.
     verdict.start("[Sys] a program started with closed streams hears that a start failed...")
     if sys.is_windows()
-        verdict.skip("it hands over shell command lines that close a stream")
+        verdict
+            .skip("it closes a standard stream to free its POSIX file number, which Windows does \
+                not have")
         return
     dir: = "out/tmp/kspl_test_closed_streams"
     fs.mkdir_all(dir) catch panic("the work directory must be creatable")
@@ -707,15 +690,17 @@ fn test_failed_start_reported_by_closed_parent(ksplc: U8[], arena: Arena$@) //< 
     verdict.pass("A program started with closed streams hears that a start failed.")
 
 priv const STDIN_PROBE_SRC: U8[] = //< runs a reader each way; 0 if every one found its input empty
+    //< The reader is the stand-in it is given.
     """import "std/chars"
 import "std/ds"
 import "std/subproc"
+import "std/sys"
 
 fn said_empty(out: U8[]): Bool
   return out.starts_with("empty")
 
 fn main(): I32
-  argv: = U8[][]::{ "/bin/sh", "-c", "if read x; then echo got; else echo empty; fi" }
+  argv: = U8[][]::{ sys.args()[1], "read_line" }
   r: = subproc.run_capture(argv, "", 60000, 256, null) catch
     return 2
   if !said_empty(r.stdout_data)
@@ -731,17 +716,16 @@ fn main(): I32
   return 0 if said_empty(got.stdout_data) else 5
 """
 
-fn test_captured_child_reads_empty_input(ksplc: U8[], arena: Arena$@) //< ksplc runs the child
+fn test_captured_child_reads_empty_input(ksplc: U8[], arena: Arena$@) //< ksplc runs the children
     //< run_capture, run and run_many give their child an empty standard input
     //< In a group of their own, a child that read the terminal was stopped until its limit. The
     //< probe's own input holds a line, which none of its children may read.
     verdict.start("[Sys] a captured child reads an empty standard input...")
-    if sys.is_windows()
-        verdict.skip("it hands over shell command lines as its reader")
-        return
-    code: =
-        subproc.spawn_feed(sys_test.child_argv(ksplc, "stdin_probe", STDIN_PROBE_SRC, arena), "",
-        "a line\n", 300000) catch panic("the probe must start")
+    $probe: = List<|U8[]|>(arena)
+    probe.push_all(sys_test.child_argv(ksplc, "stdin_probe", STDIN_PROBE_SRC, arena))
+    probe.push(sys_test.stand_in(ksplc, arena))
+    code: = subproc.spawn_feed(probe.slice(), "", "a line\n", 300000)
+        catch panic("the probe must start")
     verdict.check("run_capture's, run's and run_many's children each read an end at once", code == 0,
         arena.text().s("the probe returned \{code\}").take())
     verdict.pass("The children of run_capture, run and run_many read an empty standard input.")
@@ -774,7 +758,9 @@ fn test_bare_name_skips_empty_path_entries(ksplc: U8[], arena: Arena$@) //< kspl
     //< execvp read an empty entry as the current directory, so a tool lying there ran.
     verdict.start("[Sys] a bare name is looked up in PATH, an empty entry skipped...")
     if sys.is_windows()
-        verdict.skip("it hands over shell command lines that set PATH")
+        verdict
+            .skip("it checks POSIX's PATH rules (`:` between entries, a file's mode), which Windows \
+                does not have")
         return
     base: = fs.absolute("out/tmp/kspl_test_path_search", arena) catch
         panic("the work directory must have an absolute path")

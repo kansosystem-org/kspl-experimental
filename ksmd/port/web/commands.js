@@ -123,6 +123,20 @@ const CHECKED = { contents: "menuitemcheckbox", "read-only": "menuitemcheckbox",
   "auto-dates": "menuitemcheckbox", "auto-links": "menuitemcheckbox", "auto-brackets": "menuitemcheckbox",
   "width-full": "menuitemradio", "width-reading": "menuitemradio" };
 
+// The commands whose item shows whether it is on where the person works: a look of the chosen
+// cell, its column's, or the text's at the caret (`ks.stateNow` in `handlers.js`). The menus tick
+// it and the quick access bar presses it in, as Excel and Word do, so Wrap text tells its state.
+// Each is a box to tick, or one choice among several that exclude each other.
+const STATED = { strong: "menuitemcheckbox", emphasis: "menuitemcheckbox", code: "menuitemcheckbox",
+  bullets: "menuitemcheckbox", numbers: "menuitemcheckbox", checks: "menuitemcheckbox",
+  quote: "menuitemcheckbox", "wrap-text": "menuitemcheckbox", "column-rows": "menuitemcheckbox",
+  "column-merge": "menuitemcheckbox", "align-left": "menuitemradio", "align-center": "menuitemradio",
+  "align-right": "menuitemradio", "align-across": "menuitemradio" };
+for (const name of ["p", "h1", "h2", "h3", "h4", "h5", "h6", "c"]) STATED[name] = "menuitemradio";
+for (const [name] of COMMANDS) if (name.startsWith("size-")) STATED[name] = "menuitemradio";
+for (const name of ["format-none", "format-number", "format-grouped", "format-percent", "format-currency",
+  "format-date-slash"]) STATED[name] = "menuitemradio";
+
 // The quick access bar's tools that are not commands: two lists to choose a kind or a size from.
 const QUICK_LISTS = [["kind-list", "Kind of block list"], ["size-list", "Font size list"]];
 

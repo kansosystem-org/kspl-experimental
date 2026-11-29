@@ -594,12 +594,25 @@ pub fn parse_response_to_head( //< the answer to a HEAD at the start of the buff
 
 priv fn response_in(src: U8[], work: mem.Scratch$@, to_head: Bool): Response$@!Http_error //<
     //< The work of parse_response, and of parse_response_to_head where `to_head` is true
+    //< **An interim answer (1xx but 101) is passed over**, as `open` in `std/http_body` does: a
+    //< server can send `103 Early Hints` unasked. The heads passed over share `MAX_HEAD_BYTES`,
+    //< and `consumed` counts them.
+    $skipped: Sz = 0
+    for
+        interim: = scan_head(src.sub_from(skipped), mem.SZ_MAX, work.arena)!
+        status: = parse_status_line(interim.first_line, work.arena)!.status
+        if status < 100 || status > 199 || status == 101
+            break
+        skipped += interim.head_end
+        if skipped > MAX_HEAD_BYTES
+            throw .head_too_large
+    rest: = src.sub_from(skipped)
     // No body follows a HEAD's answer, so the length it names meets no body limit.
-    h: = scan_head(src, mem.SZ_MAX if to_head else DEFAULT_MAX_BODY_BYTES, work.arena)!
+    h: = scan_head(rest, mem.SZ_MAX if to_head else DEFAULT_MAX_BODY_BYTES, work.arena)!
     status_line: = parse_status_line(h.first_line, work.arena)!
     body_len: = 0 if to_head else response_body_len(h, status_line.status)!
-    body: = body_in(src, h, body_len)!
-    return build_response(work, status_line, h.head, body, h.head_end + body_len)
+    body: = body_in(rest, h, body_len)!
+    return build_response(work, status_line, h.head, body, skipped + h.head_end + body_len)
 
 // ---------------------------------------------------------
 // Writing. **The builder refuses whatever the parser refuses** (is_token / is_field_value,

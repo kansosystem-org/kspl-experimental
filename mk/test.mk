@@ -141,13 +141,14 @@ suite_cmd = ./$(SEED_EXE) run tests/$(1)
 suite_times = $(SUITE_LOG_DIR)/$(1).times
 
 # KANSO_SUITE labels each per-item line; **the table above is its sole origin**, not the suite side.
-# `times` goes to a file (in a pipe it counts no children), and the status is returned after it.
+# `times` goes to a file (in a pipe it counts no children) with the wall seconds after it, and the
+# status is returned after them.
 ## Local-cycle|test-*|One suite (the names are `SUITES` in `mk/test.mk` and in `ksplc/Makefile`; what it pins is in its header)
 define suite_rule
 test-$(1): $$(STAGE1_EXE) $$(SEED_EXE)
-	@KANSO_ROOT="$$(CURDIR)" KANSO_MAKE="$$(MAKE)" KANSO_SUITE="$(1)" \
+	@start=$$$$(date +%s); KANSO_ROOT="$$(CURDIR)" KANSO_MAKE="$$(MAKE)" KANSO_SUITE="$(1)" \
 	  $$(call suite_cmd,$$(call suite_file,$(1))); r=$$$$?; \
-	  times > $$(call suite_times,$(1)); exit $$$$r
+	  { times; echo "wall $$$$(( $$$$(date +%s) - start ))"; } > $$(call suite_times,$(1)); exit $$$$r
 endef
 $(foreach s,$(ALL_SUITES),$(eval $(call suite_rule,$(s))))
 
@@ -299,19 +300,22 @@ export $(REQUIRE_SWITCHES)
 require_relaxed := $(if $(filter 1,$(require_default)),$(foreach v,$(REQUIRE_SWITCHES),\
   $(if $(filter 0,$($(v))),$(v))))
 
-# `times` into seconds, ASCII with `#` as `\#` (above Makefile's `include`); MSYS2's 0.00s gets
-# one line instead.
+# `times` and the wall clock into seconds, ASCII with `#` as `\#` (above Makefile's `include`).
+# **The wall clock is the one Windows can show**: MSYS2's `times` counts no native child, so its CPU
+# reads 0.00s and is left out, and a slow suite there would have no number at all.
 suite_cpu_prog := function sec(t) { split(t, a, /[ms]/); return a[1] * 60 + a[2] } \
   FNR == 2 { n = FILENAME; sub(/.*\//, "", n); sub(/\.times$$/, "", n); \
   k++; name[k] = n; cpu[k] = sec($$1) + sec($$2); tot += cpu[k] } \
-  END { if (tot < 1) { \
-      printf "\# suite cpu: not measurable on this host (the shell does not count native children)\n"; \
-      exit } \
-    printf "\# suite cpu seconds (user+sys), in SUITES order:\n"; \
-    for (i = 1; i <= k; i++) { printf "\#   %-14s %6.2fs\n", name[i], cpu[i] } \
-    printf "\# suite cpu total: %.1fs\n", tot }
+  FNR == 3 && $$1 == "wall" { wall[k] = $$2; wtot += $$2 } \
+  END { cpu_shown = tot >= 1; \
+    printf "\# suite seconds, in SUITES order (wall%s):\n", cpu_shown ? ", cpu as user+sys" : ""; \
+    for (i = 1; i <= k; i++) { \
+      if (cpu_shown) printf "\#   %-18s wall %5ds  cpu %7.2fs\n", name[i], wall[i], cpu[i]; \
+      else printf "\#   %-18s wall %5ds\n", name[i], wall[i] } \
+    printf "\# suite wall total: %ds%s\n", wtot, \
+      cpu_shown ? sprintf(", cpu total: %.1fs", tot) : " (cpu not measurable here)" }
 
-# $(call suites_passed,<heading>,<suites>): the line saying they passed, and their CPU seconds
+# $(call suites_passed,<heading>,<suites>): the line saying they passed, and their seconds
 define suites_passed
 	@echo "# $(1) PASSED ($(words $(2)) suites)"
 	@awk '$(suite_cpu_prog)' $(foreach s,$(2),$(call suite_times,$(s)))

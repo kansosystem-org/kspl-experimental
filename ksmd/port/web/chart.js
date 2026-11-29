@@ -55,9 +55,17 @@ function ksmdChart(ks) {
   function draw(b) {
     const svg = node("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "chart-svg" });
     svg.setAttribute("aria-label", b.title || `Chart of ${b.ser.map((s) => s.n).join(", ")}`);
-    const numbers = b.ser.flatMap((s) => s.v.filter((v) => v !== null));
-    const lo = Math.min(0, ...numbers);
-    const hi = Math.max(0, ...numbers);
+    // One pass, not `Math.min(...numbers)`: a browser limits how many arguments a call takes, and
+    // a chart's series hold up to 80,000 values (Safari refuses past 65,536).
+    let lo = 0;
+    let hi = 0;
+    for (const s of b.ser) {
+      for (const v of s.v) {
+        if (v === null) continue;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
     const marks = ticks(lo, hi);
     const top = marks[marks.length - 1];
     const bottom = marks[0];

@@ -759,7 +759,9 @@ static void kspl_crash_handler(int sig, siginfo_t *info, void *context) {
     const char *p;
     size_t left;
     (void)context;
-    if (info->si_code == SI_USER) {
+    /* **A code of 0 or below is a sender's**: kill (SI_USER), raise and pthread_kill (SI_TKILL),
+     * sigqueue (SI_QUEUE). Its si_addr overlays the sender's pid, which is no address. */
+    if (info->si_code <= 0) {
         kspl_crash_compose(&l, "sent by another process", name, 0, 0);
     } else {
         uintptr_t addr = kspl_fault_addr(info);

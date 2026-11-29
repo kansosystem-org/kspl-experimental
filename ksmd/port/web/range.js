@@ -433,7 +433,7 @@ function ksmdRange(ks) {
   ks.root.addEventListener("keydown", (e) => {
     const el = chosenOf(e.target);
     if (!el || !el.matches || !el.matches(".table [data-r]") || el.closest(".include") || !ks.cell) return;
-    if (e.isComposing || e.keyCode === 229) return;
+    if (ks.imeKey(e)) return;
     const c = ks.cell;
     const mod = e.ctrlKey || e.metaKey;
     const steps = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };

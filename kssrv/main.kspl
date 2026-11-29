@@ -371,6 +371,10 @@ priv fn conn_read(connection: conn.Conn$@, ctx: conn.Ctx$@): Bool //< reads from
             connection.request_since_us = sys.mono_us()
         connection.inbuf.s(U8$[]::{ .ptr = chunk@, .len = n })
         connection.moved_us = sys.mono_us()
+        // **Once the request is whole, read no further**: what follows is the next request's.
+        // Counted with this one, it once passed the cap below and refused an 8 MiB upload.
+        if connection.need != 0 && connection.inbuf.len >= connection.need
+            return true
         // **Without a cap, one client that never ends its request uses up the memory.**
         if connection.inbuf.len > http.MAX_HEAD_BYTES + body_limit(ctx)
             conn.queue_error(connection, 431)

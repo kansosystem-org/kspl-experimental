@@ -922,7 +922,7 @@ Every diagnostic has one of four weights, from "it does not run" down to "it run
 
 **A compile hides information diagnostics and hints**; `ksplc lint` and the editor show them.
 
-**A compile prints only the warnings of the checks it makes anyway**, and `ksplc run` and a compile to an executable print the same. Those are the checks its own analysis needs, such as [W0207]'s unread local. [W0101] and [W0110] are printed too. A constant index outside its array panics at run time, and a container that keeps a local's trait value reads freed memory then. **Every other check runs under `ksplc lint` alone**, or where a code is set to `error` ([§5.3.1](#531-the-levels)), since each costs time on every build.
+**A compile prints only the warnings of the checks it makes anyway**, and `ksplc run` and a compile to an executable print the same. Those are the checks its own analysis needs, such as [W0207]'s unread local. [W0101] and [W0110] are printed too. A constant index outside its array panics at run time, and a container that keeps a pointer into a block reads freed memory then. **Every other check runs under `ksplc lint` alone**, or where a code is set to `error` ([§5.3.1](#531-the-levels)), since each costs time on every build.
 
 Only warnings, information and hints carry a code: a fixed number such as `W0201`, used to point at one or to narrow the output to it. **An error has no number**: with one, the mechanism of §5.3 could silence it.
 

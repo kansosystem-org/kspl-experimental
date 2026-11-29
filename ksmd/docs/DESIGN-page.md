@@ -82,7 +82,13 @@
 
 **Under the menu bar stands a quick access bar: one row of the tools the person chose, as icons.** The menus hold every command, so the bar needs only the few a person uses most. How to choose them is "The window" in [`SPEC-editing-page.md`](SPEC-editing-page.md). The bar keeps the menus' order, and a tool its menu hides stands nowhere on it.
 
-**The bar shows what stands at the caret.** The kind of block shows in its list. A mark, a kind of list and an alignment are pressed in where all the selected text has them. At a caret, they are pressed in where typed text would take them. A tool that cannot act there is greyed out.
+**The bar and the menus show what stands where the person works**, as in Word and Excel. The kind of block shows in its list. A tool is pressed in, and its menu item ticked, where its look is on (`STATED` in `ksmd/port/web/commands.js`):
+* **In text**: a mark, a kind of list, a quote, an alignment and the kind of block, where all the selected text has them. At a caret, they show where typed text would take them.
+* **At a chosen cell**: the cell's Wrap text, alignment, Centre across columns, font size and number format. Its column's Colour rows by this column and Merge repeated values.
+  * **The number format is the cell's own, else its column's.** General and the plain date both show the value as calculated, so General alone is ticked for them. So the right-click menu tells whether a cell wraps before it is pressed.
+* **One function reads them all** (`ks.stateNow` in `ksmd/port/web/handlers.js`), from the page as drawn, so the bar and the menus cannot differ. They change as another cell is chosen, and after every command.
+
+A tool that cannot act there is greyed out.
 
 **The choice of tools is this browser's own**, so nothing goes into the file. Reset brings back the tools every page starts with (`QUICK_DEFAULT` in `ksmd/port/web/commands.js`).
 
@@ -540,6 +546,7 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 * **Each group has a button on the line before it: − while its lines show, + while they are hidden.** A hidden row or column could not hold the button. A line runs beside the lines of a group that shows.
 * **The right-click menu's Group flyout holds Group rows (Alt+Shift+Right), Ungroup rows (Alt+Shift+Left), Hide detail and Show detail.** They act on the chosen cells' rows.
 * **The same flyout holds Group columns, Ungroup columns, Hide column detail and Show column detail.** They act on the chosen cells' columns.
+* **An item that would find no group to act on is greyed out**, as Show all rows is where no filter stands. Hide detail needs a group that shows at the chosen line, Show detail a hidden one, and Ungroup any group.
 * **A hidden column takes no width, and the arrow keys and Tab pass over it.** Its `col` stays, so each `col` keeps standing over its own cells.
 * **A row shows only when neither a hidden group nor a filter hides it.**
 

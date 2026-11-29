@@ -12,6 +12,7 @@ import "std/mem" { Arena, alloc, dealloc }
 import "std/net"
 import "std/str" { Str }
 import "std/strfmt" as _strfmt
+import "std/strnum"
 import "std/sys"
 import "std/verdict"
 
@@ -170,6 +171,18 @@ priv fn recv_step(sock: net.Tcp_stream@, buf: U8$[]): I32
 priv fn take_resp(connection: Conn$@, to_head: Bool, arena: Arena$@): Resp?!Http_end //<
     //< Cuts one response out of the collected bytes (none if it is incomplete)
     text: = U8[]::connection.acc.slice()
+    // **An interim answer is cut out here, as a response of its own.** `std/http` passes it over,
+    // as a client should, but a check looks for the `100 Continue` itself.
+    if text.starts_with("HTTP/1.1 1") && !text.starts_with("HTTP/1.1 101")
+        end: = text.find_str("\r\n\r\n") catch
+            return .none
+        status: = text.sub(9, 3).to_i64() catch
+            throw .unreadable
+        // Caution: **Copy the head before the drop**, which moves the bytes `text` views.
+        head: = arena.dup_str(text.sub(0, end + 4))
+        connection.acc.drop_prefix(end + 4)
+        return .some(Resp::{ .status = I32::status, .headers = http.headers(arena).build(),
+            .head = head, .body = "" })
     // `std/http` copies the parts into the arena, so they outlive the trimmed buffer.
     got: =
         (http.parse_response_to_head(text, arena) if to_head

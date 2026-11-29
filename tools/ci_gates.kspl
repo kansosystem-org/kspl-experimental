@@ -253,16 +253,18 @@ pub fn change_reaches(folder: U8[], arena: Arena$@): Bool //<
     //< it runs.
     if sys.get_env("GITHUB_ACTIONS").is_some()
         return true
-    asks: = U8[][4][3]::{::{ "git", "diff", "--name-only", "origin/main...HEAD" },
-        ::{ "git", "diff", "--name-only", "HEAD" },
-        ::{ "git", "ls-files", "--others", "--exclude-standard" } }
+    // **Names are read between NULs (`-z`)**: on lines, a name outside ASCII comes quoted, and
+    // would not start with the folder it is under.
+    asks: = U8[][5][3]::{::{ "git", "diff", "--name-only", "-z", "origin/main...HEAD" },
+        ::{ "git", "diff", "--name-only", "-z", "HEAD" },
+        ::{ "git", "ls-files", "-z", "--others", "--exclude-standard" } }
     for argv in asks
         got: =
             subproc.run_capture(U8[][]::argv, "", 60000, CHANGE_CAP, arena) catch
                 return true
         if !got.exited_with(0) || got.stdout_data.len >= CHANGE_CAP
             return true
-        for name in(U8[]::got.stdout_data).lines(arena)
+        for name in(U8[]::got.stdout_data).split(0U8, arena)
             if name.starts_with(folder)
                 return true
     return false
@@ -343,7 +345,6 @@ pub const EXPECTED_SKIPS: Expected_skip[_] = ::{
     Expected_skip::{ .on = "win32 darwin", .says = "no tool that marks a file read-only" },
     Expected_skip::{ .on = "win32 darwin", .says = "which only Linux has" },
     Expected_skip::{ .on = "win32", .says = "marks every new file executable" },
-    Expected_skip::{ .on = "win32", .says = "POSIX-specific executable paths" },
     Expected_skip::{ .on = "win32", .says = "it hands over shell command lines" },
     Expected_skip::{ .on = "win32", .says = "no POSIX mode" },
     Expected_skip::{ .on = "win32", .says = "Windows has no FIFO a path names" },

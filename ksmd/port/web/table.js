@@ -68,7 +68,7 @@ function ksmdTable(ks) {
   // their notes, why an error stands, typed text that looks like a number, and their own
   // functions. Drawing a table dresses every cell, and a change to some cells those alone.
   function dress(wrap, b, only) {
-    for (const [r, c, color, fill, size, align, wraps] of b.looks) {
+    for (const [r, c, color, fill, size, align, wraps, format] of b.looks) {
       const el = only(r, c) && cellAt(wrap, r, c);
       if (!el) continue;
       if (color) el.style.color = color;
@@ -79,6 +79,7 @@ function ksmdTable(ks) {
       if (align === "across") el.classList.add("across");
       else if (align) el.style.textAlign = align;
       if (wraps) el.classList.add("wrap");
+      if (format) el.dataset.format = format;
     }
     // A cell's link holds its text, and opens as a prose link does: on Ctrl+press, or a press
     // while read-only (`view.js`). A plain press chooses the cell, so it can be edited.
@@ -195,6 +196,8 @@ function ksmdTable(ks) {
     // A table shown from an included file: its place is in that file's model, not this one's.
     wrap.included = !!b.included;
     wrap.merged = b.mg;
+    // Each column's number format, as the file writes it; a cell's own stands on the cell.
+    wrap.columnFormats = b.cf;
     wrap.rowIds = b.ri;
     wrap.colIds = b.ci;
     wrap.values = b.rows;
@@ -351,8 +354,10 @@ function ksmdTable(ks) {
       throw new Error("ks.cell is kept by table.js: call ks.table.chooseCell");
     },
   });
+  // Another cell holds another look, so the menus' ticks and the bar's tools follow the choice.
   const chooseCell = (c) => {
     cell = c;
+    if (ks.quick) ks.quick.sync();
   };
 
   // The cell opened to edit and its box are `cellbox.js`, which alone keeps them.

@@ -268,11 +268,17 @@ export function tools({ browser, page, media, js, settle, until, press, type, se
       "a group that shows has a − and a line beside its rows", await toggles());
       await click('#doc td[data-r="4"][data-c="0"]');
       await click('#doc td[data-r="5"][data-c="0"]', SHIFT);
+      const can = (cmd) => js(`!document.querySelector('.menubar [data-cmd="${cmd}"]').disabled`);
+      check(!await can("group-hide") && !await can("group-show") && !await can("ungroup-rows") &&
+        await can("group-rows"), "where no group holds the chosen rows, only Group rows can be pressed");
       await menu("group-rows");
       await saves("the right-click menu's Group rows makes the chosen rows a group of their own",
         table("rows 2-4, rows 5-6"));
+      check(await can("group-hide") && !await can("group-show"),
+        "in a group that shows, Hide detail can be pressed and Show detail cannot");
       await menu("group-hide");
       await saves("Hide detail hides the group of the chosen row", table("rows 2-4, rows 5-6 closed"));
+      check(await can("group-show") && !await can("group-hide"), "and once it is hidden, the other way round");
       check(await hidden() === "5 6", "and its rows go out of sight", await hidden());
       await click('#doc td[data-r="2"][data-c="0"]');
       await press("ArrowLeft", ALT | SHIFT);

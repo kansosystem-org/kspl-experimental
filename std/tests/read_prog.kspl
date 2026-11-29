@@ -264,6 +264,24 @@ priv fn read_http_written(src: U8[], arena: Arena$@): I32 //<
 priv fn response_reads_back(written: U8[], status: I32, head: Headers, body: U8[], arena: Arena$@) //<
     //< Checks that a response the writer wrote reads back as the status, headers and body given
     use_bytes(written)
+    // **An interim answer is passed over** (std/http's module doc): alone it is not yet an
+    // answer, and the one after it is read.
+    if status >= 100 && status <= 199 && status != 101
+        $waits: = false
+        _alone: = http.parse_response(written, arena) catch e
+            switch e
+            case .incomplete
+                waits = true
+            default {}
+            fallback null
+        assert(waits, "http: an interim answer alone reads otherwise than as one still arriving")
+        defer $both: = Str()
+        both.s(written).s("HTTP/1.1 204 No Content\r\n\r\n")
+        after: = http.parse_response(both.slice(), arena) catch
+            panic("http: the answer after an interim one is refused by the reader")
+        assert(after.status == 204 && after.consumed == both.len,
+            "http: the answer after an interim one reads back as another")
+        return
     res: = http.parse_response(written, arena) catch
         panic("http: a response the writer wrote is refused by the reader")
     assert(res.status == status && res.body.equals(body) && res.consumed == written.len,

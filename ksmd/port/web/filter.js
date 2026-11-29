@@ -401,7 +401,8 @@ function ksmdFilter(ks) {
     };
     ok.addEventListener("click", take);
     el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "checkbox") {
+      if (e.key === "Enter" && !ks.imeKey(e) && e.target.tagName === "INPUT" &&
+        e.target.type !== "checkbox") {
         e.preventDefault();
         take();
       }

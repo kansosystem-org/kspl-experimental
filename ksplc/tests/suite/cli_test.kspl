@@ -228,8 +228,8 @@ priv fn case_explain(arena: Arena$@) //<
     example: = cli(U8[][]::{ "explain", "I0401" })
     verdict.check("explain: code examples keep their text and line breaks",
         example.exited_with(0) &&
-        example.out.find_str("    #cfg(freestanding)\n    import \"std/sys\" { panic }\n").is_some(),
-        example.out)
+        example.out.find_str("    #cfg(!freestanding)\n    import \"std/sys\" { get_env }\n")
+        .is_some(), example.out)
     // The registered codes are `base/lint_codes.kspl`'s quoted codes (`"W0207"`).
     reg: = io.read_file("base/lint_codes.kspl", null) catch
         verdict.check("explain prints each registered code's section alone", false,

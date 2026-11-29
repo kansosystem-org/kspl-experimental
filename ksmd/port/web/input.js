@@ -138,7 +138,7 @@ function ksmdInput(ks) {
     // cell and takes its box out of the page, so `owns` no longer sees the table, and the date
     // went into the text at the hidden caret too.
     if (e.defaultPrevented || ks.table.owns(e.target)) return;
-    if (e.isComposing || e.keyCode === 229) {
+    if (ks.imeKey(e)) {
       // An input method starts: take the selected text out first, so it composes in one place.
       if (!ks.composing && !collapsed()) {
         ks.sync();

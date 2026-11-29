@@ -519,6 +519,7 @@ function ksmdDiagram(ks) {
     };
     box.addEventListener("keydown", (e) => {
       e.stopPropagation();
+      if (ks.imeKey(e)) return;
       if (e.key === "Escape") finish(false);
       else if (e.key === "Enter" && (!isFig || e.ctrlKey || e.metaKey)) {
         e.preventDefault();

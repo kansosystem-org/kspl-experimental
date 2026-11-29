@@ -2384,10 +2384,12 @@ The compiler notices when a local variable is used after it was freed. It recogn
 * **A store of a written address into a global or behind a pointer is allowed** (`g = x@`), for a place cleared before the function returns. One the compiler makes is refused there as well.
 * **A local's storage ends with its block**, and so does a temporary's, such as a closure or a run of elements. So a pointer the compiler makes cannot be stored into a local of an outer block: in `inner:`, `c = fn(x: I32; n: I32): I32 { … }` is refused where `c` is declared outside `inner`. A written address stored so is the writer's, as above, and reading through it after the block ends is a dangling pointer.
 
-* **A trait value handed to a container's method is stored in the container.** The method takes its receiver as `Self$@`, and the trait is one of the container's type arguments: `xs.push(sq)` with `xs: List<|Shape|>`. The trait value keeps `sq`'s address with no `@` written.
-  * A container in a local of `sq`'s block or a deeper block carries the mark, so returning it is refused.
+* **A value handed to a container's method is stored in the container.** The method takes its receiver as `Self$@`, and the value's type is one of the container's type arguments. Two values carry a pointer the compiler made, with no `@` written:
+  * A local's trait value: `xs.push(sq)` with `xs: List<|Shape|>` keeps `sq`'s address.
+  * A value holding a slice over a local array or a run: `jobs.push(Job::{ .argv = U8[][]::{ "cc", name } })`. In a loop, each pass writes over the run's array.
+  * For a trait value, a container in a local of the value's block or a deeper block carries the mark, so returning it is refused. A slice does not mark it: a key over a local buffer handed to `remove` is kept by nothing.
   * A container behind a pointer, in a global or in a local of an outer block is a warning, not a refusal (`ksplc explain W0110`). The method's signature does not say whether it keeps the value.
-  * Keep the value as long as the container: make it in the container's arena (`arena.create(…)`), or let the container hold the concrete type (`List<|Sq|>`).
+  * Keep what it points at as long as the container. Make a trait value in the container's arena (`arena.create(…)`), or let the container hold the concrete type (`List<|Sq|>`). Copy a slice's elements into a `List` made with that arena.
 
 A pointer parameter's target (`p$@`, `p.f@`), a global's address and any other call's result are not the frame's and pass. Beyond these, the writer is responsible for not touching such memory. A pointer handed to any other call that keeps it or returns it is not followed.
 
@@ -2396,17 +2398,16 @@ A pointer parameter's target (`p$@`, `p.f@`), a global's address and any other c
 ```kspl
 pub struct Buf
     …
-impl Buf
+impl Buf: Manual_free // without this the check does not work
     pub fn free(r: Self$@)
         …
-impl Buf: Manual_free {} // without this the check does not work (an empty block keeps its braces)
 ```
 
 * **A non-conforming type is not tracked.** Conformance makes the compiler confirm the required shape, and renaming `free` cannot silently switch the check off. The linter reports, at the declaration, a type whose conformance was forgotten, and a type freeing under another name such as `close`.
 * **`Manual_free`'s `free` returns no failure**: a free runs from a `defer` or along an escape path, where the caller could do nothing with one. Put cleanup that needs confirming in a separate method (`sync(): Void!Io_error` for `io.File_stream`).
 * **A pointer's `free()` leaves its block, which `dealloc` can still give back.** On a local pointer (`T$@`), `p.free()` releases what `p` points at, so `dealloc(p)` or `dealloc(Void$@::p)` can follow it, as the one use allowed. After it any use is refused, a second `dealloc` included. `dealloc(p@)` gives back the variable's own address and is never this shape. A `free()` whose own body gives back its receiver (followed one level, as below) leaves nothing, so a `dealloc` after it is refused.
 * Only a **bare local variable** is inspected. A per-field free such as `r.field.free()`, and a free through an index, are not tracked.
-* A free wrapped in another function is followed **one level only**. If the callee's body always frees the matching parameter, in the `x.free()` or the `dealloc(x)` shape, the caller's argument counts as freed. A method shape (`x.close_it()`) is followed the same way, with the receiver as the first parameter.
+* A free wrapped in another function is followed **one level only**. The callee's body must free the matching parameter at its top level, outside any branch, in the `x.free()` or the `dealloc(x)` shape. The caller's argument then counts as freed. A free inside a `switch` or an `if` is not followed, even where every path frees. A method shape (`x.close_it()`) is followed the same way, with the receiver as the first parameter.
   * So a body that frees the parameter itself is tracked whatever its name or conformance. `Manual_free` supplies the contract when `free()` frees **a field** instead.
 * **An owner frees the owners it holds in its fields.** No field frees itself, so a struct holding a `Str` frees it in its own `free()`.
 

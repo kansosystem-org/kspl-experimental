@@ -651,7 +651,13 @@ impl Ast_node
         $named: = r.resolve_ref_symbol(ctx)
         if named.is_none()
             named = r.read_variant_of_later_enum(ctx)!
+        // **A constant named in a size or a tag is reached, as a read is**: another file's `priv`
+        // one passed here unseen, where `return mem.MAX_ALIGN` is refused. A size folds quietly
+        // first, so the fold fails too; the size's loud fold then names it.
         if sym_ptr: = named
+            ctx.check_visibility_and_mark_used(sym_ptr, r)
+            if !ctx.may_reach(sym_ptr)
+                throw .invalid_argument
             switch sym_ptr.kind
             case .enum_variant(tag_value)
                 return tag_value

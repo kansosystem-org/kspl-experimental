@@ -733,13 +733,12 @@ fn check_frame_store(ctx: Sema_ctx$@, left: Ast_node$@, right: Ast_node$@) //<
 
 fn check_frame_kept_by_call(ctx: Sema_ctx$@, recv: Ast_node$@, def_node: Ast_node$@,
     args_node: Ast_node@) //<
-        //< A trait value into the frame handed to a container's method that may keep it ([W0110])
-        //< The method takes `Self$@`, and the argument's type is a trait the receiver's type holds
-        //< as a type argument (`xs.push(sq)`, `xs: List<|Shape|>`): a store into the container. A
-        //< container in a local of the storage's block or a deeper one marks that local, so
-        //< returning it is refused. Elsewhere it is a warning, not a refusal: the signature does
-        //< not say whether the method keeps what it is handed ("Which pointers into a frame are
-        //< stopped from leaving it" in docs/DESIGN-programming-language.md).
+        //< A value into the frame handed to a container's method that may keep it ([W0110])
+        //< The method takes `Self$@`, and the argument's type is a type argument of the receiver's:
+        //< a store. The value is a local's trait value (`xs.push(sq)`) or holds a slice over a
+        //< local array or a run. A container in a local of the value's block or a deeper one marks
+        //< that local; elsewhere it is a warning ("Which pointers into a frame are stopped from
+        //< leaving it" in docs/DESIGN-programming-language.md).
     if recv == null || args_node == null
         return
     need: = ctx.env.method_receiver_permission(def_node) catch
@@ -750,12 +749,14 @@ fn check_frame_kept_by_call(ctx: Sema_ctx$@, recv: Ast_node$@, def_node: Ast_nod
     if held.len == 0
         return
     for arg in args_node.children
-        if arg.is_literal(",") || !holds_trait_type(ctx, held, arg.type_id)
+        if arg.is_literal(",") || !holds_type(ctx, held, arg.type_id)
             continue
-        switch find_frame_escape(ctx, arg, false, 0)
+        found: = find_frame_escape(ctx, arg, false, 0)
+        switch found
         case .none
             continue
         default {}
+        a_trait: = is_trait_type(ctx, arg.type_id)
         $place: = Store_place.behind_pointer
         if !ctx.env.is_pointer(recv.type_id)
             place = store_place(ctx, recv)
@@ -767,7 +768,11 @@ fn check_frame_kept_by_call(ctx: Sema_ctx$@, recv: Ast_node$@, def_node: Ast_nod
             sym: = ctx.read_written_name(name).sym
             switch find_frame_escape(ctx, arg, false, frame_depth(ctx, sym.scope_depth))
             case .none
-                note_frame_part(ctx, name, part_root(ctx, recv).field, arg)
+                // **Only a trait value marks the container**, so returning it is refused. A
+                // slice is often a key a call only reads (`m.remove(U8[]::buf)`), and a refusal
+                // on that guess would stop correct code; outside the block it is a warning.
+                if a_trait
+                    note_frame_part(ctx, name, part_root(ctx, recv).field, arg)
                 continue
             default {}
             ctx.clear_scratch()
@@ -785,22 +790,39 @@ fn check_frame_kept_by_call(ctx: Sema_ctx$@, recv: Ast_node$@, def_node: Ast_nod
         // warns of reads freed memory at run time ("5.2 The diagnostics' four weights" in
         // `../../docs/SPEC-tools.md`).
         ctx.clear_scratch()
-            .s("[W0110] This call can keep a trait value made from local storage in \{fate\}. The \
-                trait value keeps the address of the local; the compiler makes that address, so no \
-                '@' appears. Keep the value as long as the container: make it in the container's \
-                arena (`arena.create(…)`) and pass that pointer, or make the container hold the \
-                concrete type in place of '\{ctx.env.display(arg.type_id)\}'.")
+        // The advice follows the argument's type: a trait value reached through a local is no
+        // slice.
+        if a_trait
+            ctx.scratch
+                .s("[W0110] This call can keep a trait value made from local storage in \{fate\}. \
+                    The trait value keeps the address of the local; the compiler makes that \
+                    address, so no '@' appears. Keep the value as long as the container: make it in \
+                    the container's arena (`arena.create(…)`) and pass that pointer, or make the \
+                    container hold the concrete type in place of \
+                    '\{ctx.env.display(arg.type_id)\}'.")
+        else
+            ctx.scratch
+                .s("[W0110] This call can keep a slice over local storage in \{fate\}. The slice \
+                    points at a local array, or at the array a run of elements (`T[]::{ … }`) \
+                    makes. That array ends with its block, and a loop's next pass writes over it. \
+                    The compiler makes the pointer, so no '@' appears. Copy the elements where the \
+                    container's memory is: push them into a `List` made with the container's arena, \
+                    and keep its `slice()`.")
         ctx.warn(arg, ctx.scratch.slice())
 
-priv fn holds_trait_type(ctx: Sema_ctx@, held: I32[], type_id: I32): Bool //<
-    //< Whether type_id is a trait type found in held, the receiver type's type arguments
-    clean: = ctx.env.get_clean_real_type(type_id)
-    switch ctx.env.get_info(clean)
+priv fn is_trait_type(ctx: Sema_ctx@, type_id: I32): Bool //< whether type_id is a trait type
+    switch ctx.env.get_info(ctx.env.get_clean_real_type(type_id))
     case .trait_type
-        for h in held
-            if ctx.env.get_clean_real_type(h) == clean
-                return true
-    default {}
+        return true
+    default
+        return false
+
+priv fn holds_type(ctx: Sema_ctx@, held: I32[], type_id: I32): Bool //<
+    //< Whether type_id is found in held, the receiver type's type arguments
+    clean: = ctx.env.get_clean_real_type(type_id)
+    for h in held
+        if ctx.env.get_clean_real_type(h) == clean
+            return true
     return false
 
 priv fn report_frame_escape(ctx: Sema_ctx$@, found: Frame_escape, verb: U8[], fate: U8[],

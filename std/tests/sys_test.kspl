@@ -5,7 +5,7 @@ import "std/fs"
 import "std/io"
 import "std/mem" { Arena }
 import "std/str" { Str }
-import "std/subproc" + { Job }
+import "std/subproc"
 import "std/sys"
 import "std/tests/scratch"
 import "std/verdict"
@@ -532,13 +532,36 @@ fn test_can_run() //< that the answer to "can it be started" is correct per envi
             bit on POSIX.")
 
 // ==========================================
-// std/sys: run_capture's result for a clean exit, stdout apart from stderr, a non-zero exit code,
-// a kill on timeout, and an absent executable.
+// What the tests that start a child share: a time cap, the stand-in, and a check that shows the run
 // ==========================================
 const FINISH_CAP_MS: I32 = 60000 //< the cap on a child that must finish of itself
     //< Generous, as only a stalled child reaches it; one that ends returns at once.
     //< **Give it to every child a check needs to end.** A runner busy with the race gate can
     //< take seconds to start even `ls`, and a short limit then fails the check.
+
+priv $stand_in_built: Bool = false //< whether `stand_in` built the program in this run
+
+fn stand_in(ksplc: U8[], arena: Arena$@): U8[] //<
+    //< The full path of the stand-in program ([`stand_in.kspl`](stand_in.kspl)), built at the first call
+    //< **A test that starts a child starts this program**, not `/bin/sh` or `/bin/echo`, so it
+    //< runs on Windows too. It is built again in each run, so a change to its source counts.
+    exe: = fs.absolute("out/tmp/kspl_test_child/stand_in.exe", arena) catch
+        panic("the stand-in's path must be absolute")
+    if !stand_in_built
+        fs.mkdir_all("out/tmp/kspl_test_child")
+            catch panic("mkdir_all should succeed under out/tmp")
+        // **The source is found through ksplc's std folder**: the tests run in std's folder or in
+        // the repository's, and a path from either one misses in the other.
+        std_dir: =
+            subproc.run(U8[][]::{ ksplc, "info", "std-dir" }, "", 60000, 4096, arena) catch
+                panic("ksplc must name its std folder")
+        src: = fs.join(std_dir.trim_end(), "tests/stand_in.kspl", arena)
+        built: =
+            subproc.run_capture(U8[][]::{ ksplc, src, exe }, "", 300000, 1 << 16, arena) catch
+                panic("ksplc must start to build the stand-in")
+        assert_run(built.exited_with(0), built@, "the stand-in must build", arena)
+        stand_in_built = true
+    return exe
 
 fn assert_run(ok: Bool, run: subproc.Run_result@, what: U8[], arena: Arena$@) //<
     //< Stops the test where `ok` fails, after writing how the run ended and all it wrote
@@ -558,224 +581,6 @@ priv fn told(run: subproc.Run_result@, arena: Arena$@): U8[] //< how a run ended
     if run.output_cut
         b.s(", cut at the cap")
     return b.take()
-
-fn test_run_capture(arena: Arena$@)
-    verdict.start("[Sys] running a subprocess (run_capture)...")
-    // /bin/echo and the like exist only on POSIX, so Windows skips this (the windows-lsp job covers
-    // kspl_proc_start there).
-    if sys.is_windows()
-        verdict
-            .skip("it depends on POSIX-specific executable paths such as /bin/echo, so native \
-                Windows is out of scope")
-        return
-
-    ok_argv: = U8[][]::{ "/bin/echo", "hello", "kspl" }
-    ok: = subproc.run_capture(ok_argv, "", FINISH_CAP_MS, 65536, arena)
-        catch panic("echo should spawn")
-    assert_run(ok.exited_with(0), ok@, "echo exits 0", arena)
-    assert_run(ok.stdout_data.equals("hello kspl\n"), ok@, "echo's stdout is captured verbatim",
-        arena)
-    assert_run(ok.stderr_data.len == 0, ok@, "echo writes no stderr", arena)
-
-    split_argv: = U8[][]::{ "/bin/sh", "-c", "echo out_line; echo err_line 1>&2; exit 3" }
-    split: = subproc.run_capture(split_argv, "", FINISH_CAP_MS, 65536, arena)
-        catch panic("the child must start")
-    assert_run(split.exited_with(3), split@, "a nonzero exit code is passed on verbatim", arena)
-    split_ok: =
-        split.stdout_data.equals("out_line\n") && split.stderr_data.equals("err_line\n")
-    assert_run(split_ok, split@, "stdout and stderr are never mixed up", arena)
-
-    // /bin/pwd resolves symbolic links, and macOS's /tmp is one to /private/tmp, so the cwd is "/",
-    // which is never a link.
-    cwd_argv: = U8[][]::{ "/bin/pwd" }
-    cwd_r: = subproc.run_capture(cwd_argv, "/", FINISH_CAP_MS, 65536, arena)
-        catch panic("the child must start")
-    assert_run(cwd_r.stdout_data.equals("/\n"), cwd_r@,
-        "cwd override changes the child's working directory", arena)
-
-    // What it wrote, as one text: standard output, then standard error, each `\r\n` folded to `\n`.
-    mixed_argv: = U8[][]::{ "/bin/sh", "-c", "printf 'a\\r\\nb\\r'; printf 'e\\r\\n' 1>&2" }
-    mixed: = subproc.run_capture(mixed_argv, "", FINISH_CAP_MS, 65536, arena)
-        catch panic("the child must start")
-    assert_run(mixed.text(arena).equals("a\nb\re\n"), mixed@,
-        "text folds each \\r\\n, keeps a lone \\r, and lays standard error after standard output",
-        arena)
-
-    slow_argv: = U8[][]::{ "/bin/sh", "-c", "sleep 2" }
-    slow: = subproc.run_capture(slow_argv, "", 150, 65536, arena)
-        catch panic("the child must start")
-    assert_run(slow.exit_code.is_none(), slow@, "a child past timeout_ms has no exit code", arena)
-
-    // Caution: **Do not start a process when an argument contains a NUL.** The C side splits there,
-    // adding an argument nobody wrote (`--INJECTED`) and losing the last (`should-be-last`).
-    inject_argv: = U8[][]::{ "/bin/echo", "a\0--INJECTED", "should-be-last" }
-    assert(subproc.run_capture(inject_argv, "", FINISH_CAP_MS, 4096, arena).is_err(),
-        "an argument containing NUL must be refused, not silently split")
-    // An empty argument is legitimate and goes through.
-    empty_arg_argv: = U8[][]::{ "/bin/echo", "", "x" }
-    empty_arg: =
-        subproc.run_capture(empty_arg_argv, "", FINISH_CAP_MS, 65536, arena)
-        catch panic("an empty argument must not stop the start")
-    assert_run(empty_arg.stdout_data.equals(" x\n"), empty_arg@,
-        "an empty argument is legitimate and is passed through", arena)
-
-    verdict
-        .pass("confirmed a clean exit, stream separation, a non-zero exit, a timeout, and the \
-            refusal of a NUL mixed into an argument.")
-
-// ==========================================
-// std/sys: starting in parallel and gathering the output (run_many).
-// Caution: **Check that the results are in input order.** The slow one is placed first.
-// **Check that it really runs in parallel too**; one at a time gives the same output.
-// ==========================================
-fn test_run_many(arena: Arena$@)
-    verdict.start("[Sys] starting in parallel and gathering the output (run_many)...")
-    if sys.is_windows()
-        verdict.skip("it hands over POSIX-specific executable paths")
-        return
-    work: = "out/tmp/kspl_test_run_many"
-    fs.mkdir_all(work) catch {}
-    // In finishing order, [0] would move to the back.
-    jobs: = Job[]::{
-        Job::{ .argv = U8[][]::{ "/bin/sh", "-c", "sleep 0.2; echo slow" }, .cwd = "" },
-        Job::{ .argv = U8[][]::{ "/bin/echo", "quick" }, .cwd = "" },
-        Job::{ .argv = U8[][]::{ "/bin/sh", "-c", "echo oops 1>&2; exit 3" }, .cwd = "" },
-    }
-    rs: = subproc.run_many(jobs, 3, verdict.DEFAULT_TIMEOUT_MS, 4096, work, arena)
-    assert(rs.len == 3, "the count is the same as the input's")
-    slow: = rs.get(0) catch panic("the slow job must start")
-    quick: = rs.get(1) catch panic("the quick job must start")
-    oops: = rs.get(2) catch panic("the failing job must start")
-    assert_run(slow.stdout_data.trim_end().equals("slow"), slow@,
-        "even for the slow one the order stays the input's", arena)
-    assert_run(quick.stdout_data.trim_end().equals("quick"), quick@, "the second item", arena)
-    assert_run(oops.exited_with(3), oops@, "the exit code can be obtained", arena)
-    assert_run(oops.stderr_data.trim_end().equals("oops"), oops@, "standard error is separate",
-        arena)
-    assert_run(oops.stdout_data.len == 0, oops@, "they are not mixed", arena)
-
-    mixed: = Job[]::{
-        Job::{ .argv = U8[][]::{ "kspl_test_missing_parallel_program" }, .cwd = "" },
-        Job::{ .argv = U8[][]::{ "/bin/echo", "after" }, .cwd = "" },
-    }
-    recovered: = subproc.run_many(mixed, 0, verdict.DEFAULT_TIMEOUT_MS, 3, work, arena)
-    $missing: = false
-    _lost: = recovered.get(0) catch
-        missing = true
-    assert(recovered.len == 2 && missing, "a failed start keeps its result and consumes no slot")
-    after: = recovered.get(1) catch panic("the job after a failed start must start")
-    assert_run(after.exited_with(0) && after.stdout_data.equals("aft"), after@,
-        "a zero slot count runs serially and keeps the output cap after a failed start", arena)
-    // **A cut output says so**, or a file cut short passes for the whole one.
-    assert_run(after.output_cut, after@, "an output past the cap is reported cut", arena)
-    quick_whole: = rs.get(1) catch panic("the quick job must start")
-    assert_run(!quick_whole.output_cut, quick_whole@, "an output within the cap is not reported cut",
-        arena)
-    one: =
-        subproc.run_capture(U8[][]::{ "/bin/echo", "after" }, "", verdict.DEFAULT_TIMEOUT_MS, 3,
-        arena) catch panic("the child must start")
-    assert_run(one.stdout_data.equals("aft") && one.output_cut, one@,
-        "run_capture reports its cut too", arena)
-    whole: =
-        subproc.run_capture(U8[][]::{ "/bin/echo", "after" }, "", verdict.DEFAULT_TIMEOUT_MS, 16,
-        arena) catch panic("the child must start")
-    assert_run(!whole.output_cut, whole@, "and reports no cut for an output within the cap", arena)
-    empty: = subproc.run_many(Job[]::{}, 1, verdict.DEFAULT_TIMEOUT_MS, 16, work, arena)
-    assert(empty.len == 0, "no jobs give no results")
-
-    // Each child waits for all three arrival files. With fewer than three live children,
-    // one must time out: elapsed-time ratios cannot decide this on a busy runner.
-    barrier: = fs.mkdir_unique(work, "overlap_", arena) catch panic("make the barrier folder")
-    script: =
-        "touch \"$1/$2\" || exit 1; while ! { test -f \"$1/a\" && test -f \"$1/b\" && test -f \
-            \"$1/c\"; }; do sleep 0.02; done"
-    waits: = Job[]::{
-        Job::{ .argv = U8[][]::{ "/bin/sh", "-c", script, "overlap", barrier, "a" }, .cwd = "" },
-        Job::{ .argv = U8[][]::{ "/bin/sh", "-c", script, "overlap", barrier, "b" }, .cwd = "" },
-        Job::{ .argv = U8[][]::{ "/bin/sh", "-c", script, "overlap", barrier, "c" }, .cwd = "" },
-    }
-    overlapping: = subproc.run_many(waits, 3, 30000, 16, work, arena)
-    for name in U8[][]::{ "a", "b", "c" }
-        fs.remove_path(fs.join(barrier, name, arena)) catch {}
-    fs.remove_path(barrier) catch {}
-    for i in Range.asc(3)
-        child: = overlapping.get(i) catch panic("each barrier child must start")
-        assert_run(child.exited_with(0), child@,
-            "all three jobs run before any waits for another to finish", arena)
-
-    // A job past its limit is killed with what it wrote by then, and the one behind it still
-    // answers. Caution: **Keep the sleep far beyond the limit**, so waiting it out shows as time.
-    stuck: = Job[]::{
-        Job::{ .argv = U8[][]::{ "/bin/sh", "-c", "echo begun; exec sleep 30" }, .cwd = "" },
-        Job::{ .argv = U8[][]::{ "/bin/echo", "after" }, .cwd = "" },
-    }
-    // Long enough for the shell to start and print on a slow runner; the job sleeps far longer.
-    // **No code shows it was stopped at its limit**: a job waited out ends with 0.
-    cut: = subproc.run_many(stuck, 1, 3000, 4096, work, arena)
-    stuck_run: = cut.get(0) catch panic("the stuck job must start")
-    behind: = cut.get(1) catch panic("the job behind it must start")
-    assert_run(stuck_run.exit_code.is_none(), stuck_run@,
-        "it comes back with no code, stopped at its limit", arena)
-    assert_run(stuck_run.stdout_data.trim_end().equals("begun"), stuck_run@,
-        "with what it wrote by then", arena)
-    assert_run(behind.exit_code.is_some() &&
-        behind.stdout_data.trim_end().equals("after"), behind@, "the job behind it still runs",
-        arena)
-    verdict
-        .pass("confirmed the order stays the input's, the streams are separate, three jobs overlap, \
-            an output past the cap is reported cut, and a job past its limit is killed.")
-
-// ==========================================
-// std/sys: run returns standard output unchanged and throws each of the three failures as its own
-// variant. **The output is not processed**: dropping the trailing newline would silently break
-// output whose end carries meaning.
-// ==========================================
-fn test_run(arena: Arena$@)
-    verdict.start("[Sys] running a subprocess (run)...")
-    if sys.is_windows()
-        verdict.skip("it depends on POSIX-specific executable paths")
-        return
-
-    ok_argv: = U8[][]::{ "/bin/echo", "hello" }
-    out: = subproc.run(ok_argv, "", FINISH_CAP_MS, 65536, arena) catch
-        fallback ""
-    assert(out.equals("hello\n"), "run must return stdout verbatim, trailing newline included")
-
-    fail_argv: = U8[][]::{ "/bin/sh", "-c", "echo why 1>&2; exit 7" }
-    $code: I32 = 0
-    $err: U8[] = ""
-    subproc.run(fail_argv, "", FINISH_CAP_MS, 65536, arena) catch e
-        switch e
-        case .exited(c, m)
-            code = c
-            err = m
-        default
-            panic("a nonzero exit must arrive as Run_error.exited")
-        fallback ""
-    assert(code == 7, "Run_error.exited must carry the child's exit code")
-    assert(err.equals("why\n"), "Run_error.exited must carry the child's stderr")
-
-    slow_argv: = U8[][]::{ "/bin/sh", "-c", "sleep 2" }
-    $timed: = false
-    subproc.run(slow_argv, "", 150, 65536, arena) catch e
-        switch e
-        case .timed_out
-            timed = true
-        default {}
-        fallback ""
-    assert(timed, "exceeding timeout_ms must arrive as Run_error.timed_out")
-
-    gone_argv: = U8[][]::{ "/bin/echo", "a\0--INJECTED" }
-    $spawn_failed: = false
-    subproc.run(gone_argv, "", FINISH_CAP_MS, 65536, arena) catch e
-        switch e
-        case .spawn_failed
-            spawn_failed = true
-        default {}
-        fallback ""
-    assert(spawn_failed, "a refused argv must arrive as Run_error.spawn_failed")
-
-    verdict.pass("success gives the output as it stands, and a failure splits into three variants.")
 
 // ==========================================
 // std/subproc: a child that cannot start is a failed start on every OS, not an exit code. On POSIX
@@ -986,3 +791,45 @@ fn test_fs_stat_fifo() //<
     verdict
         .pass("stat reports a FIFO as neither a regular file nor a directory, and copy_file refuses \
             it.")
+
+priv const PUT_BACK_SRC: U8[] = //<
+    //< a child that puts the crash handler back, then writes through null
+    """import "std/sys"
+
+fn mine(_sig: I32)
+  return
+
+fn main(): I32
+  before: = sys.set_signal_handler(11, mine)
+  sys.set_signal_handler(11, before)
+  p: I32$@ = null
+  p$ = 1
+  return 0
+"""
+
+priv const RAISED_SRC: U8[] = "import \"std/sys\"\n\nfn main()\n  sys.raise_signal(11)\n" //<
+    //< a child that sends itself SIGSEGV
+
+fn test_crash_line_kept(ksplc: U8[], arena: Arena$@) //< ksplc runs the children
+    //< **The crash line names a fault rightly**, after its handler was put back, and for a signal
+    //< sent A handler passed back once lost its flags, and read a siginfo never given. A SIGSEGV
+    //< that `raise` sent read the sender's pid as a fault's address.
+    verdict.start("[Sys] the crash line after a handler is put back, and for a SIGSEGV sent...")
+    if sys.is_windows()
+        verdict
+            .skip("it puts a POSIX signal's handler back and raises SIGSEGV, which Windows does not \
+                have")
+        return
+    put_back: =
+        subproc.run_capture(child_argv(ksplc, "put_back", PUT_BACK_SRC, arena), "", 300000, 1 << 16,
+        arena) catch panic("the child must start")
+    assert_run(put_back.exited_with(139) &&
+        put_back.stderr_data.find_str("crash: null pointer dereference").is_some(), put_back@,
+        "a handler put back still names a write through null", arena)
+    raised: =
+        subproc.run_capture(child_argv(ksplc, "raised", RAISED_SRC, arena), "", 300000, 1 << 16,
+        arena) catch panic("the child must start")
+    assert_run(raised.exited_with(139) &&
+        raised.stderr_data.find_str("crash: sent by another process").is_some(), raised@,
+        "a SIGSEGV that raise sent is named as sent, not as a fault", arena)
+    verdict.pass("a handler put back keeps naming faults, and a sent SIGSEGV is named as sent.")

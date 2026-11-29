@@ -384,44 +384,57 @@ fn test_log_pushes_a_heavy_line_out_at_once()
 
     verdict.pass("an error and a warning are handed over as they close, and a lighter line piles.")
 
-priv const KILLED_SRC: U8[] = //< a child killed outright right after a warning written through `at`
-    //< **The killer waits for the child's mark, not for a time.** On a busy machine, a second can
-    //< pass before the warning is written. The killer also ends once the child is gone.
+priv const KILLED_DIR: U8[] = "out/tmp/kspl_test_log_killed" //< where the killed child is built
+
+priv const KILLED_SRC: U8[] = //< a child that sleeps right after a warning written through `at`
+    //< It writes a mark once the warning is out. **The test waits for the mark, not for a time**:
+    //< on a busy machine, a second can pass before the warning is written.
     """import "std/fs"
 import "std/io"
 import "std/log" { Log }
-import "std/subproc"
 import "std/sys"
 
 fn main()
-  mark: = "out/tmp/kspl_test_child/log_killed.mark"
-  fs.remove_path(mark) catch {}
-  wait_then_kill: =
-    "while [ ! -e $0 ]; do kill -0 $PPID 2>/dev/null || exit; sleep 0.05; done; kill -9 $PPID"
-  _killer: = subproc.spawn_async(U8[][]::{ "/bin/sh", "-c", wait_then_kill, mark }, "")
-    catch panic("the shell must start")
   $lg: = Log(io.out(), .hint, "c")
   if w: = lg.at(.warning)
     w.s("last words")
-  io.write_file(mark, "") catch panic("the mark must be written")
+  io.write_file("out/tmp/kspl_test_log_killed/mark", "") catch panic("the mark must be written")
   sys.sleep_ms(300000)
 """
 
-fn test_log_keeps_a_heavy_line_through_a_kill(ksplc: U8[], arena: Arena$@) //< ksplc runs the child
-    //< **SIGKILL runs no exit path**: what still waits in a buffer is gone, so only a line already
-    //< passed on reaches the reader. The killer starts first, since starting a child flushes the
-    //< outputs. The child writes a mark once the warning is out, and is killed then, with the line
-    //< still open.
+fn test_log_keeps_a_heavy_line_through_a_kill(ksplc: U8[], arena: Arena$@) //<
+    //< ksplc builds the child
+    //< **A kill runs no exit path**: what still waits in a buffer is gone, so only a line already
+    //< passed on reaches the reader. Once the child's mark stands, its line is read while it
+    //< sleeps with the line still open, and then it is killed. A line held in a buffer would not
+    //< be in the pipe to read.
     verdict.start("[Log] a warning written through at surviving a kill right after it test...")
-    if sys.is_windows()
-        verdict.skip("it hands over shell command lines")
-        return
-    r: =
-        subproc.run_capture(sys_test.child_argv(ksplc, "log_killed", KILLED_SRC, arena), "", 300000,
-        4096, arena) catch panic("the child must start")
-    sys_test.assert_run(r.exit_code.is_some(), r@, "the child must start and come to an end", arena)
-    sys_test.assert_run(r.exited_with(137), r@,
-        "the child must end by SIGKILL, before any exit path", arena)
-    sys_test.assert_run(r.stdout_data.equals("c: W: last words"), r@,
-        "Log: a warning written through at is out before the program dies", arena)
+    fs.mkdir_all(KILLED_DIR) catch panic("the work directory must be creatable")
+    mark: = fs.join(KILLED_DIR, "mark", arena)
+    fs.remove_path(mark) catch {}
+    src: = fs.join(KILLED_DIR, "log_killed.kspl", arena)
+    exe: = fs.join(KILLED_DIR, "log_killed.exe", arena)
+    io.write_file(src, KILLED_SRC) catch panic("the child's source must be writable")
+    built: =
+        subproc.run_capture(U8[][]::{ ksplc, src, exe }, "", 300000, 1 << 16, arena)
+        catch panic("ksplc must start to build the child")
+    sys_test.assert_run(built.exited_with(0), built@, "the child must build", arena)
+    $child: = subproc.spawn_piped(U8[][]::{ exe }, "") catch panic("the child must start")
+    deadline: = sys.mono_us() + 300000000I64
+    for !fs.exists(mark) && child.alive() && sys.mono_us() < deadline
+        sys.sleep_ms(20)
+    want: = "c: W: last words"
+    $buf: U8[64] = ::{}
+    $n: Sz = 0
+    for n < want.len
+        part: =
+            child.read(U8$[]::{ .ptr = buf[n]@, .len = buf.len - n }, 10000) catch 0
+        if part == 0
+            break
+        n += part
+    child.kill()
+    got: = U8[]::{ .ptr = buf[0]@, .len = n }
+    assert(fs.exists(mark), "the child must write its mark")
+    verdict.check("Log: a warning written through at is out before the program dies",
+        got.equals(want), arena.text().s("read \"").s(got).s("\"").take())
     verdict.pass("a warning written through at reached the reader though the run was killed.")

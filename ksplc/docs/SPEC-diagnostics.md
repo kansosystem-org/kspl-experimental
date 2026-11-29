@@ -76,20 +76,20 @@ After `thread.Mutex<|T|>.lock()`, the lock is still held, on every path, where t
 * **Fix**: call `g.unlock()` before each way out, or `defer g.unlock()` right after locking, which releases on every exit.
 
 ### [W0107] A method that frees outside a release contract
-The use-after-free check reads "freed" only when the receiver's type conforms to `Manual_free` and the method called is `free`. So a method that frees its receiver otherwise lets `x.close()` followed by `x.read()` compile silently. It is reported where the name differs (`close` / `destroy` / `deinit` / `dispose` / `shutdown` / `delete` / `teardown`). It is also reported where the name is `free` but the type has no `impl X: Manual_free {}`.
+The use-after-free check reads "freed" only when the receiver's type conforms to `Manual_free` and the method called is `free`. So a method that frees its receiver otherwise lets `x.close()` followed by `x.read()` compile silently. It is reported where the name differs (`close` / `destroy` / `deinit` / `dispose` / `shutdown` / `delete` / `teardown`). It is also reported where the name is `free` but stands in no `impl X: Manual_free` block.
 * **Only a method that can become such a `free` is reported.** Its body frees the receiver or a part of it (`dealloc(r.buf)`, `r.rows.free()`), in any branch, or calls a function whose body does. The receiver is its only parameter.
 * **Not reported**:
   * a method that frees nothing, such as a `shutdown()` that only sets a flag;
   * a method that takes another argument, such as `delete(key)`: the argument chooses what is freed;
   * a method whose body always frees the receiver itself, outside any branch (`dealloc(Void$@::r)`). The use-after-free check already follows that.
-* **Fix**: name it `free` and add `impl X: Manual_free {}`. That `free` returns no failure, so a clean-up whose result must be checked (a flush) goes in a separate method. Where the method returns a value, the message says so.
+* **Fix**: name it `free` and move it into an `impl X: Manual_free` block, where a trait's methods are written. That `free` returns no failure, so a clean-up whose result must be checked (a flush) goes in a separate method. Where the method returns a value, the message says so.
 
 ### [W0108] A bit operation's operand is compared without brackets
 The result of `&` / `|` / `^` is compared without brackets, as in `a & b == c`. KSPL reads it `(a & b) == c`. **C reads it the other way** (`a & (b == c)`), and neither the types nor a run-time check catch it. The precedence table is "6.1 The operator list and precedence" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md#61-the-operator-list-and-precedence).
 * **Fix**: bracket the intended grouping (`(a & b) == c`). [H0301] does not look at binary operations, so both can be followed.
 
 ### [W0109] A value made here that some path leaves unfreed
-A value whose type conforms to `Manual_free` is made here (its initializer is a call or a struct literal), and some path leaks it. It is ended where it is freed, or handed on: returned, thrown, stored whole, passed by value, `take()`, `keep()`, or to a call that always frees it. Three shapes are reported:
+A value whose type conforms to `Manual_free` is made here (its initializer is a call or a struct literal), and some path leaks it. It is ended where it is freed, or handed on: returned, thrown, stored whole, passed by value, `take()` or `keep()`. A call ends it too where its body frees it at its top level, outside any branch. A helper that frees it only inside a `switch` or an `if`, even on every path, is not followed. Three shapes are reported:
 * **It is never freed** before its block ends. The finding sits on the declaration.
 * **It is not freed on every path.** The finding sits on the declaration.
 * **A way out leaves before it is ended**: a `!`, `return`, `throw`, or a `break` / `continue` out of its block. The finding sits on the way out. Where a later `defer` in the block frees it, the message names that line.
@@ -108,12 +108,16 @@ A pointer to such a value (`Arena(…)`'s result) is read only up to a `defer` l
 * **Not seen**: a field or a value reached through a pointer, a generic body no instance uses, or an arena variable `null` at run time.
 * **Fix**: put `defer` in front of the declaration (`defer $b: = Str()`), which frees it on every way out. Where the value is handed on along some paths, free it by hand on the others.
 
-### [W0110] A container keeps a trait value of a local
-A local value becomes a trait value where the trait is expected, with no `@` written, and the trait value keeps the local's address. Here it is handed to a method that takes its receiver as `Self$@`, on a container that holds that trait as a type argument: `xs.push(sq)` with `xs: List<|Shape|>`. The container can keep the address after the local's block ends. It is reported where the container is behind a pointer, in a global, or in a local of an outer block.
-* **A container in a local of the same block or a deeper one is not reported.** It dies no later than the value. Returning it, or storing it where it outlives the frame, is a compile error instead ("8.4.5 Tracking a free with `Manual_free`" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md#845-tracking-a-free-with-manual_free)).
+### [W0110] A container keeps a pointer into a block
+A value that points into a block is handed to a method that takes its receiver as `Self$@`. The container holds the value's type as a type argument. The container can keep the pointer after the block ends. The compiler made the pointer, so no `@` is written. Two values do this:
+* **A local's trait value**: a local becomes a trait value where the trait is expected, and keeps the local's address. `xs.push(sq)` with `xs: List<|Shape|>`.
+* **A value holding a slice over a local array or a run of elements**: `jobs.push(Job::{ .argv = U8[][]::{ "cc", name } })` in a loop. The run's array ends with its block, and each pass writes over it. So every job holds the last pass's arguments.
+
+It is reported where the container is behind a pointer, in a global, or in a local of an outer block.
+* **A container in a local of the same block or a deeper one is not reported.** It dies no later than the value. For a trait value, returning it, or storing it where it outlives the frame, is a compile error instead ("8.4.5 Tracking a free with `Manual_free`" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md#845-tracking-a-free-with-manual_free)).
 * **It is a warning, not an error**: the signature does not say whether the method keeps what it is handed.
 * **Every compile prints it**, `ksplc run` and a compile to an executable included, not `ksplc lint` alone: what it warns of reads freed memory at run time.
-* **Fix**: keep the value as long as the container. Make it in the container's arena (`arena.create(Sq::{ … })`) and pass that pointer, or let the container hold the concrete type (`List<|Sq|>`).
+* **Fix**: keep what it points at as long as the container. For a trait value, make it in the container's arena (`arena.create(Sq::{ … })`) and pass that pointer, or let the container hold the concrete type (`List<|Sq|>`). For a slice, push the elements into a `List` made with the container's arena, and keep its `slice()`.
 
 ### [W0111] A view used after its owner moved its memory
 A local holds a view: a slice or a pointer into memory that another local owns. A call on that owner then ends the view, and the view is used after it. The view's reads and writes then touch memory that may belong to something else. Which calls do this is "8.4.6 What invalidates a view" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md#846-what-invalidates-a-view):
@@ -142,6 +146,7 @@ The value of a `T!E` is looked into. A view inside `.some(…)` or a struct lite
   * a copy of an element (`e: = xs[0]`);
   * a view only compared (`p == q`), which reads no memory;
   * an `Rc` the function copied, which may have another owner.
+* **A read of a stale slice's `.len` alone is reported too**, though it touches no freed memory. The length is of what the owner held before, so a loop bounded by it is wrong.
 * **It is a lint, not a guarantee.** It does not follow a view or an owner reached through a field. Nor does it follow a view passed to another function or stored in a container, or an owner changed by another function.
 * **Fix**: take the view again after the call, or keep an index (`i`) or a copy of the value instead of the view. For a view handed out, copy it into memory that outlives the call (the caller's arena), or hand out the owner itself, declared without `defer`.
 
@@ -365,8 +370,8 @@ Something an `import` brought in is never used in that file: a whole file's alia
   * A name inside a declaration `#cfg` dropped is not counted. For a symbol used in one build only, put the same `#cfg` on the import, **on the line directly before it** (`ksplc fmt` moves it there anyway).
 
 ```kspl
-#cfg(freestanding)
-import "std/sys" { panic }
+#cfg(!freestanding)
+import "std/sys" { get_env }
 ```
 
 ### [I0402] A `pub` used only from inside its package

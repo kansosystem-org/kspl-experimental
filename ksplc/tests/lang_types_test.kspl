@@ -211,6 +211,9 @@ priv fn read_named_result(result: Named_box!Named_error): I32
         return -1
     return box.val
 
+priv fn alias_first<|T|>(xs: T[]): T //< the first element
+    return xs[0]
+
 fn test_alias_as_generic_argument()
     verdict.start("[Alias] aliases and their targets share generic instances...")
     box: = Named_box::{ .val = 7 }
@@ -223,6 +226,11 @@ fn test_alias_as_generic_argument()
     assert(base.val.val == 7, "a nested generic accepts the alias as the same type argument")
     boxes: = Named_box[]::{ box }
     assert(boxes[0].val == 7, "a read-only slice keeps the qualifier around the resolved alias")
+    // **An alias written as a type argument subscripts as its target does.** `first<|Named_error|>`
+    // over a `T[]` once read the subscript's two sides as two types, and the compiler stopped.
+    codes: = I32[2]::{ 6, 7 }
+    assert(alias_first<|Named_error|>(I32[]::codes) == 6,
+        "an alias as a written type argument subscripts")
     verdict.pass("aliases share result and nested-generic instances with their targets.")
 
 priv fn picked<|T|>(xs: T[], wanted: T): T //< the first element equal to `wanted`, or `wanted`

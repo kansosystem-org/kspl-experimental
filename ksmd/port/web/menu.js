@@ -44,8 +44,8 @@ function ksmdMenus(ks) {
     const { label, key } = COMMAND.get(cmd);
     const b = document.createElement("button");
     b.type = "button";
-    b.setAttribute("role", CHECKED[cmd] || "menuitem");
-    if (CHECKED[cmd]) b.setAttribute("aria-checked", "false");
+    b.setAttribute("role", CHECKED[cmd] || STATED[cmd] || "menuitem");
+    if (CHECKED[cmd] || STATED[cmd]) b.setAttribute("aria-checked", "false");
     b.dataset.cmd = cmd;
     b.appendChild(ksmdIcon(cmd));
     const name = ks.el("span", "label", label);

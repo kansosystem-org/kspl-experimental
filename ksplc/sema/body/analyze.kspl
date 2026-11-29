@@ -451,9 +451,9 @@ impl Ast_node
                 args = "<|…|>"
             sb
                 .s("[W0107] '\{name\}' releases the receiver, but its type does not conform to \
-                    'Manual_free'. Use-after-free is therefore not tracked. Add 'impl \
-                    \{type_name.fqn_last()\}\{args\}: Manual_free {}'")
-                .s(" and spell the method 'free'." if !is_free else ".")
+                    'Manual_free'. Use-after-free is therefore not tracked. Move the method into an \
+                    'impl \{type_name.fqn_last()\}\{args\}: Manual_free' block")
+                .s(", spelled 'free'." if !is_free else ".")
         else
             sb
                 .s("[W0107] '\{name\}' releases its first parameter, but that type does not conform \

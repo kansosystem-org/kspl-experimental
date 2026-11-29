@@ -301,9 +301,11 @@ priv fn check_literal_bounds(ctx: Sema_ctx$@, node: Ast_node$@, type_id: I32, ne
         ctx.env.get_portable_bit_size(type_id) - (0 if ctx.env.is_unsigned(type_id) else 1)
     $out_of_range: = false
     if is_neg
-        // No negative fits an unsigned type; a signed one goes down to -(2^value_bits).
+        // No negative fits an unsigned type, but `-0` is 0, which does; a signed one goes down to
+        // -(2^value_bits).
         out_of_range =
-            ctx.env.is_unsigned(type_id) || lit.value > (U64::1 << U64::value_bits)
+            (ctx.env.is_unsigned(type_id) && lit.value > U64::0) ||
+            lit.value > (U64::1 << U64::value_bits)
     else if value_bits < 64
         out_of_range = lit.value > ((U64::1 << U64::value_bits) - U64::1)
     if out_of_range

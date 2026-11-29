@@ -124,9 +124,23 @@ function ksmdOutline(ks) {
     e.stopPropagation();
   }, true);
 
-  ks.handle(["group-rows", "ungroup-rows", "group-hide", "group-show", "group-columns",
-    "ungroup-columns", "column-group-hide", "column-group-show"], (name) => ks.outline.act(name),
-  { table: true, repeat: true });
+  // Whether a group holds the chosen line: any group, or one hidden (`closed` true) or showing
+  // (false). So Hide detail is greyed out where no group shows there, as Show all rows is where no
+  // filter stands, and is not pressed for a message.
+  const held = (columns, closed) => () => {
+    const r = ks.table.range();
+    const wrap = r && ks.view.blocks()[r.block];
+    if (!wrap) return false;
+    const g = around(columns ? wrap.columnGroups : wrap.groups, columns ? r.c1 : Math.max(r.r1, 0));
+    return !!g && (closed === null || !!g[2] === closed);
+  };
+  const act = (name) => ks.outline.act(name);
+  ks.handle(["group-rows", "group-columns"], act, { table: true, repeat: true });
+  for (const [name, columns, closed] of [["ungroup-rows", false, null], ["group-hide", false, false],
+    ["group-show", false, true], ["ungroup-columns", true, null], ["column-group-hide", true, false],
+    ["column-group-show", true, true]]) {
+    ks.handle(name, act, { table: true, repeat: true, when: held(columns, closed) });
+  }
 
   ks.outline = {
     draw,

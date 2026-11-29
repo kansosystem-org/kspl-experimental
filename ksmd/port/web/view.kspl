@@ -21,7 +21,7 @@ import "ksmd/edit/styled" { Seg }
 import "ksmd/edit/typed" { number_as_text, numbers_column }
 import "ksmd/files/assemble" { Assembly, NONE }
 import "ksmd/model/choice" { colours_in, name_of }
-import "ksmd/model/format" { Number_format, show_plain, shows_numbers }
+import "ksmd/model/format" { Number_format, show_plain, shows_numbers, write_format }
 import "ksmd/model/group" { depths }
 import "ksmd/model/look" { is_plain }
 import "ksmd/model/model" { Block_kind, Chart, Diagram, Document, Drawing, Table, UNBOUND }
@@ -333,6 +333,7 @@ priv fn table(doc: Document@, table: Sz, values: Results@, out: Str$@, mine: Own
     filters(t, out)
     column_names(t, out)
     looks(t, out)
+    column_formats(t, out)
     notes(t, out)
     own_calls(t, mine, out, memory)
     errors(doc, table, values, out)
@@ -408,7 +409,7 @@ priv fn column_names(table: Table@, out: Str$@) //< `"names"`: each column's nam
 
 priv fn looks(table: Table@, out: Str$@) //<
     //< `"looks"`: each cell with a look of its own, as [row, column, colour, fill, size in half
-    //< points, alignment, wrap 1 or 0]
+    //< points, alignment, wrap 1 or 0, its own number format as the file writes it]
     out.s(",\"looks\":[")
     $any: = false
     for i in Range.asc(table.cells.len)
@@ -424,8 +425,28 @@ priv fn looks(table: Table@, out: Str$@) //<
         text(l.fill, out)
         out.s(",\{l.size\},")
         text(l.align.name(), out)
-        out.s(",1]" if l.wrap else ",0]")
+        out.s(",1," if l.wrap else ",0,")
+        format_text(l.format, out)
+        out.c(']')
     out.c(']')
+
+priv fn column_formats(table: Table@, out: Str$@) //<
+    //< `"cf"`: each column's number format as the file writes it, empty for none, so the page
+    //< ticks the format in use at a cell with none of its own
+    out.s(",\"cf\":[")
+    for c in Range.asc(table.columns.len)
+        if c > 0
+            out.c(',')
+        if table.formats.len > 0
+            format_text(table.formats[c], out)
+        else
+            out.s("\"\"")
+    out.c(']')
+
+priv fn format_text(format: Number_format, out: Str$@) //< a number format, as a JSON string
+    defer $written: = Str()
+    write_format(format, written@)
+    text(written.slice(), out)
 
 priv fn notes(table: Table@, out: Str$@) //< `"notes"`: each note as [row, column, text]
     out.s(",\"notes\":[")

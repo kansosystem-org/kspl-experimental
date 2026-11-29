@@ -181,9 +181,9 @@ fn tracked(): List<|U8[]|> //<
     if listed == null
         arena: = ksplc_harness.arena()
         out: = List<|U8[]|>.create(arena)
-        collect_ls_files(U8[][]::{ "git", "ls-files" }, out, arena) catch
+        collect_ls_files(U8[][]::{ "git", "ls-files", "-z" }, out, arena) catch
             sys.exit(ksplc_harness.fatal("git cannot list the files it knows (git ls-files)"))
-        collect_ls_files(U8[][]::{ "git", "ls-files", "--others", "--exclude-standard" }, out,
+        collect_ls_files(U8[][]::{ "git", "ls-files", "-z", "--others", "--exclude-standard" }, out,
             arena) catch
                 sys
                     .exit(ksplc_harness.fatal("git cannot list the untracked files (git ls-files)"))
@@ -300,7 +300,8 @@ priv fn collect_ls_files(argv: U8[][], out: List<|U8[]|>$@, arena: Arena$@): Voi
     if !r.exited_with(0)
         _ok: = verdict.check("git ls-files ran", false, r.out)
         throw .failed
-    for ln in r.out.lines(arena)
-        path: = ln.trim_spaces()
+    // **Names are read between NULs (`-z`)**: on lines, git writes a name outside ASCII quoted and
+    // escaped, and a check that read such a file found none and passed over it.
+    for path in r.out.split(0U8, arena)
         if path.len > 0
             out.push(path)

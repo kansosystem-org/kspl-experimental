@@ -253,7 +253,7 @@ function ksmdSuggest(ks) {
   }
 
   function keydown(e) {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (ks.imeKey(e)) return;
     const plain = !e.altKey && !e.ctrlKey && !e.metaKey;
     const take = () => {
       e.preventDefault();

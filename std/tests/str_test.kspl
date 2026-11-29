@@ -341,6 +341,23 @@ fn test_size_in_hex() //< `:x` on an `Sz` writes the bits of the target's own wi
     assert(b.len == 2 * sizeof(Sz), "-1 writes two hex digits per byte of Sz")
     verdict.pass("An Sz in hex is as wide as Sz, as C's %x is for its type.")
 
+fn test_width_capped() //< a width from outside pads at most a million, for every kind of value
+    //< **A huge width once ran its loop out for hex and for NaN**, where a number was capped.
+    verdict.start("[strfmt] a huge width is capped test...")
+    huge: Sz = 50000000
+    nan: = 0.0 / 0.0
+    defer $b: = Str()
+    b.s("\{42I64.fmt_spec(huge, false, false)\}")
+    number: = b.len
+    b.clear()
+    b.s("\{42U64.fmt_hex(huge, true, false)\}")
+    hex: = b.len
+    b.clear()
+    b.s("\{nan.fmt_spec(huge, false, false)\}")
+    assert(number == 1000000 && hex == 1000000 && b.len == 1000000,
+        "a number, a hex and a NaN each pad to a million at most")
+    verdict.pass("A huge width pads to a million at most, whatever the value's kind.")
+
 fn test_float_bits() //< reading an F32's bits is a copy, not a conversion
     //< **Include the patterns arithmetic would change**: -0 and infinity survive only if the bits
     //< are copied.

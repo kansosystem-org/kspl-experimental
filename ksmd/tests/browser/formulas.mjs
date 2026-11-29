@@ -359,6 +359,13 @@ export function formulaHelp({ page, js, settle, until, press, type, click, menu,
       await page("Input.insertText", { text: "か" });
       await settle();
       check(await box() === "か", "and commits there", await box());
+      // **The Enter that confirms a conversion is the input method's, not the cell's.** Safari
+      // sends it after `compositionend`, with `keyCode` 229 alone; taken, it closed the cell.
+      await js("document.querySelector('#doc .cell-input').dispatchEvent(new KeyboardEvent('keydown', " +
+        "{ key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))");
+      await settle();
+      check(await js("!!document.querySelector('#doc .cell-input')") && await box() === "か",
+        "the Enter that confirms a conversion leaves the cell open");
       await press("Escape");
       await start(0, 2, "=A1+sum");
       check(await listShown(), "the list of functions opens over a coloured formula");

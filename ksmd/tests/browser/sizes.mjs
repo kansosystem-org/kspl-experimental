@@ -263,6 +263,23 @@ export function sizes({ page, media, js, settle, until, press, type, click, drag
       "its text breaks into lines at the column's width, and the row grows to show them", `${one} -> ${await tall()}`);
     check(await js("!!document.querySelector('.menu.context [data-cmd=\"wrap-text\"]')"),
       "the right-click menu holds Wrap text too");
+    // **Each item tells whether its look is on at the chosen cell**, as the quick access bar does.
+    const ticked = (sel) => js(`[...document.querySelectorAll('${sel}')].map((el) => ` +
+      "el.getAttribute('aria-checked') || el.getAttribute('aria-pressed')).join(' ')");
+    check(await ticked('.menu [data-cmd="wrap-text"]') === "true true true",
+      "the menu bar's two and the right-click menu's Wrap text are ticked on the cell that wraps",
+      await ticked('.menu [data-cmd="wrap-text"]'));
+    await click('#doc td[data-r="0"][data-c="1"]');
+    check(await ticked('.menu [data-cmd="wrap-text"]') === "false false false",
+      "and not once another cell is chosen", await ticked('.menu [data-cmd="wrap-text"]'));
+    await click('.quick [data-cmd="align-center"]');
+    check(await ticked('.quick [data-cmd="align-center"], .menubar [data-cmd="align-center"]') ===
+      "true true", "a cell centred presses Centre in on the bar and ticks it in the Format menu",
+    await ticked('.quick [data-cmd="align-center"], .menubar [data-cmd="align-center"]'));
+    await click('#doc td[data-r="0"][data-c="0"]');
+    check(await ticked('.quick [data-cmd="align-center"]') === "false",
+      "and the bar lets it out on a cell that is not centred");
+    await menu("undo");
     await click('#doc td[data-r="0"][data-c="0"]');
     await menu("wrap-text");
     await saves("pressed again on a cell that wraps, it stops", t(""));

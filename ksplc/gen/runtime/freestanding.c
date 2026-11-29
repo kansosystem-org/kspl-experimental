@@ -5,15 +5,18 @@
  * libgcc does not provide them. Every freestanding compilation includes this runtime.
  * Caution: Keep these helpers out of std/mem.kspl. Clang's implicit calls are absent from KSPL's
  * call graph. If std/mem is unreachable, ksplc omits it and the linker cannot find the helpers. */
+/* **Each byte goes through a volatile pointer.** A plain loop is what clang turns into a memset or
+ * memcpy at -O1 and up without -ffreestanding, lowered on ARM to the helper itself: a call that
+ * never ends. */
 static void kspl_zero_bytes(void *dest, Sz n) {
-    unsigned char *d = (unsigned char *)dest;
+    volatile unsigned char *d = (volatile unsigned char *)dest;
     for (Sz i = 0; i < n; i++) {
         d[i] = 0;
     }
 }
 
 static void kspl_copy_bytes(void *dest, const void *src, Sz n) {
-    unsigned char *d = (unsigned char *)dest;
+    volatile unsigned char *d = (volatile unsigned char *)dest;
     const unsigned char *s = (const unsigned char *)src;
     for (Sz i = 0; i < n; i++) {
         d[i] = s[i];

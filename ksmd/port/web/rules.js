@@ -146,7 +146,7 @@ function ksmdRules(ks) {
     panel.el.append(`Colour the cells of column ${ks.table.letters(column)} that are `, kind, value,
       " with ", style, high);
     panel.el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && e.target === value) panel.apply.click();
+      if (e.key === "Enter" && !ks.imeKey(e) && e.target === value) panel.apply.click();
     });
     panel.show();
     const at = wrap.getBoundingClientRect();

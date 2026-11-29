@@ -391,8 +391,9 @@ typedef struct {
 /* The same contract as the POSIX side, the idle limit included. The end is put in PIPE_NOWAIT, so a
  * write takes what the pipe has room for and returns at once. It is looked at again after a pause,
  * until timeout_ms pass with nothing taken.
- * **A step is 4096 bytes at most**, the size CreatePipe gives a pipe. A write wider than the room
- * can take nothing at all, and could then never go. */
+ * **A step is 4096 bytes at most**, the least room a pipe can have (Windows's own size, where the
+ * 64 KiB the start asks for is not given). A write wider than the room can take nothing at all,
+ * and could then never go. */
 KSPL_LINK I32 kspl_proc_send(I64 handle, const U8 *ptr, Sz len, I32 timeout_ms) {
     timeout_ms = kspl_wait_ms(timeout_ms);
     if (handle == 0) return -2;

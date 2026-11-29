@@ -35,6 +35,10 @@ function ksmdStart(root, bar, status, wasmBytes) {
     // (`CELL_EMPTY` and the rest, and `kind_letter`), and `bridge_tables.kspl` reads the codes.
     // A cell's kind, the first item of a cell's value: `[kind]` or `[kind, value, …]`.
     ks.CELL = Object.freeze({ EMPTY: 0, NUMBER: 1, TEXT: 2, ERROR: 3, BOOL: 4, DATE: 5 });
+    // Whether a key belongs to an input method: the Enter that confirms a conversion, or the Esc
+    // that cancels one. **Chrome marks it `isComposing`; Safari sends its `compositionend` first,
+    // then the key with `keyCode` 229 alone.** A box's Enter or Esc acts only on a key that is not.
+    ks.imeKey = (e) => e.isComposing || e.keyCode === 229;
     // A spot's place, its first item: in text, in the gap before a block, or in a list's gap.
     ks.SPOT = Object.freeze({ TEXT: 0, BLOCK_GAP: 1, ITEM_GAP: 2 });
     // A block's kind letter `k`; a gap's style takes the same letters.

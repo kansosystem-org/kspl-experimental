@@ -604,9 +604,12 @@ priv fn run_write_perm(arena: Arena$@) //< what passes ksplc passes C without a 
             continue
         gen: = gens.get(i)
         obj: = arena.text().s("\{gen\}.o").take()
-        cc_jobs
-            .push(subproc.Job::{ .argv = U8[][]::{ harness.cc(), "-std=c99", "-Wall", "-c", gen,
-            "-o", obj }, .cwd = work })
+        // **The argv is copied to the arena**: a run kept in the list would be one array that
+        // each pass writes over, and every job would compile the last file.
+        $argv: = List<|U8[]|>(arena)
+        argv
+            .push_all(U8[][]::{ harness.cc(), "-std=c99", "-Wall", "-c", gen, "-o", obj })
+        cc_jobs.push(subproc.Job::{ .argv = argv.slice(), .cwd = work })
         cc_index.push(i)
     cc_outs: = harness.run_all(cc_jobs.slice(), "write_perm_cc")
     $gaps: Sz = 0

@@ -214,9 +214,24 @@ export async function launch(binary, work) {
       }
       return null;
     },
-    // Closes a tab, as a person closes it.
+    // Closes a tab, as a person closes it, and returns once the browser says the tab is gone.
+    // Caution: **Wait for `Target.targetDestroyed`, not for the close's answer.** The answer came
+    // first, and the tab's Web Locks were still held then. On a slow Windows machine the next tab
+    // offered no draft, as if the closed tab were still open.
     async closeTab(p) {
-      await send("Target.closeTarget", { targetId: p.targetId });
+      let watch = null;
+      const destroyed = new Promise((resolve) => {
+        watch = (m) => {
+          if (m.method === "Target.targetDestroyed" && m.params.targetId === p.targetId) resolve();
+        };
+        listeners.push(watch);
+      });
+      try {
+        await send("Target.closeTarget", { targetId: p.targetId });
+        await Promise.race([destroyed, new Promise((r) => setTimeout(r, CALL_LIMIT_MS))]);
+      } finally {
+        listeners.splice(listeners.indexOf(watch), 1);
+      }
     },
     async close() {
       try {

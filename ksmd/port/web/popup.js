@@ -114,6 +114,8 @@ function ksmdPopup(ks) {
       else ks.focusBack(was);
     };
     el.onkeydown = (e) => {
+      // An Esc that cancels a conversion in the popup's text box leaves the popup open.
+      if (ks.imeKey(e)) return;
       if (e.key === "Escape" || (e.key === "Tab" && role === "menu")) {
         e.preventDefault();
         e.stopPropagation();
