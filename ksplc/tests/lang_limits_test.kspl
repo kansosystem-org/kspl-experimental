@@ -37,18 +37,12 @@ fn test_closure_wrapped_in_struct()
     sl: = I32[]::xs
     bound: = 4
     factor: = 10
-    chained: = keep_where(sl, fn(x: I32; bound: I32): Bool {
-        return x > bound;
-    }).map_with(fn(x: I32; factor: I32): I32 {
-        return x * factor;
-    })
+    chained: = keep_where(sl, fn(x: I32; bound: I32): Bool { return x > bound })
+        .map_with(fn(x: I32; factor: I32): I32 { return x * factor })
     // Caution: **Call another function after building the chain.** If the environment were on the
     // callee's frame, this call would overwrite it and the answer would change.
-    spacer: = keep_where(sl, fn(x: I32; bound: I32): Bool {
-        return x < bound;
-    }).map_with(fn(x: I32; factor: I32): I32 {
-        return x + factor;
-    })
+    spacer: = keep_where(sl, fn(x: I32; bound: I32): Bool { return x < bound })
+        .map_with(fn(x: I32; factor: I32): I32 { return x + factor })
     assert(spacer.total() == 36,
         "the disturber's side: under 4 is 1,2,3, and 10 added to each makes 36")
     assert(chained.total() == 290, "(5+9+7+8)*10 = 290. The environment lives on the caller's frame")
@@ -214,14 +208,10 @@ fn test_frame_store_kept_inside()
     n: = 5
     xs: I32[3] = ::{ 1, 2, 3 }
     $k: Frame_kept = ::{ .c = .none }
-    k.c = .some(fn(x: I32; n: I32): I32 {
-        return x + n;
-    })
+    k.c = .some(fn(x: I32; n: I32): I32 { return x + n })
     k.s = I32[]::xs
     $other: Frame_kept = ::{ .c = .none }
-    install(other@, fn(x: I32; n: I32): I32 {
-        return x - n;
-    })
+    install(other@, fn(x: I32; n: I32): I32 { return x - n })
     stored_fn = fn(x: I32): I32
         return x * 2
     $got: I32 = 0

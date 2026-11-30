@@ -2,26 +2,36 @@
 //< `report_type_mismatch` in `ctx.kspl` writes the message, and each function here appends one
 //< note to it, or nothing where its case does not fit. **A note goes in the error's own text**,
 //< not a separate hint: a hint shows only under lint, and misses a writer stuck in a build.
-import "ksplc/base/ast" { Ast_node, is_anon_env_type }
+import "ksplc/base/ast" { Ast_node }
 import "ksplc/base/ast_ext" as _base_ast_ext // `get_postfix_receiver`
 import "ksplc/base/ast_spell" as _base_ast_spell // `get_path_name`
+import "ksplc/sema/type/display" as _sema_type_display // `closure_trait`
 import "ksplc/sema/type/env" as sema_type_env
 import "ksplc/sema/type/query" as _sema_type_query // `strip_ptr`, `strip_const_deep`
 import "std/ds"
 import "std/str" { Str }
 
+fn write_actual(env: sema_type_env.Env$@, actual_id: I32, out: Str$@) //<
+    //< Writes what a mismatch got: the type in quotes, or a closure with its `Callable`
+    //< **A closure's own type has no spelling a writer knows.** Shown as its `Callable` alone, the
+    //< two sides of a mismatch can read the same (a closure captured as that `Callable`).
+    callable: = env.closure_trait(actual_id)
+    if callable == 0
+        out.s("'\{env.display(actual_id)\}'")
+        return
+    out.s("a pointer to " if env.is_pointer(actual_id) else "")
+        .s("a closure that conforms to '\{env.display(callable)\}'")
+
 fn closure_capture_note(env: sema_type_env.Env$@, actual_id: I32, out: Str$@) //<
-    //< Explains a closure's environment struct appearing in a type mismatch
-    //< **Without this note the user sees a type name they never wrote, `_anon_env_1`.** Two
-    //< cases reach here: a captured closure (the field is `Callable1<|…|>`, but the environment
-    //< struct itself is passed) and a receiving `Callable` whose type arguments differ.
-    base_id: = env.strip_const_deep(env.strip_ptr(actual_id))
-    if !is_anon_env_type(env.get_str(base_id))
+    //< Explains a closure appearing in a type mismatch
+    //< Two cases reach here: a captured closure (the field is `Callable1<|…|>`, but the
+    //< environment struct itself is passed) and a receiving `Callable` whose type arguments differ.
+    if env.closure_trait(actual_id) == 0
         return
     out
-        .s("\n  Hint: a closure's type is its synthesized environment, which conforms only to the \
-            exact 'Callable' in its signature. Check that the receiving parameter's type arguments \
-            match. A closure cannot capture another closure. Pass it as a parameter instead.")
+        .s("\n  Hint: a closure conforms only to the exact 'Callable' in its signature. Check that \
+            the receiving parameter's type arguments match. A closure cannot capture another \
+            closure. Pass it as a parameter instead.")
 
 fn address_hint(env: sema_type_env.Env$@, node: Ast_node$@, expected_id: I32, actual_id: I32,
     out: Str$@) //<

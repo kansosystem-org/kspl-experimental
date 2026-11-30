@@ -40,7 +40,7 @@ fn test_seq_combinators(arena: Arena$@)
     adults: = people.where(is_adult).to_list(arena)
     assert(adults.len == 3, "where: to_list should keep the same 3")
 
-    age_of: = fn(person: Seq_person; ): I32
+    age_of: = fn(person; )
         return person.age
     ages: = people.select(age_of).to_list(arena)
     assert(ages.len == 5, "select: expected 5 entries")
@@ -63,9 +63,7 @@ fn test_seq_combinators(arena: Arena$@)
     assert(sorted.get(4).age == 42, "order_by: max should be 42")
     assert(sorted.get(0).age <= sorted.get(1).age, "order_by: not sorted at 0/1")
 
-    uniq_ages: = ages.distinct(fn(left: I32@, right: I32@; ): Bool {
-        return left$ == right$;
-    }, arena)
+    uniq_ages: = ages.distinct(fn(left, right; ) { return left$ == right$ }, arena)
     assert(uniq_ages.len == 4, "distinct: expected 4 unique ages (30,15,25,42)")
 
     assert(people.any(is_adult), "any: should have an adult")
@@ -82,18 +80,12 @@ fn test_seq_two_element_types(arena: Arena$@) //<
     $words: = List<|U8[]|>(arena)
     words.push("a")
     words.push("bcd")
-    long_ones: = words.where(fn(word: U8[]@; ): Bool {
-        return word.len > 1;
-    }).count()
+    long_ones: = words.where(fn(word; ) { return word.len > 1 }).count()
     $nums: = List<|I32|>(arena)
     nums.push(1)
     nums.push(9)
-    lens: = words.select(fn(word: U8[]; ): Sz {
-        return word.len;
-    }).to_list(arena)
-    big: = nums.where(fn(value: I32@; ): Bool {
-        return value$ > 4;
-    }).count()
+    lens: = words.select(fn(word; ) { return word.len }).to_list(arena)
+    big: = nums.where(fn(value; ) { return value$ > 4 }).count()
     assert(long_ones == 1, "the U8[] side")
     assert(big == 1, "the I32 side")
     assert(lens.len == 2 && lens.get(1) == 3, "select is instantiated per element type too")
@@ -108,23 +100,16 @@ fn test_seq_chains_on_a_chain(arena: Arena$@) //<
     $nums: = List<|I32|>(arena)
     for i in Range.asc(6)
         nums.push(I32::i + 1)
-    twice_kept: = nums.where(fn(value: I32@; ): Bool {
-        return value$ % 2 == 0;
-    }).where(fn(value: I32@; ): Bool {
-        return value$ > 2;
-    }).to_list(arena)
+    twice_kept: = nums.where(fn(value; ) { return value$ % 2 == 0 })
+        .where(fn(value; ) { return value$ > 2 }).to_list(arena)
     assert(twice_kept.len == 2 && twice_kept.get(0) == 4 && twice_kept.get(1) == 6,
         "where().where() keeps what meets both conditions: 4 and 6")
-    tens: = fn(value: I32; ): I64
+    tens: = fn(value; )
         return I64::value * 10
-    kept_tens: = nums.select(tens).where(fn(value: I64@; ): Bool {
-        return value$ > 25;
-    }).to_list(arena)
+    kept_tens: = nums.select(tens).where(fn(value; ) { return value$ > 25 }).to_list(arena)
     assert(kept_tens.len == 4 && kept_tens.get(0) == 30 && kept_tens.get(3) == 60,
         "select().where() tests the converted values: 30 to 60")
-    big: = nums.select(tens).select(fn(value: I64; ): Bool {
-        return value > 45;
-    }).to_list(arena)
+    big: = nums.select(tens).select(fn(value; ) { return value > 45 }).to_list(arena)
     assert(big.len == 6 && !big.get(3) && big.get(4) && big.get(5),
         "select().select() passes the first conversion's values to the second")
     verdict.pass("where and select on a chain see the elements the chain gives.")
@@ -220,29 +205,25 @@ fn test_seq_move_only_in_place(arena: Arena$@) //<
     $xs: = List<|Seq_handle|>(arena)
     for k in I32[]::{ 3, 1, 3, 2 }
         xs.push(Seq_handle::{ .key = k })
-    over_one: = fn(handle: Seq_handle@; ): Bool
+    over_one: = fn(handle; )
         return handle.key > 1
     assert(xs.where(over_one).count() == 3, "where: a Move_only element passes the test")
     within: List<|Seq_handle|>@ = xs@
     $in_place: = true
     seen: = in_place@
-    assert(xs
-        .any(fn(handle: Seq_handle@; within: List<|Seq_handle|>@, seen: Bool$@): Bool {
-            seen$ = seen$ && lies_in(handle, within);
-            return handle.key == 2;
-        }), "any: finds the element")
+    assert(xs.any(fn(handle; within, seen) {
+        seen$ = seen$ && lies_in(handle, within);
+        return handle.key == 2;
+    }), "any: finds the element")
     assert(in_place, "any: the test is handed the element in the list, not a copy")
-    once: = xs.distinct(fn(left: Seq_handle@, right: Seq_handle@; within: List<|Seq_handle|>@,
-        seen: Bool$@): Bool {
+    once: = xs.distinct(fn(left, right; within, seen) {
         seen$ = seen$ && lies_in(left, within);
         return left.key == right.key;
     }, arena)
     assert(in_place, "distinct: the comparison is handed the element in the list, not a copy")
     assert(once.len == 3 && (once.ptr + 0).key == 3 && (once.ptr + 2).key == 2,
         "distinct: the first of each key, in order")
-    sorted: = xs.order_by(fn(left: Seq_handle@, right: Seq_handle@; ): I32 {
-        return left.key - right.key;
-    }, arena)
+    sorted: = xs.order_by(fn(left, right; ) { return left.key - right.key }, arena)
     assert(sorted.len == 4 && (sorted.ptr + 0).key == 1 && (sorted.ptr + 3).key == 3,
         "order_by: a Move_only element is ordered")
     verdict

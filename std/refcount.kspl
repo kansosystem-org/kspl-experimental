@@ -48,7 +48,7 @@ impl<|T|> Rc<|T|>
     pub fn new( //< moves a value onto the heap and returns the first owner
         value: T, //< the value to share; it is copied in once and never again
     ): Rc<|T|>
-        return ::{ .ctrl = new_control<|T|>(value) }
+        return ::{ .ctrl = new_control(value) }
     pub fn empty(): Rc<|T|> //< a handle that owns nothing
         //< Caution: `get()` and `downgrade()` on an empty handle are undefined, like a null
         //< dereference. It equals `::{}`, an empty slot.
@@ -142,7 +142,7 @@ impl<|T|> Arc<|T|>
     pub fn new( //< moves a value onto the heap and returns the first owner
         value: T, //< the value threads share; it is copied in once and never again
     ): Arc<|T|>
-        return ::{ .ctrl = new_control<|T|>(value) }
+        return ::{ .ctrl = new_control(value) }
     pub fn empty(): Arc<|T|> //< a handle owning nothing
         //< Caution: As with `Rc<|T|>`, `get()` and `downgrade()` on an empty handle are undefined.
         return ::{ .ctrl = null }
@@ -197,7 +197,7 @@ impl<|T|> Arc<|T|>: Ref_counted //< the compiler counts it, so no call is writte
         if prev_strong == 1
             // The implicit weak, still held, keeps the block alive while the value is released.
             drop_at(r.ctrl.value@)
-            _drop_implicit_weak<|T|>(r.ctrl)
+            _drop_implicit_weak(r.ctrl)
 
 impl<|T|> Weak_arc<|T|>
     pub fn upgrade(r: Self@): Arc<|T|>!Weak_error //< an owner again, if the value is still alive
@@ -225,4 +225,4 @@ impl<|T|> Weak_arc<|T|>: Ref_counted //< the compiler counts it, so no call is w
     priv fn release(r: Self@)
         if r.ctrl == null
             return
-        _drop_implicit_weak<|T|>(r.ctrl)
+        _drop_implicit_weak(r.ctrl)

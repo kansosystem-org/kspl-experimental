@@ -553,7 +553,8 @@ const SRC_BODY_BELOW_IN: U8[] =
         return
     k: = run(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
         fn(x: I32): I32 {
-        return x;
+        y: = x;
+        return y;
     })
 """
 
@@ -568,7 +569,8 @@ const SRC_BODY_BELOW_OUT: U8[] =
     k: =
         run(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
         fn(x: I32): I32 {
-            return x;
+            y: = x;
+            return y;
         })
 """
 
@@ -586,9 +588,7 @@ const SRC_BODY_IN_CALL_OUT: U8[] =
     """fn main()
     r: = run(fn(x: I32): I32 {
         inner: = x * 2;
-        r: = run(fn(y: I32): I32 {
-            return y;
-        });
+        r: = run(fn(y: I32): I32 { return y });
         return inner + r;
     })
     t: = run(fn(x: I32): I32 {
@@ -599,6 +599,34 @@ const SRC_BODY_IN_CALL_OUT: U8[] =
             return 3;
         }
     })
+"""
+
+// **A function literal that leaves out its types keeps the short form**, with no type written in.
+// **A body of one statement stays on the literal's line where the line fits the width.** Two
+// statements, or one too wide, are laid out one statement a line.
+const SRC_SHORT_FN_IN: U8[] =
+    """fn main()
+    big: = xs.where(fn(x;n: I32){ return x$ > n }).to_list(arena)
+    sorted: = xs.order_by(fn(a,b;){ return a$ - b$ }, arena)
+    f: fn(x: I32): Bool = fn( x ) { return x < 0 }
+    two: = xs.where(fn(x; n: I32) { m: = n + 1; return x$ > m })
+    wide: = a_list_with_a_long_name.where(fn(element; a_floor_with_a_long_name: I32) { return element$ > a_floor_with_a_long_name })
+"""
+
+const SRC_SHORT_FN_OUT: U8[] =
+    """fn main()
+    big: = xs.where(fn(x; n: I32) { return x$ > n }).to_list(arena)
+    sorted: = xs.order_by(fn(a, b; ) { return a$ - b$ }, arena)
+    f: fn(x: I32): Bool = fn(x)
+        return x < 0
+    two: = xs.where(fn(x; n: I32) {
+        m: = n + 1;
+        return x$ > m;
+    })
+    wide: = a_list_with_a_long_name
+        .where(fn(element; a_floor_with_a_long_name: I32) {
+            return element$ > a_floor_with_a_long_name;
+        })
 """
 
 // A description too long for its line, and the three that must not move. One is short enough. One

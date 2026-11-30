@@ -4,17 +4,21 @@
 //< `call_args.kspl` matches the arguments against the parameters. `generic_infer.kspl` reads a
 //< generic's type arguments off them. **`intrinsic_of` is the one test for an intrinsic**, which
 //< Sema and both backends ask.
-import "ksplc/base/ast" { Ast_node, is_anon_env_type }
+import "ksplc/base/ast" { Ast_node }
 import "ksplc/base/ast_ext" as base_ast_ext
 import "ksplc/base/ast_place" as base_ast_place
 import "ksplc/base/ast_spell"
+import "ksplc/base/c_name" as _base_c_name // `is_made_name`
 import "ksplc/base/core" as base_core
+import "ksplc/base/stats" as base_stats
 import "ksplc/sema/body/call_args" { check_args_against_instance, infer_call_args,
     infer_value_call_args }
 import "ksplc/sema/body/expr" as sema_body_expr
 import "ksplc/sema/body/generic_infer" as sema_body_generic_infer
 import "ksplc/sema/body/lint_unchecked" as sema_body_lint_unchecked
 import "ksplc/sema/body/postfix" as sema_body_postfix
+import "ksplc/sema/body/short_fn" as sema_body_short_fn
+import "ksplc/sema/body/short_result" as sema_body_short_result
 import "ksplc/sema/body/stmt_escape" as sema_body_stmt_escape
 import "ksplc/sema/decl/access" as sema_decl_access
 import "ksplc/sema/decl/mono" as sema_decl_mono
@@ -114,7 +118,9 @@ fn instance_of_written_args(ctx: Sema_ctx$@, node: Ast_node$@,
     ctx.generics.inst_site = node
     defer ctx.generics.inst_site = prev_inst_site
     defer $inst_name: = ctx.instantiate_fn(with_args(fn_tmpl, args), false)!
-    return ctx.symtab.resolve(inst_name.slice())
+    inst_sym: = ctx.symtab.resolve(inst_name.slice())
+    ctx.note_use_in_copied_body(inst_sym.unwrap_or(null))
+    return inst_sym
 
 fn refuse_type_args_on_plain_fn(ctx: Sema_ctx$@, fn_name: U8[], type_args: Ast_node$@) //<
     //< Reports type arguments written after a function that declares none
@@ -190,6 +196,56 @@ priv fn instance_for_written_args(ctx: Sema_ctx$@, node: Ast_node$@,
     inst_sym: = instance_of_written_args(ctx, node, fn_tmpl, args)!.unwrap_or(null)
     return .some(inst_sym.node) if inst_sym != null && inst_sym.node != null else .none
 
+priv fn settle_literals(ctx: Sema_ctx$@, left: Ast_node$@, fn_tmpl: sema_decl_mono.Fn_instance,
+    def_node: Ast_node$@, args_node: Ast_node$@, is_method: Bool): Bool!Sema_error //<
+        //< Types each waiting function literal whose parameters' types are fixed by now
+        //< True where it typed one: its type can then fix a type parameter of the call. **A
+        //< result the call does not fix is read off a copy of the body** (`short_result.kspl`).
+        //< A literal whose own parameter hangs on a type parameter still open is left to wait.
+    if args_node == null
+        return false
+    unknown: = I32::sema_type_env.Builtin_type_id.unknown
+    callee: = callee_name(left)
+    $moved: = false
+    for arg_node in args_node.children
+        slots: = sema_body_short_fn.open_slots(ctx, arg_node) catch
+            continue
+        is_closure: = sema_body_short_fn.lifted_path(ctx, arg_node).children.len == 1
+        one: = sema_body_generic_infer.literal_parts(ctx, callee, fn_tmpl, def_node, args_node,
+            is_method, arg_node, is_closure)
+        if one.len == 0
+            continue
+        last: = one.len - 1
+        $fixed: = true
+        for i in Range.asc(last)
+            fixed = fixed && !sema_type_env.is_unknown(one[i])
+        if !fixed
+            continue
+        // No slot is filled until the result is known: a literal left waiting is reported whole.
+        $ret_id: = one[last]
+        if sema_body_short_fn.result_open(slots) && sema_type_env.is_unknown(ret_id)
+            trial: = base_stats.short_fn.begin()
+            ret_id = sema_body_short_result.result_of(ctx, arg_node, one.sub(0, last))
+            base_stats.short_fn.end_trial(trial)
+            if sema_type_env.is_unknown(ret_id)
+                continue
+        sema_body_short_fn.set_slots(slots, one.sub(0, last), ret_id)
+        base_stats.short_fn.note_round_typed(sema_body_short_fn.is_bound_name(arg_node))
+        arg_node.infer_expr(ctx, unknown)!
+        moved = true
+    return moved
+
+priv fn type_result_literals(ctx: Sema_ctx$@, args_node: Ast_node@): Void!Sema_error //<
+    //< Types each argument that is a function literal with only its result left out
+    //< **The other arguments did not fix every type parameter**, so the literal has to. No type
+    //< is expected of it here, so its result is `Void`, and its signature then binds as written.
+    if args_node == null
+        return
+    for arg_node in args_node.children
+        if slots: = sema_body_short_fn.open_slots(ctx, arg_node)
+            if sema_body_short_fn.only_result_open(slots)
+                arg_node.infer_expr(ctx, I32::sema_type_env.Builtin_type_id.unknown)!
+
 priv fn infer_generic_call_result(ctx: Sema_ctx$@, node: Ast_node$@, left: Ast_node$@,
     fn_tmpl: sema_decl_mono.Fn_instance, written: Ast_node@, is_method_access: Bool,
     def_node: Ast_node$@, args_node: Ast_node$@, cur_type_id: I32): I32!Sema_error //<
@@ -204,8 +260,28 @@ priv fn infer_generic_call_result(ctx: Sema_ctx$@, node: Ast_node$@, left: Ast_n
         // is at check_written_generic_arity in sema/decl/mono.kspl.
         sema_decl_mono.check_written_generic_arity(ctx, def_node, inst_args.len, node)
     else
+        err_before: = ctx.error_mark()
         inst_args = sema_body_generic_infer.inferred_type_args(ctx, node, callee_name(left),
-            def_node, args_node, is_method_access)
+            def_node, args_node, is_method_access, true)
+        // **A function literal can fix what the other arguments leave open.** Each round types
+        // the literals whose parameters are known by then, so the arguments' order does not
+        // matter.
+        $stuck: = inst_args.len == 0 && ctx.error_mark() == err_before
+        $rounds: I64 = 0
+        for stuck
+            round: = base_stats.short_fn.begin()
+            stuck =
+                settle_literals(ctx, left, fn_tmpl, def_node, args_node, is_method_access)!
+            if stuck
+                rounds += 1
+                inst_args = sema_body_generic_infer.inferred_type_args(ctx, node,
+                    callee_name(left), def_node, args_node, is_method_access, true)
+                stuck = inst_args.len == 0 && ctx.error_mark() == err_before
+            base_stats.short_fn.end_round(round, rounds)
+        if inst_args.len == 0 && ctx.error_mark() == err_before
+            type_result_literals(ctx, args_node)!
+            inst_args = sema_body_generic_infer.inferred_type_args(ctx, node, callee_name(left),
+                def_node, args_node, is_method_access, false)
         if inst_args.len == 0 || refuses_fn_name_binding(ctx, left, args_node, inst_args)
             return I32::sema_type_env.Builtin_type_id.unknown
     if refuses_spawn_arg(ctx, node, fn_tmpl, inst_args)
@@ -219,6 +295,7 @@ priv fn infer_generic_call_result(ctx: Sema_ctx$@, node: Ast_node$@, left: Ast_n
     defer $inst_name: = ctx.instantiate_fn(with_args(fn_tmpl, inst_args), false)!
 
     inst_sym: = ctx.symtab.resolve(inst_name.slice()).unwrap_or(null)
+    ctx.note_use_in_copied_body(inst_sym)
     if inst_sym != null
         type_id = inst_sym.type_id
         node.def_node = inst_sym.node
@@ -418,6 +495,12 @@ priv fn infer_named_call(ctx: Sema_ctx$@, node: Ast_node$@, left: Ast_node$@, ta
     if left.kind_id == .k_expr_postfix && !left.get_postfix_op().is_literal(".")
         report_value_called(ctx, node, target_id)
         return I32::sema_type_env.Builtin_type_id.unknown
+    // A short function literal called where it is written has no place to take its types from.
+    if left.children.len == 2 || left.text.is_made_name()
+        if open: = sema_body_short_fn.open_slots(ctx, left)
+            sema_body_short_fn.fill(ctx, left, open,
+                I32::sema_type_env.Builtin_type_id.unknown)
+            return I32::sema_type_env.Builtin_type_id.unknown
     // The name looked up, without any `<|…|>`, and the type arguments written for the function.
     parts: = sema_decl_name.named_fn(left)
     defer $base_fn_name: = Str()
@@ -616,16 +699,8 @@ priv fn refuses_value_called(ctx: Sema_ctx$@, node: Ast_node$@, sym: Sema_symbol
 
 priv fn closure_callable(ctx: Sema_ctx$@, type_id: I32): U8[] //<
     //< The `Callable` a closure's type conforms to, as a diagnostic shows it; "" for another type
-    //< **A closure's type is the environment struct the compiler made** (`_anon_env_1`, in the
-    //< module its file's path names), a name the writer never wrote. Its one trait is the
-    //< `Callable` its signature spells.
-    base: = ctx.env.strip_const_deep(ctx.env.strip_ptr(type_id))
-    if !is_anon_env_type(ctx.env.get_str(base)) || base < 0 || base >= ctx.env.id_to_type.len
-        return ""
-    traits: = ctx.env.id_to_type.get(base).implemented_traits
-    if traits == null || traits.len == 0
-        return ""
-    return ctx.env.display(traits.get(0))
+    callable: = ctx.env.closure_trait(type_id)
+    return ctx.env.display(callable) if callable != 0 else ""
 
 priv fn callee_decl(left: Ast_node$@, sym: Sema_symbol$@, template: Ast_node$@,
     is_method_access: Bool): Ast_node$@? //<

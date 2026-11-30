@@ -219,9 +219,7 @@ fn collect_spots(ws_state: Doc_state$@, target: Target, style: base_locate.Uri_s
             w.target_def = def
             w.walk_all(ws_state)
     w.seen.free()
-    return out.order_by(fn(left: Spot@, right: Spot@; ): I32 {
-        return spot_order(left, right);
-    }, arena)
+    return out.order_by(fn(left, right; ) { return spot_order(left, right) }, arena)
 
 priv fn holds(nodes: List<|Ast_node$@|>@, want: Ast_node$@): Bool //< whether want is in nodes
     for n in nodes

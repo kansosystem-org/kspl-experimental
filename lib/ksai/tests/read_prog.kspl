@@ -49,12 +49,12 @@ priv fn read_safetensors(path: U8[], arena: Arena$@): I32 //< reads the weights 
     for name in TENSOR_NAMES
         t32: = s.get_tensor<|F32|>(name, arena) catch
             continue
-        use_tensor<|F32|>(t32)
+        use_tensor(t32)
         ok += 1
     for name in TENSOR_NAMES
         t64: = s.get_tensor<|F64|>(name, arena) catch
             continue
-        use_tensor<|F64|>(t64)
+        use_tensor(t64)
         ok += 1
     return 0 if ok > 0 else 1
 
@@ -91,7 +91,7 @@ priv fn read_gguf(path: U8[], arena: Arena$@): I32 //< reads a model file, then 
         return 1
     defer step: = Arena(1024 * 1024)
     scores: = m.forward(I32[]::{ 0, 1 }, 0, step)
-    use_tensor<|F32|>(scores)
+    use_tensor(scores)
     return 0
 
 priv fn read_vocab(path: U8[], arena: Arena$@): I32 //< reads the vocabulary

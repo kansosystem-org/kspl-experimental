@@ -156,9 +156,12 @@ fn main(): I32
 // ==== case closure_capture_closure
 //< A closure cannot capture another closure
 //< The capture's field is the type written (`Callable1<|…|>`). But the synthesised environment
-//< struct comes over. Without the note, the user reads `_anon_env_1`, a type they did not write
-//< (anon_env_prefix in ksplc/base/ast.kspl). Handing it over as an **argument** must pass.
-// EXPECT: a closure's type is its synthesized environment
+//< struct comes over. **The message says it is a closure and names its `Callable`**, not the
+//< struct (`_anon_env_1`), a type the writer never wrote. Handed over as an **argument**, it
+//< must pass.
+// EXPECT: but got a pointer to a closure that conforms to 'std.lang.Callable1<|I32, I32|>'
+// EXPECT: a closure conforms only to the exact 'Callable' in its signature
+// EXPECT-NOT: _anon_env
 // EXPECT: A closure cannot capture another closure
 import "std/io"
 
@@ -186,7 +189,6 @@ fn main(): I32
 //< Caution: Always place the non-firing side alongside. A correctly written closure has to pass.
 //< The grammar (capture_list) rejects nothing behind the `;` (`fn(x: I32; )`). So the desugaring
 //< side has no check for it. An unreachable check "can be written yet does not work".
-// EXPECT: capture 'a' needs a type annotation
 // EXPECT: a capture must not be marked '$'. Captures are read-only
 // EXPECT: a closure with captures must take exactly 1 or 2 parameters
 // EXPECT: capture 'arr' is a fixed-length array ('I32[3]'). A closure holds each capture by pointer
@@ -203,9 +205,8 @@ fn main(): I32
   $b: = 2
   c: = 3
   ok: = 5
-  // A capture with the type omitted. A declaration written in a signature must have a type
-  // annotation (`../../../docs/SPEC-programming-language.md` §4.1).
-  bad_no_type: = apply1(fn(x: I32; a): Bool {
+  // The passing side: a capture with its type left out takes the outer variable's.
+  good_no_type: = apply1(fn(x: I32; a): Bool {
     return x > a;
   })
   // A capture is read-only, so a `$` cannot be attached.
@@ -234,7 +235,7 @@ fn main(): I32
   good: = apply1(fn(x: I32; ok: I32): Bool {
     return x > ok;
   })
-  io.out().s("\{bad_no_type\}\{bad_mut\}\{bad_arity\}\{good\}\n")
+  io.out().s("\{good_no_type\}\{bad_mut\}\{bad_arity\}\{good\}\n")
   io.out().s("\{bad_array\}\{bad_twice\}\{bad_shadow\}\n")
   return 0
 // ==== case closure_capture_sema
@@ -574,3 +575,267 @@ fn main()
   $copy: = mx
   copy.unlock()
   mx.unlock()
+// ==== case short_fn_generic_needs_types
+//< A function literal fixes a generic call's type parameter only by its result
+//< Its parameters' types come from the other arguments, and its body then shows its result. A
+//< literal alone, two literals that hang on each other, and a body that shows no type are
+//< refused. **The message names the literal and both ways out.** The passing side is
+//< `test_result_fixes_a_type_parameter` in `tests/short_fn_test.kspl`.
+// EXPECT: cannot infer the type argument 'F' of 'take'. The argument for 'f' is a function that leaves out its types
+// EXPECT: cannot infer the type argument 'U' of 'ring'. The argument for 'forth' is a function that leaves out its types, and 'U' hangs on it
+// EXPECT: cannot infer the type argument 'U' of 'shape'. The argument for 'make' is a function that leaves out its types
+// EXPECT: its body does not show its result. Write the function's parameter types and its result type
+// EXPECT: Hint: call one specialization with 'ring<|…|>(…)'
+// EXPECT-NOT: _anon_
+priv fn take<|F|>(f: F): F
+  return f
+
+priv fn ring<|U, V|>(forth: Callable1<|U, V|>, back: Callable1<|V, U|>): Bool
+  return true
+
+priv fn shape<|U|>(make: Callable1<|I32, U|>): U
+  return make.call(1)
+
+priv fn alone(): I32
+  _k: = take(fn(x) { return x })
+  return 0
+
+priv fn each_on_the_other(): Bool
+  return ring(fn(x; ) { return x }, fn(y; ) { return y })
+
+priv fn no_type_in_the_body(): I32
+  _s: = shape(fn(x; ) { return .none })
+  return 0
+
+fn main(): I32
+  return alone() + I32::each_on_the_other() + no_type_in_the_body()
+// ==== case short_fn_no_expected_type
+//< A function literal that leaves out its types needs a place that expects a type
+//< A call of the literal itself and a method called on it expect none. **One error stands at
+//< the literal**, with the form to write, and no made name shows. The passing side is
+//< `test_anonymous_function_takes_the_expected_type` in `tests/short_fn_test.kspl`.
+// EXPECT: cannot find the types this anonymous function leaves out. No type is expected at the place it is written in
+// EXPECT: cannot find the types this closure leaves out. No type is expected at the place it is written in
+// EXPECT: write each parameter's type and the result's type ('fn(x: I32; ): Bool { … }')
+// EXPECT-NOT: _anon_
+// EXPECT-NOT: cannot infer type for
+priv fn called_where_written(): I32
+  direct: = fn(x) {
+    return x;
+  }(3)
+  return direct
+
+priv fn method_on_it(): Bool
+  return fn(x; ) {
+    return x > 3;
+  }.call(1)
+
+fn main(): I32
+  return called_where_written() + I32::method_on_it()
+// ==== case short_fn_wrong_place
+//< A function literal that leaves out its types is refused where the place expects another shape
+//< A closure is no function pointer, a function type with one parameter has no second, and a
+//< number is no function. **The message shows the type the place expects.** A body that disagrees
+//< with the types found is reported in the body, as a written type's is.
+// EXPECT: The place it is written in expects 'fn(I32):Bool'. That is not a 'Callable1' or 'Callable2' with these parameters
+// EXPECT: The place it is written in expects 'fn(I32):Bool'. That is not a function type with these parameters
+// EXPECT: The place it is written in expects 'I32'. That is not a function type with these parameters
+// EXPECT: error: expected 'Bool', but got 'I32'
+// EXPECT: error: cannot return a value from a Void function
+// EXPECT-NOT: _anon_
+priv fn apply(f: fn(x: I32): Bool, v: I32): Bool
+  return f(v)
+
+priv fn each(xs: I32[], f: Callable1<|I32, Void|>)
+  for x in xs
+    f.call(x)
+
+fn main(): I32
+  a: = apply(fn(x; ) {
+    return x > 1;
+  }, 4)
+  b: = apply(fn(x, y) {
+    return x > y;
+  }, 4)
+  n: I32 = fn(x) {
+    return x;
+  }
+  bad: = apply(fn(x) {
+    return x + 1;
+  }, 4)
+  each(I32[]::{ 1 }, fn(x; ) {
+    return x;
+  })
+  return n + I32::a + I32::b + I32::bad
+// ==== case short_fn_capture_refused
+//< A capture that leaves out its type still names a variable a closure can hold
+//< A fixed-length array cannot be held by pointer, so its capture is refused with the slice to
+//< bind. A name that names nothing is reported as any undefined name. The passing side is
+//< `test_capture_takes_the_outer_type` in `tests/short_fn_test.kspl`.
+// EXPECT: capture 'a' is a fixed-length array ('I32[2]')
+// EXPECT: Capture a slice over it instead: bind 's: = …[]::a' and capture 's'
+// EXPECT: error: undefined path or identifier 'nope'
+// EXPECT-NOT: _anon_
+priv fn first(xs: I32[], f: Callable1<|I32, Bool|>): Bool
+  return f.call(xs[0])
+
+priv fn held_array(): Bool
+  a: I32[2] = ::{ 1, 2 }
+  return first(I32[]::a, fn(x; a) { return x == a[0] })
+
+priv fn no_such_name(): Bool
+  return first(I32[]::{ 1 }, fn(x; nope) { return x == nope })
+
+fn main(): I32
+  return I32::held_array() + I32::no_such_name()
+// ==== case short_fn_bound_name_refused
+//< A function literal bound to a name needs a first use that gives its types
+//< A call of the name gives none, a name never used has no use, and a typed place of another
+//< shape cannot give them. **Each report stands on the use, or on the name with no use.** A
+//< second use that disagrees with the first is an ordinary mismatch. The passing side is
+//< `test_bound_name_takes_types_from_its_first_use` in `tests/short_fn_test.kspl`.
+// EXPECT: cannot find the types the anonymous function bound to 'early' leaves out. Its first use gives them, and this first use expects no type
+// EXPECT: Hint: use 'early' first where a function type is expected (a parameter, a typed declaration)
+// EXPECT: cannot find the types the function bound to 'unused' leaves out. No use of 'unused' gives them
+// EXPECT: error: expected 'fn(I64):I64', but got 'fn(I32):I32'
+// EXPECT: bound to 'misplaced' leaves out. Its first use gives them, and this first use expects 'I32'
+// EXPECT-NOT: _anon_
+priv fn apply(f: fn(x: I32): I32, v: I32): I32
+  return f(v)
+
+priv fn apply_wide(f: fn(x: I64): I64, v: I64): I64
+  return f(v)
+
+priv fn called_first(): I32
+  early: = fn(x)
+    return x * 2
+  return early(5) + apply(early, 1)
+
+priv fn never_used(): I32
+  unused: = fn(x)
+    return x * 2
+  return 0
+
+priv fn two_uses_disagree(): I32
+  twice: = fn(x)
+    return x * 2
+  a: = apply(twice, 1)
+  b: = apply_wide(twice, 1I64)
+  return a + I32::b
+
+priv fn wrong_place(): I32
+  misplaced: = fn(x)
+    return x * 2
+  n: I32 = misplaced
+  return n
+
+fn main(): I32
+  return called_first() + never_used() + two_uses_disagree() + wrong_place()
+// ==== case short_fn_typedef_refused
+//< A typedef for a function shape gives a function literal the types that shape states, no more
+//< A closure is no function pointer under another name either, and a typedef states no second
+//< parameter its shape lacks. **A typedef holds no type parameter**, so a literal passed to one
+//< fixes none of a generic call's. The passing side is `test_typedef_names_the_shape` in
+//< `tests/short_fn_test.kspl`.
+// EXPECT: The place it is written in expects 'short_fn_typedef_refused.Step'. That is not a 'Callable1' or 'Callable2' with these parameters
+// EXPECT: The place it is written in expects 'short_fn_typedef_refused.Pred'. That is not a function type with these parameters
+// EXPECT: The place it is written in expects 'short_fn_typedef_refused.Step'. That is not a function type with these parameters
+// EXPECT: cannot infer the type argument 'U' of 'kept'. No parameter's type mentions 'U'
+// EXPECT: Finished with 4 error(s)
+// EXPECT-NOT: _anon_
+priv typedef Pred = Callable1<|I32, Bool|>
+priv typedef Step = fn(x: I32): I32
+
+priv fn stepped(step: Step): I32
+  return step(1)
+
+priv fn tested(pred: Pred): Bool
+  return pred.call(1)
+
+priv fn kept<|U|>(pred: Pred): U?
+  return .none if pred.call(1) else .none
+
+fn main(): I32
+  a: = stepped(fn(x; ) { return x + 1 })
+  b: = tested(fn(x) { return x > 1 })
+  c: = stepped(fn(x, y) { return x + y })
+  d: = kept(fn(x; ) { return x > 1 })
+  return a + I32::b + c + I32::d.is_some()
+// ==== case fn_literal_named_as_written
+//< A diagnostic names a function literal as the source spells it, with its types written or not
+//< **The writer gave it no name.** The compiler's own (`_anon_fn_1`, the `call` of a closure's
+//< environment, an instance's C name) is one they never wrote. A literal that leaves out types
+//< is checked as an instance of a generic, and is named the same.
+// EXPECT: this anonymous function is expected to return 'I64', but control may reach the end without returning
+// EXPECT: this closure is expected to return 'I64', but control may reach the end without returning
+// EXPECT: this anonymous function cannot be used as 'fn(I64):I64'. Its type is 'fn(I64):Void'
+// EXPECT: error: cannot return a value from a Void function
+// EXPECT: error: undefined path or identifier 'k'
+// EXPECT: Hint: an anonymous function cannot capture 'k' from the enclosing scope
+// EXPECT: Finished with 7 error(s)
+// EXPECT-NOT: _anon_
+// EXPECT-NOT: function 'call'
+priv fn plain(_f: fn(x: I64): I64): I32
+  return 1
+
+priv fn held(_f: Callable1<|I64, I64|>): I32
+  return 1
+
+priv fn bound<|T|>(_f: fn(x: T): T): I32
+  return 1
+
+fn main(): I32
+  k: = 1I64
+  a: = plain(fn(_x: I64): I64 {})
+  b: = plain(fn(_x) {})
+  c: = held(fn(_x: I64; ): I64 {})
+  d: = held(fn(_x; ) {})
+  e: = plain(fn(x) { return x + k })
+  f: = bound(fn(x: I64) { return x })
+  return a + b + c + d + e + f
+// ==== case short_fn_body_waits
+//< A function literal whose types are not found gets one diagnostic, and its body none
+//< **The body is not checked while a parameter's type is unknown.** Each body here holds a
+//< mistake of its own (an undefined name, a wrong operand), which shows only once the types are
+//< written. The report says so, so that one error is not read as the whole answer.
+// EXPECT: cannot find the types this anonymous function leaves out. No type is expected at the place it is written in. The body is checked once the types are known
+// EXPECT: cannot find the types this closure leaves out. The place it is written in expects 'I32'. That is not a 'Callable1' or 'Callable2' with these parameters. The body is checked once the types are known
+// EXPECT: bound to 'early' leaves out. Its first use gives them, and this first use expects no type. The body is checked once the types are known
+// EXPECT: cannot find the types the function bound to 'unused' leaves out. No use of 'unused' gives them. The body is checked once the types are known
+// EXPECT: Write the function's parameter types and its result type. The body is checked once the types are known
+// EXPECT: Finished with 5 error(s)
+// EXPECT-NOT: undefined path or identifier
+// EXPECT-NOT: Operator
+// EXPECT-NOT: _anon_
+priv fn take<|F|>(f: F): F
+  return f
+
+priv fn no_place(): I32
+  direct: = fn(x) {
+    return x + nowhere;
+  }(3)
+  return direct
+
+priv fn wrong_place(): I32
+  n: I32 = fn(x; ) {
+    return nowhere.call(x) + "text";
+  }
+  return n
+
+priv fn called_first(): I32
+  early: = fn(x)
+    return x * nowhere
+  return early(5)
+
+priv fn never_used(): I32
+  unused: = fn(x)
+    return x * nowhere + true
+  return 0
+
+priv fn in_a_generic_call(): I32
+  _k: = take(fn(x) { return x + nowhere })
+  return 0
+
+fn main(): I32
+  return no_place() + wrong_place() + called_first() + never_used() + in_a_generic_call()
+

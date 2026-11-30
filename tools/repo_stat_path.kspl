@@ -21,9 +21,7 @@ fn listed(tracked: U8[], others: U8[], arena: Arena$@): List<|U8[]|> //<
             path: = line.trim_end()
             if path.len > 0
                 all.push(path)
-    return all.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, arena)
+    return all.order_by(fn(left, right; ) { return left.compare(right$) }, arena)
 
 fn is_generated(path: U8[]): Bool //< whether the file is generated rather than hand-written
     //< Caution: **Do not count it with the hand-written files**: the bootstrap seed is a large

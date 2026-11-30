@@ -2,9 +2,10 @@
 //< `infer_stmts` dispatches on the statement's kind. A `switch` goes to `switch.kspl` and
 //< `for x in` to `for_in.kspl`; whether a place may be written to is asked of `write_perm.kspl`,
 //< and whether the frame's memory escapes of `stmt_escape.kspl`.
-import "ksplc/base/ast" { Ast_node }
+import "ksplc/base/ast" { Ast_node, anon_capture_pos }
 import "ksplc/base/ast_ext" as base_ast_ext
 import "ksplc/base/ast_place" as base_ast_place
+import "ksplc/base/c_name" as _base_c_name // `is_made_name`
 import "ksplc/base/core" as base_core
 import "ksplc/base/mangle" as base_mangle
 import "ksplc/sema/body/binary" as sema_body_binary
@@ -16,6 +17,7 @@ import "ksplc/sema/body/lint_stmt" as sema_body_lint_stmt
 import "ksplc/sema/body/literal" as sema_body_literal
 import "ksplc/sema/body/postfix" as sema_body_postfix
 import "ksplc/sema/body/resolve_path" as sema_body_resolve_path
+import "ksplc/sema/body/short_fn" as sema_body_short_fn
 import "ksplc/sema/body/stmt_escape" { check_frame_escape, check_frame_store,
     check_fn_value_binding, note_frame_pointer }
 import "ksplc/sema/body/switch" as sema_body_switch
@@ -126,6 +128,38 @@ priv enum Index_write //< what `infer_index_write` did with an assignment's left
     by_set //< a write through `Index_mut`'s `set`, which the statement has become
     inferred //< a subscript, inferred in full (its type is the left-hand side's `type_id`)
 
+priv fn fill_captures(ctx: Sema_ctx$@, made: Ast_node$@, slots: Ast_node@) //<
+    //< Gives each capture's slot the type of the outer variable the capture names
+    //< made is the call that builds the environment, its arguments `name@` in the captures'
+    //< order. **A read-only variable's value is what a written `name: T` names**, so the
+    //< variable's own read-only mark is dropped. A slot stays open once its capture is refused.
+    args: = made.get_postfix_member()
+    for a in slots.children
+        pos: = anon_capture_pos(a.text)
+        if a.type_id != 0 || pos == 0 || args == null
+            continue
+        $at: Sz = 0
+        for arg in args.children
+            if arg.is_literal(",")
+                continue
+            at += 1
+            if at != pos
+                continue
+            outer: = arg.get_postfix_receiver()
+            unknown: = I32::sema_type_env.Builtin_type_id.unknown
+            id: = ctx.env.strip_const(outer.infer_expr(ctx, unknown) catch unknown)
+            if sema_type_env.is_unknown(id)
+                continue
+            if ctx.env.is_array(ctx.env.get_real_type(id))
+                ctx.clear_scratch()
+                    .s("capture '\{outer.text\}' is a fixed-length array \
+                        ('\{ctx.env.display(id)\}'). A closure holds each capture by pointer, and \
+                        no pointer to a fixed-length array can be made. Capture a slice over it \
+                        instead: bind 's: = …[]::\{outer.text\}' and capture 's'")
+                ctx.err(outer, ctx.scratch.slice())
+                continue
+            a.type_id = id
+
 impl Ast_node
     fn infer_stmts(r: Self$@, ctx: Sema_ctx$@): Void!Sema_error
         if r == null
@@ -211,8 +245,28 @@ impl Ast_node
         r.ice_assert(type_node != null, "infer_var_decl: missing type_node")
         r.ice_assert(expr_node != null, "infer_var_decl: missing expr_node")
 
+        // **A short closure's temporary waits for the type its place expects.** That place is in
+        // the next statement, and checks the call here (bind_short_closure in resolve_path.kspl).
+        if id_node.text.is_made_name()
+            if slots: = sema_body_short_fn.slots_of(expr_node.get_postfix_receiver())
+                fill_captures(ctx, expr_node, slots)
         kw_node: = r.find_child(.k_keyword)
         kw_text: = kw_node.text if kw_node != null else ""
+        // **A name bound to such a literal with no type waits too, for its first use**
+        // (bind_waiting in resolve_path.kspl).
+        waits: =
+            (sema_body_short_fn.slots_of(expr_node.get_postfix_receiver()).is_some()
+            if id_node.text.is_made_name()
+            else (type_node.kind_id == .k_empty && expr_node.kind_id == .k_expr_path &&
+            (expr_node.children.len == 2 || expr_node.text.is_made_name()) &&
+            sema_body_short_fn.open_slots(ctx, expr_node).is_some()))
+        if waits
+            waiting: = Sema_symbol(.variable, id_node.text, r)
+            waiting.type_id = I32::sema_type_env.Builtin_type_id.unknown
+            waiting.flags.is_mut = kw_text.is_mut_binding_kw()
+            ctx.declare_symbol(id_node.text, waiting, false)
+            id_node.def_node = r
+            return
 
         // The error count before either half is read, for the check further down.
         err_before: = ctx.error_mark()
@@ -631,6 +685,26 @@ impl Ast_node
         if has_err
             throw .analysis_failed
 
+    priv fn drop_waiting(r: Ast_node$@, ctx: Sema_ctx$@) //<
+        //< Drops each declaration of block r that waited for a type and got none
+        //< A closure's temporary got none where its place was refused or never read (a static
+        //< `if`'s dropped branch). **A name the writer bound is reported**: no use gave its types.
+        // Last first: a bound name is asked before the temporary it stands for is dropped.
+        for $at: = r.children.len; at > 0; at -= 1
+            child: = r.get_child(at - 1)
+            if sema_body_short_fn.waiting_slots(ctx, child).is_none()
+                continue
+            id_node: = child.get_var_decl_id()
+            if !id_node.text.is_made_name() && !ctx.has_error_in_fn()
+                ctx.clear_scratch()
+                    .s("cannot find the types the function bound to '\{id_node.text\}' leaves out. \
+                        No use of '\{id_node.text\}' gives them. \
+                        \{sema_body_short_fn.BODY_WAITS\}\n  Hint: pass '\{id_node.text\}' where a \
+                        function type or a 'Callable' is expected, or write the types on the \
+                        function")
+                ctx.err(id_node, ctx.scratch.slice())
+            child.morph(.k_empty, "")
+
     priv fn infer_stmt_block(r: Ast_node$@, ctx: Sema_ctx$@): Void!Sema_error
         $has_err: = false
         ctx.symtab.enter_scope()
@@ -662,6 +736,7 @@ impl Ast_node
             if base_core.config.run_lint_checks && !has_bound_check &&
                 sema_body_lint_stmt.contains_throw_guard(child)
                 has_bound_check = true
+        r.drop_waiting(ctx)
         if has_err
             throw .analysis_failed
 

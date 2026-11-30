@@ -63,8 +63,7 @@ fn test_net_names() //<
     listener: = net.Tcp_listener.bind("localhost", 0)
         catch panic("bind should succeed on a free port")
     port: = listener.port() catch panic("a bound socket knows its port")
-    $t: = thread.Thread.spawn<|net.Tcp_listener|>(net_accept_once, listener)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(net_accept_once, listener) catch panic("thread spawn failed")
     client: = net.Tcp_stream.connect("localhost", port)
         catch panic("connect by name should reach the loopback listener")
     $peer_host: U8[64] = ::{}
@@ -144,8 +143,7 @@ fn test_tcp_ipv6()
         verdict.skip(no_ipv6_loopback())
         return
     port: = listener.port() catch panic("a bound socket knows its port")
-    $t: = thread.Thread.spawn<|net.Tcp_listener|>(net_accept_once, listener)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(net_accept_once, listener) catch panic("thread spawn failed")
     client: = net.Tcp_stream.connect("::1", port)
         catch panic("connect should succeed on the IPv6 loopback")
     $peer_host: U8[64] = ::{}
@@ -190,16 +188,14 @@ fn test_tcp_overlapped()
     // 127.0.0.1 it never answers, which the next attempt overtakes. Either way 127.0.0.1 wins.
     v4: = net.Tcp_listener.bind("127.0.0.1", 0) catch panic("bind should succeed on a free port")
     port: = v4.port() catch panic("a bound socket knows its port")
-    $t4: = thread.Thread.spawn<|net.Tcp_listener|>(net_accept_once, v4)
-        catch panic("thread spawn failed")
+    $t4: = thread.Thread.spawn(net_accept_once, v4) catch panic("thread spawn failed")
     won4: =
         connect_peer(U8[][]::{ "127.0.0.2", "127.0.0.1" }, port, U8$[]::peer_host)
     expect_winner(won4, "127.0.0.1")
     assert(won4.equals("127.0.0.1"), "the accepting candidate wins over a refusing one before it")
     t4.free()
     // The IPv6 loopback refuses, or cannot be opened where there is none: skipped, not a failure.
-    $t4b: = thread.Thread.spawn<|net.Tcp_listener|>(net_accept_once, v4)
-        catch panic("thread spawn failed")
+    $t4b: = thread.Thread.spawn(net_accept_once, v4) catch panic("thread spawn failed")
     won4b: = connect_peer(U8[][]::{ "::1", "127.0.0.1" }, port, U8$[]::peer_host)
     expect_winner(won4b, "127.0.0.1")
     assert(won4b.equals("127.0.0.1"), "the IPv4 candidate wins over an IPv6 one that refuses")
@@ -260,8 +256,7 @@ fn test_tcp_overlapped_ipv6()
         verdict.skip(no_ipv6_loopback())
         return
     port: = v6.port() catch panic("a bound socket knows its port")
-    $t6: = thread.Thread.spawn<|net.Tcp_listener|>(net_accept_once, v6)
-        catch panic("thread spawn failed")
+    $t6: = thread.Thread.spawn(net_accept_once, v6) catch panic("thread spawn failed")
     won6: = connect_peer(U8[][]::{ "127.0.0.1", "::1" }, port, U8$[]::peer_host)
     expect_winner(won6, "::1")
     assert(won6.equals("::1"),
@@ -276,9 +271,7 @@ fn test_tcp_echo()
     listener: = net.Tcp_listener.bind("127.0.0.1", 0)
         catch panic("bind should succeed on a free port")
     port: = listener.port() catch panic("a bound socket knows its port")
-    $t: =
-        thread.Thread.spawn<|net.Tcp_listener|>(net_tcp_echo_server, listener)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(net_tcp_echo_server, listener) catch panic("thread spawn failed")
 
     client: = net.Tcp_stream.connect("127.0.0.1", port)
         catch panic("connect should succeed once the listener is bound")
@@ -394,9 +387,7 @@ fn test_tcp_half_close() //<
     listener: = net.Tcp_listener.bind("127.0.0.1", 0)
         catch panic("bind should succeed on a free port")
     port: = listener.port() catch panic("a bound socket knows its port")
-    $t: =
-        thread.Thread.spawn<|net.Tcp_listener|>(net_count_then_answer, listener)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(net_count_then_answer, listener) catch panic("thread spawn failed")
     client: = net.Tcp_stream.connect("127.0.0.1", port)
         catch panic("connect should succeed once the listener is bound")
     assert(client.raw_fd() >= 0, "a connected stream has a socket number")
@@ -531,9 +522,7 @@ fn test_signal_cuts_no_wait_short() //<
     kick.wait()
     // A plain read: the signal comes at 200 ms, the answer at 600 ms.
     $kick2: = signal_soon()
-    $t: =
-        thread.Thread.spawn<|net.Tcp_stream|>(net_answer_late, pair.conn)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(net_answer_late, pair.conn) catch panic("thread spawn failed")
     n: = pair.client.read(U8$[]::buf) catch panic("a signal should not make a read fail")
     t.free()
     kick2.wait()
@@ -657,8 +646,7 @@ fn test_reactor_multi_connection()
     listener: = net.Tcp_listener.bind("127.0.0.1", 0)
         catch panic("bind should succeed on a free port")
     port: = listener.port() catch panic("a bound socket knows its port")
-    $t: =
-        thread.Thread.spawn<|net.Tcp_listener|>(reactor_multi_echo_server, listener)
+    $t: = thread.Thread.spawn(reactor_multi_echo_server, listener)
         catch panic("thread spawn failed")
 
     defer $r: = reactor.Reactor()
@@ -749,9 +737,7 @@ fn test_reactor_writable()
     listener: = net.Tcp_listener.bind("127.0.0.1", 0)
         catch panic("bind should succeed on a free port")
     port: = listener.port() catch panic("a bound socket knows its port")
-    $t: =
-        thread.Thread.spawn<|net.Tcp_listener|>(reactor_accept_once, listener)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(reactor_accept_once, listener) catch panic("thread spawn failed")
 
     client: = net.Tcp_stream.connect("127.0.0.1", port)
         catch panic("connect should succeed once the listener is bound")
@@ -792,8 +778,7 @@ fn test_accept_returns_blocking()
     $ready: = r.wait(5000) catch panic("wait should succeed")
     ready.free()
     conn: = listener.accept() catch panic("accept should succeed once the listener is readable")
-    $t: = thread.Thread.spawn<|net.Tcp_stream|>(reactor_late_write, client)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(reactor_late_write, client) catch panic("thread spawn failed")
     $buf: U8[8] = ::{}
     $blocked: = true
     got: = conn.read(U8$[]::buf) catch

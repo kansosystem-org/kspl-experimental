@@ -88,9 +88,7 @@ fn test_name_to_generic_parameter()
     assert(get(b@) == 8, "a method named through its type passes, its receiver first")
     pair: = gp_pass(Gp_box<|I32|>.pair<|U8|>)
     assert(pair(1, 2) == 341, "a generic method's specialization passes, both type arguments kept")
-    anon: = gp_pass(fn(x: I32): I32 {
-        return x + 1;
-    })
+    anon: = gp_pass(fn(x: I32): I32 { return x + 1 })
     assert(anon(1) == 2, "an anonymous function passes its written type")
     verdict.pass("")
 

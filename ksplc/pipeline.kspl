@@ -101,6 +101,8 @@ fn print_stats_report(elapsed_us: I64, arena_used: Sz, arena_cap: Sz, arena_head
     else if timed
         print_left_out("[Sema Body]", "inference", infer_us)
 
+    print_short_fn(timed)
+
     io.err().s("\n[Layer]\n")
     print_layer("Parse", base_stats.stages.parse)
     if timed
@@ -125,6 +127,11 @@ fn print_stats_report(elapsed_us: I64, arena_used: Sz, arena_cap: Sz, arena_head
     else
         io.err().s("  - Collect / Infer / Constraints / Layouts: N/A\n")
         io.err().s("  - Bodies analyzed: \{Sz::sp.body_count:,\}\n")
+    // Caution: **Keep the string `Generic impls: `**: `tests/suite/cli_test.kspl` looks for it.
+    reads: = base_stats.impl_reads
+    defer $gi: = Str()
+    gi.s("  - Generic impls: \{Sz::reads.impls:,\} read by \{Sz::reads.asks:,\} asks\n")
+    io.err().s(gi.slice())
     print_layer("Lower & ABI", base_stats.stages.lower)
     defer $pr: = Str()
     pr
@@ -158,6 +165,30 @@ fn print_stats_report(elapsed_us: I64, arena_used: Sz, arena_cap: Sz, arena_head
         .s("AST Arena headroom: \{arena_head.free:,\} bytes before next chunk \
             (+\{arena_head.step:,\} bytes)\n").s("System Peak Memory: \{peak_heap:,\} bytes\n\n")
     io.err().s(tail.slice())
+
+priv fn print_short_fn(timed: Bool) //< `[Short Fn]`: what the literals that leave out types cost
+    //< **The head line always prints**, so a missing block is not read as a broken one. The rows
+    //< print where a literal leaves out a type. The times are in microseconds, as `[Sema Body]`'s
+    //< are: the whole mechanism takes under a millisecond on most programs.
+    //< Caution: **Keep the string `[Short Fn] `**: `tests/suite/cli_test.kspl` looks for it.
+    sf: = base_stats.short_fn
+    defer $sb: = Str()
+    sb
+        .s("\n[Short Fn] \{Sz::sf.literals:,\} function literals, \{Sz::sf.short:,\} leave out a \
+            type\n")
+    if sf.short > 0
+        waited: = sf.wait_fills + sf.round_typed - sf.round_bound
+        sb.s("  - Typed at the place:       \{Sz::(sf.place_fills - sf.wait_fills):6,\}\n")
+            .s("  - Waited in a generic call: \{Sz::waited:6,\}\n")
+            .s("  - Typed by a first use:     \{Sz::(sf.use_fills + sf.round_bound):6,\}\n")
+            .s("  - Most rounds in one call:  \{Sz::sf.max_rounds:6,\}\n")
+            .s("  - Trial readings:           \{Sz::sf.trials:6,\}, \{Sz::sf.trial.bytes:,\} bytes")
+        if timed
+            sb.s(", \{Sz::sf.trial.us:,\} us\n")
+                .s("  - All rounds:               \{Sz::sf.round_us:6,\} us\n")
+        else
+            sb.s("\n")
+    io.err().s(sb.slice())
 
 priv fn print_part(label: U8[], us: I64, note: U8[]) //< one line of a stage's breakdown
     //< **A part that took under 1 ms is left out**: its `0 ms` line tells nothing to tune.

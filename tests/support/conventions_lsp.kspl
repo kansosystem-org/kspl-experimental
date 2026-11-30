@@ -294,6 +294,8 @@ priv const OFF_ARENA: U8[][_] = ::{ "ksplc/base/ast.kspl:shared | the shared emp
     "ksplc/base/locate.kspl:package_bases | the records and strings are taken from perm_arena",
     "ksplc/base/package.kspl:read_decls | taken from perm_arena, with this very hazard named in the \
         caution beside it", "ksplc/base/stats.kspl:last_used | a count of bytes",
+    "ksplc/base/stats.kspl:impl_reads | two counts of the generic impls read",
+    "ksplc/base/stats.kspl:short_fn | counts, microseconds and bytes of the function literals",
     "ksplc/base/stats.kspl:stages | microsecond and byte counts per stage",
     "ksplc/base/target.kspl:host_answer | the name of the machine ksplc runs on, taken from \
         perm_arena",

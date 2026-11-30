@@ -163,7 +163,7 @@ priv fn push_new(out: List<|Sz|>$@, value: Sz) //< adds `value` unless out holds
         out.push(value)
 
 priv fn ascending(xs: List<|Sz|>@, arena: Arena$@): List<|Sz|> //< xs sorted, equal ones kept
-    return xs.order_by(fn(left: Sz@, right: Sz@; ): I32 {
+    return xs.order_by(fn(left, right; ) {
         return -1 if left$ < right$ else (1 if left$ > right$ else 0);
     }, arena)
 

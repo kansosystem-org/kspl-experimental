@@ -31,6 +31,7 @@ import "std/json"
 import "std/mem" { Arena }
 import "std/regex"
 import "std/str" { Str }
+import "std/strnum" as _strnum // `to_i64`
 import "std/subproc"
 import "std/sys"
 import "std/tests/scratch"
@@ -284,6 +285,98 @@ priv fn case_summary_codes(arena: Arena$@) //<
     verdict.check("the closing line offers explain only the codes it knows",
         r.out.find_str("does not explicitly implement trait").is_some() &&
         r.out.find_str("explained by `ksplc explain <code>`: I0401.").is_some(), r.out)
+
+priv const SHORT_FN_HEAD: U8[] = "[Short Fn] " //< the head of `--stats`' group, as ksplc prints it
+
+priv const SHORT_FN_SRC: U8[] =
+    """priv fn apply(f: fn(x: I32): I32): I32
+  return f(1)
+
+priv fn convert<|T, U|>(v: T, f: fn(x: T): U): U
+  return f(v)
+
+priv fn keep<|T|>(v: T, f: fn(x: I32): I32): T
+  return v if f(1) > 0 else v
+
+fn main(): I32
+  a: = apply(fn(x: I32): I32 { return x })
+  b: = apply(fn(x) { return x + 1 })
+  c: = convert(2, fn(x) { return I64::x })
+  d: = keep(3I64, fn(x) { return x })
+  late: = fn(x) { return x * 2 }
+  e: = apply(late)
+  return a + b + I32::c + I32::d + e - 9
+"""
+
+priv fn short_fn_row(out: U8[], label: U8[], arena: Arena$@): I64 //<
+    //< The first number of the `[Short Fn]` row that opens with label; -1 where no row does
+    for one in out.lines(arena)
+        shown: = one.trim_start()
+        if !shown.starts_with(label)
+            continue
+        for word in shown.sub_from(label.len).split(' ', arena)
+            n: = word.strip_suffix(",").to_i64() catch
+                continue
+            return n
+    return -1
+
+priv fn case_stats_short_fn(arena: Arena$@) //<
+    //< `--stats`' `[Short Fn]` group counts each function literal that leaves out a type once
+    //< The sample holds five literals. One writes its types, one is typed at its place, two wait
+    //< in a generic call (one of them fixes a type parameter by its result), and one is bound to
+    //< a name. **Without `--stats` no such line comes out.**
+    dir: = harness.sandbox("cli_stats_short_fn")
+    src: = fs.join(dir, "short.kspl", arena)
+    out_c: = fs.join(dir, "short.c", arena)
+    io.write_file(src, SHORT_FN_SRC) catch
+        verdict.check("--stats: the sample can be written", false, src)
+        return
+    r: = harness.run_in(U8[][]::{ harness.ksplc_exe(), std_flag(), "--stats", src, out_c }, dir)
+    seen: = arena.text().s("\{short_fn_row(r.out, SHORT_FN_HEAD, arena)\} literals, at the place ")
+        .s("\{short_fn_row(r.out, "- Typed at the place:", arena)\}, waited ")
+        .s("\{short_fn_row(r.out, "- Waited in a generic call:", arena)\}, first use ")
+        .s("\{short_fn_row(r.out, "- Typed by a first use:", arena)\}, rounds ")
+        .s("\{short_fn_row(r.out, "- Most rounds in one call:", arena)\}, trials ")
+        .s("\{short_fn_row(r.out, "- Trial readings:", arena)\}").take()
+    verdict.check("--stats: [Short Fn] counts the literals and how each was typed",
+        r.exited_with(0) &&
+        r.out.find_str("[Short Fn] 5 function literals, 4 leave out a type").is_some() &&
+        seen.equals("5 literals, at the place 1, waited 2, first use 1, rounds 1, trials 1"),
+        arena.text().s(seen).c('\n').s(r.out).take())
+    quiet: = harness.run_in(U8[][]::{ harness.ksplc_exe(), std_flag(), src, out_c }, dir)
+    verdict.check("without --stats, no [Short Fn] line comes out",
+        quiet.exited_with(0) && quiet.out.find_str(SHORT_FN_HEAD).is_none(), quiet.out)
+
+priv const IMPL_READS_HEAD: U8[] = "- Generic impls:" //< the head of `--stats`' line, as printed
+
+priv fn impls_read(closures: Sz, dir: U8[], arena: Arena$@): I64 //<
+    //< The generic impls read while a program with that many short closures is translated
+    //< -1 where the translation fails or prints no such line.
+    text: = arena.text().s("priv fn apply(f: Callable1<|I32, I32|>): I32\n  return f.call(1)\n\n")
+        .s("fn main(): I32\n  k: = 1\n  $sum: I32 = 0\n")
+    for _i in Range.asc(closures)
+        text.s("  sum += apply(fn(x; k) { return x + k })\n")
+    text.s("  return sum - sum\n")
+    src: = fs.join(dir, arena.text().s("closures_\{closures\}.kspl").take(), arena)
+    io.write_file(src, text.take()) catch
+        return -1
+    out_c: = fs.join(dir, "closures.c", arena)
+    r: = harness.run_in(U8[][]::{ harness.ksplc_exe(), std_flag(), "--stats", src, out_c }, dir)
+    return short_fn_row(r.out, IMPL_READS_HEAD, arena) if r.exited_with(0) else -1
+
+priv fn case_stats_impl_reads(arena: Arena$@) //<
+    //< Twice the closures that leave out types read about twice the generic impls, not four times
+    //< Each such closure is lifted as a generic with one impl and one instance. **Were each
+    //< instance handed every generic impl**, 2,000 closures would take 23 seconds in Sema, as
+    //< they did. The count is of work, so no time is bounded ("No fixed time bound in a test" in
+    //< docs/SPEC-gates.md).
+    dir: = harness.sandbox("cli_stats_impl_reads")
+    few: = impls_read(40, dir, arena)
+    many: = impls_read(80, dir, arena)
+    // Each added closure's instance asks a few times and is handed its own impl each time.
+    verdict.check("--stats: the generic impls read grow in proportion to the short closures",
+        few > 0 && many > few && many - few <= 40 * 8,
+        arena.text().s("40 closures read \{few\}, 80 read \{many\}").take())
 
 priv fn case_main_failure_status(arena: Arena$@) //<
     //< A failing `main` exits non-zero whatever its error: a number in 1..255 as it is, else 1
@@ -808,6 +901,8 @@ fn main(): I32
     case_main_failure_status(arena)
     case_explain(arena)
     case_summary_codes(arena)
+    case_stats_short_fn(arena)
+    case_stats_impl_reads(arena)
     case_refusals()
     cli_streams.case_refusal_stream(arena)
     case_output_language(arena)

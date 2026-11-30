@@ -456,7 +456,7 @@ priv fn start_editor_reader(): Editor_reader$@? //<
     inbox: = channel.Channel<|Str|>(INBOX_CAPACITY, null) catch
         return .none
     r: = mem.new(Editor_reader::{ .inbox = inbox, .broken = false })
-    r.reading = thread.Thread.spawn<|Editor_reader|>(ksplc_lsp_read_editor, r) catch
+    r.reading = thread.Thread.spawn(ksplc_lsp_read_editor, r) catch
         r.let_go()
         return .none
     return .some(r)

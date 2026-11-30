@@ -177,7 +177,7 @@ priv fn read_second(srv: Srv$@, session: Tls_session$@, conn: net.Tcp_stream$@) 
     srv.drained = !session.buffered()
 
 priv fn spawn_srv(srv: Srv$@): thread.Thread //< starts the server's thread on `srv`
-    return thread.Thread.spawn<|Srv|>(tls_server_test_peer, srv) catch panic("thread spawn failed")
+    return thread.Thread.spawn(tls_server_test_peer, srv) catch panic("thread spawn failed")
 
 priv fn srv_on(server: Tls_server$@, act: Srv_act): Srv //< a listener on a free loopback port
     listener: = net.Tcp_listener.bind("127.0.0.1", 0) catch panic("bind should succeed")

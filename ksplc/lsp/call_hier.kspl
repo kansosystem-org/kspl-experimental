@@ -4,7 +4,7 @@
 //< never mixed up. Passing a function as a pointer is an edge too, marked `(as fn pointer)`: much
 //< code is reachable only that way. A workspace not analysed far enough is answered with an error,
 //< never with an empty list.
-import "ksplc/base/ast" { Ast_node, is_anon_fn_name, is_anon_env_ctor_name }
+import "ksplc/base/ast" { Ast_node, is_lifted_fn_name }
 import "ksplc/base/ast_ext" as base_ast_ext
 import "ksplc/base/core" as base_core
 import "ksplc/base/locate" as base_locate
@@ -312,8 +312,7 @@ priv fn is_closure_lift(idx: Fqn_lookup_idx$@, def_node: Ast_node$@): Bool //<
     //< That is the closure's own body, or the function that builds its captures. **The person
     //< wrote a closure there, not a call**, and no file spells these names (`_anon_env_new_1`).
     id_n: = written_decl(idx, def_node).find_child(.k_identifier)
-    return id_n != null &&
-        (is_anon_fn_name(id_n.text) || is_anon_env_ctor_name(id_n.text))
+    return id_n != null && is_lifted_fn_name(id_n.text)
 
 priv fn find_outgoing_calls(search: Call_search, node: Ast_node$@, depth: Sz) //<
     //< The calls and function-pointer uses under node, the caller's body
@@ -419,8 +418,7 @@ priv fn respond_with_call_hier_entries(calls_map: Map<|U8[], Call_hier_entry$@|>
     defer $calls: = List<|Call_hier_entry$@|>(null)
     for entry in calls_map.items()
         calls.push(entry.value)
-    sorted: = calls.order_by(fn(left: Call_hier_entry$@@, right: Call_hier_entry$@@; is_incoming:
-        Bool): I32 {
+    sorted: = calls.order_by(fn(left, right; is_incoming) {
         return call_order(left$, right$, is_incoming);
     }, arena)
     for call in sorted

@@ -507,6 +507,8 @@ flowchart TB
 
 **`priv` does not decide what becomes `static`.** ARC's `retain` / `release` are `priv fn`s in `std/refcount`, but Lower synthesizes their calls in the user's file. Only a name unique within its own file can be made `static` (`Sema_symbol.has_program_unique_c_name` in `sema/type/scope.kspl`, `Ast_node.has_file_local_c_symbol` in `gen/c/decl.kspl`), never a method or a generic instance.
 
+**One kind of instance is `static` all the same**: an instance of a function lifted from a function literal. A literal that leaves out a type is lifted as a generic. Only the place where the literal stands names the instance, and both carry that file's `loc`, so one unit holds both (`is_lifted_literal` in `sema/type/scope.kspl`). A default body copied into another file's impl is the exception, as for a `priv` function. Its name stays program-wide, with no file prefix.
+
 Caution: **Keep this answer the same as whether the mangling adds a file prefix (`is_private_symbol` in `lower/abi.kspl`).** If one changes alone, a name without the prefix becomes `static`, and the link breaks only when the split count changes. The grounds are "Visibility and linkage are separate axes" in [`../../docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md).
 
 **Emit the prototype and the body to the same unit** (`proto_belongs_here` in `gen/c/decl.kspl`). An impl's methods are placed by the impl's `loc`, not their own, and a mismatch leaves a unit holding a `static` declaration with no definition.

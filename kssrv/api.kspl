@@ -312,9 +312,7 @@ fn queue_api_list(connection: conn.Conn$@, query: U8[], root: U8[], keep: Bool) 
     names: = fs.read_dir(folder, connection.arena) catch _e
         queue_json_error(connection, 404)
         return
-    sorted: = names.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, connection.arena)
+    sorted: = names.order_by(fn(left, right; ) { return left.compare(right$) }, connection.arena)
     $b: = Json_builder(connection.arena)
     $folders: = b.arr()
     $files: = b.arr()

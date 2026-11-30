@@ -50,7 +50,7 @@ flowchart BT
 | `sema/session` | `c_boundary`, `ctx`, `import_table` |
 | `sema/decl` | `access`, `eval`, `fold_float`, `layout`, `mono`, `mono_name`, `mono_queue`, `mono_target`, `name`, `registry`, `resolve`, `trait_check`, `trait_default` |
 | `sema/flow` | `field`, `lock`, `pointee`, `report`, `stmt`, `track`, `view` |
-| `sema/body` | `binary`, `call`, `call_args`, `dot`, `expr`, `for_in`, `lint_loop`, `postfix`, `resolve_path`, `stmt`, `stmt_escape`, `struct_literal`, `switch`, `write_perm` |
+| `sema/body` | `binary`, `call`, `call_args`, `dot`, `expr`, `for_in`, `lint_loop`, `postfix`, `resolve_path`, `short_result`, `stmt`, `stmt_escape`, `struct_literal`, `switch`, `write_perm` |
 
 **To find the edge that breaks a mass, compute the strongly connected components**, not a count of edges against one chosen direction. An import with `_` (importing an extension method) is an edge too.
 
@@ -328,6 +328,8 @@ Caution: **Drain only while that receiver's item is still queued.** Draining on 
 
 **An instantiation's method table assumes every entry of `generics.impls` is registered** (Pass 2a, ["The internal flow: registration, type inference, then generic instantiation"](#the-internal-flow-registration-type-inference-then-generic-instantiation)). A miss shows only in a program using one std API alone, such as `str.split` returning a `List<|U8$[]|>`: `push` is then missing. `tests/suite/thin_use_test.kspl` covers that blind spot. Add a case there for each new std function returning a concrete generic type.
 
+**An instantiation reads the impls of its own template from an index** (`generic_impls_for` in `sema/decl/mono.kspl`). Each impl's target is resolved once and filed under its full name, in the order of `generics.impls`. Before, every instance asked every generic impl, and resolved its target each time. A closure that leaves out types adds one generic impl, so that cost grew with the square of their number. 2,000 such closures took 23 seconds in Sema.
+
 **Only registering the names can come first.** The trait conformance check (`verify_trait_implementation`) must not: checked before the methods of `impl<|T|> List<|T|>: Index<...>` are instantiated, it gives `does not implement required method 'get'`. It runs in exactly two places, both after collect's Pass 2a: infer (`sema/body/infer.kspl`), and `register_generic_trait_impls`.
 
 **Keep one place that makes the table, and no condition**: no state meaning "the registering is done", and no redoing failures afterwards (Principle 6).
@@ -448,6 +450,37 @@ Caution: **Register it at Pass 2a** (`impl_needs_early_collect`). At 2b, resolvi
 Caution: **Do not add a test rejecting it.** Monomorphization has one starting point, `instantiate_struct`, so there is nothing to reject. The reason is "A slice is a std struct, under generics' rules" in [`../../docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md).
 
 Caution: **Raise `Self`'s counterpart (`fn_ctx.impl_name`) before resolving the signature.** Otherwise the unresolved `Self` enters the parameter types before the body is checked.
+
+#### A function literal's types come from its place
+
+**A function literal can leave out its parameter types and its result type** (`fn(x) { … }`, `fn(x; n: I32) { … }`). Parse lifts it as a generic over each type left out. See "A closure is synthesized as source for the same parser" in [`DESIGN-parse.md`](DESIGN-parse.md). The place it was written in names the lifted declaration with those type parameters as its type arguments: the *slots*.
+
+**Sema gives each slot the type its place expects, then instantiates the name as a written `<|…|>`** (`fill` in `sema/body/short_fn.kspl`). So no body is checked before its parameters' types are known, and none is checked twice. Each form is filled where its name is typed:
+
+| The literal | What stands at its place | Where the slots are filled |
+| :-- | :-- | :-- |
+| An anonymous function | The lifted function's name, `_anon_fn_N<\|_anon_p1, _anon_ret\|>` | `fn_value_id` in `sema/body/resolve_path.kspl`, from the expected function type |
+| A closure | The temporary that holds its environment | `bind_short_closure` in the same file, from the expected `Callable1` or `Callable2` |
+
+**A closure's temporary is declared one statement before its place, and waits for it.** `infer_var_decl` in `sema/body/stmt.kspl` declares it with no type. The place then fills the slots and types the call that builds the environment. A temporary no place typed is dropped at its block's end: its place was refused, or stood in a branch a static `if` dropped.
+
+**In a generic call the literal waits for the instance.** `infer_call_args` skips it, and `inferred_type_args` binds nothing from it. Once the other arguments have made the instance, `check_args_against_instance` types it against the instance's parameter. A bare number and a function's name wait the same way. So do `.variant` and `::{ … }`, which name no type of their own (`waits_for_instance` in `sema/body/short_fn.kspl`).
+
+**A literal's result can fix a type parameter** (`settle_literals` in `sema/body/call.kspl`). Where the arguments leave one open, each waiting literal is asked in rounds. `literal_parts` in `sema/body/generic_infer.kspl` reads its parameters' types off the parameter's written type, under the bindings so far. Once they are all fixed, the literal is typed, and its type binds as any argument's. A round that types none ends the rounds, so the arguments' order does not matter.
+
+**A parameter typed by a typedef gives the same parts.** The written type then shows no shape, so `literal_parts` resolves it and reads the parts off the type it names (`place_parts` in `sema/body/short_fn.kspl`). A typedef holds no type parameter, so each part is fixed at once. Without this the literal would stay untyped through the rounds, and `type_result_literals` would give it a `Void` result.
+
+Caution: **The result is read off a copy of the body, never off the body** (`result_of` in `sema/body/short_result.kspl`). Inference rewrites the tree it types, so a body typed twice reports errors that are not there. The copy is typed with diagnostics held back and then dropped. The instance's own body is checked once, later, with its result known.
+
+**A literal that still waits when the rounds end is reported** (`refuse_unbound` in `sema/body/generic_infer.kspl`). Its own parameter hangs on a type parameter, or its body shows no type.
+
+**A capture's type left out is filled first, where the temporary is declared** (`fill_captures` in `sema/body/stmt.kspl`). It is the type of the outer variable the capture names, and needs no expected type. So a closure that leaves out only capture types does not wait.
+
+**A result left out alone is `Void` where the place gives no function type** (`only_result_open` in `sema/body/short_fn.kspl`). The written parameters make the signature whole, as in a named function. In a generic call such a literal waits like any other. Where the other arguments leave a type parameter open, `type_result_literals` in `sema/body/call.kspl` types it with a `Void` result, and the call binds from its signature.
+
+**A name bound to such a literal with no type waits too, for its first use** (`bind_waiting` in `sema/body/resolve_path.kspl`). The first place that reads the name fills the slots from its expected type. The declaration is then typed as one with the types written. A declaration still waiting when its block ends is dropped; a name the writer bound is reported there (`drop_waiting` in `sema/body/stmt.kspl`).
+
+**A place that expects no type refuses a literal that leaves a parameter's type out, once**, at the literal (`refuse` in `sema/body/short_fn.kspl`). Its body stays unchecked, so a mistake in it shows only after the types are written. Each such report says so (`BODY_WAITS` in the same file), and the case `short_fn_body_waits` pins that no second diagnostic comes. The regressions are the three `short_fn_` cases in `tests/negative/closure.kspl`, with `tests/short_fn_test.kspl` for the passing side.
 
 #### `for x in` is expanded in Sema, since its shape needs types
 

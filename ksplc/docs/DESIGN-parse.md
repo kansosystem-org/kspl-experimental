@@ -168,7 +168,9 @@ A *closure* is a function value that keeps the local variables it uses (its *cap
 * Put them on the constructor call as `type_args` children. Otherwise `replace_type_vars` in `sema/decl/subst.kspl` cannot reach them, and the environment fails to conform to `Callable1<|I32, …|>`.
 * Write them out rather than leave them to inference. Inference has no clue with zero captures, and through an immutable binding's `n@` it binds `T` to `I32 const`.
 
-**A closure's signature cannot omit its types, because this layer has no types.** The parameter, return and capture types are copied into the source as written. **A folded slice or optional is copied as its sugar** (`spell_as_written` in `parse/desugar_slice.kspl`), since the folded `Slice<|U8|>` is refused as a type. Filling the types from the expected type would move the synthesis to Sema. Sema would then register a new struct and impl after all the declarations are gathered, and insert a declaration into the enclosing block.
+**This layer has no types, so a type the signature leaves out becomes a type parameter of the synthesized declarations** (`made_slots` in `parse/desugar_closure.kspl`). An anonymous function that leaves one out is written as source too (`lift_short_fn`). Sema gives each such parameter the type the closure's place expects. See "A function literal's types come from its place" in [`DESIGN-sema.md`](DESIGN-sema.md). The types that are written, and every capture's, are copied into the source as written. **A folded slice or optional is copied as its sugar** (`spell_as_written` in `parse/desugar_slice.kspl`), since the folded `Slice<|U8|>` is refused as a type.
+
+**So the synthesis stays here whole.** Writing the found types in as text would move it to Sema. Sema would then register a new struct and impl after all the declarations are gathered, and insert a declaration into the enclosing block.
 
 Caution: **Do not move half of it.** Parse and Sema would each have an entry point that synthesizes, and one thing would have two sources.
 

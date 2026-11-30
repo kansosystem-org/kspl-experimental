@@ -43,7 +43,7 @@ priv fn overlapping(header: json.Value, arena: Arena$@): Bool //<
         end: = offsets.get_at(1).as_int64().unwrap_or(-1)
         if start >= 0 && end > start
             spans.push(Span::{ .start = start, .end = end })
-    start_first: = fn(left: Span@, right: Span@; ): I32
+    start_first: = fn(left, right; )
         return -1 if left.start < right.start else 1 if left.start > right.start else 0
     sorted: = spans.order_by(start_first, arena)
     for i in Range(1, sorted.len, 1)

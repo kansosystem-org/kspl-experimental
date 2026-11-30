@@ -202,6 +202,9 @@ impl Sema_ctx
                 .templates = base_core.arena
                     .create(Map<|U8[], Ast_node$@|>.new_with_cap(256, null)),
                 .impls = base_core.arena.create(List<|Ast_node$@|>(null)),
+                .impls_by_target = base_core.arena
+                    .create(Map<|U8[], List<|Ast_node$@|>$@|>(base_core.arena)),
+                .impls_indexed = 0,
                 .method_impls = base_core.arena
                     .create(Map<|Sz, Ast_node$@|>(base_core.arena)),
                 .trait_insts = List<|Trait_inst|>.create(base_core.arena),
@@ -632,12 +635,9 @@ impl Sema_ctx
         if sema_type_env.is_unknown(r.env.get_real_type(expected_id)) ||
             sema_type_env.is_unknown(r.env.get_real_type(actual_id))
             return
-        $exp: = r.env.display_str(expected_id)
-        $act: = r.env.display_str(actual_id)
-        defer
-            exp.free()
-            act.free()
-        r.clear_scratch().s("expected '\{exp.slice()\}', but got '\{act.slice()\}'")
+        defer $exp: = r.env.display_str(expected_id)
+        r.clear_scratch().s("expected '\{exp.slice()\}', but got ")
+        sema_session_mismatch.write_actual(r.env, actual_id, r.scratch@)
         // Where the only difference is an inner level made read-only, say **why** it is rejected.
         // "the types differ" does not explain why one level (`U8$[]`→`U8[]`) is accepted and two
         // are not.
@@ -711,6 +711,24 @@ impl Sema_ctx
                 return e.key.sub_from(prefix.slice().len)
         return ""
 
+    priv fn current_fn_source_name(r: Self$@): U8[] //<
+        //< The name the function being checked has in the source, an instance's as its template's
+        //< A function literal that leaves out types is checked as an instance of a generic.
+        decl: = r.fn_ctx.decl
+        return r.env.source_fn_name(decl) if decl != null else r.fn_ctx.name
+
+    fn shown_current_fn(r: Self$@): U8[] //<
+        //< The function being checked, as a diagnostic names it
+        //< **A function literal has no name the writer wrote**: it is `_anon_fn_1`, or the `call`
+        //< of the environment the compiler made for a closure.
+        name: = r.current_fn_source_name()
+        if is_anon_fn_name(name)
+            return "this anonymous function"
+        owner_id: = r.env.type_to_id.get(r.fn_ctx.impl_name).unwrap_or(0)
+        if owner_id != 0 && r.env.closure_trait(owner_id) != 0
+            return "this closure"
+        return base_core.arena.text().s("function '\{name\}'").take()
+
     fn append_anon_fn_capture_note(r: Self$@, name: U8[]): Bool //<
         //< Writes to scratch that an anonymous function cannot capture the name; true if written
         //< It applies where a name is not found in an anonymous function's body. The body is lifted
@@ -719,7 +737,7 @@ impl Sema_ctx
         //< Caution: Keep the wording in this one place (the reason is at
         //< append_withheld_alias_note). Put it in the error text, not an information, which appears
         //< only in lint mode.
-        if !is_anon_fn_name(r.fn_ctx.name)
+        if !is_anon_fn_name(r.current_fn_source_name())
             return false
         r.scratch
             .s("\n  Hint: an anonymous function cannot capture '\{name\}' from the enclosing scope. \

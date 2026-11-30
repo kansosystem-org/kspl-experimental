@@ -152,7 +152,7 @@ priv fn connect_to_peer(ctx: tls.SSL_CTX$@, act: Peer_act, host: U8[], ca_file: 
     listener: = listen_on()
     port: = listener.port() catch panic("a bound socket knows its port")
     $peer: = Tls_peer::{ .listener = listener, .ctx = ctx, .act = act }
-    $t: = thread.Thread.spawn<|Tls_peer|>(tls_test_peer, peer@) catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(tls_test_peer, peer@) catch panic("thread spawn failed")
     $seen: = Tls_seen.connected
     // **A budget that cannot decide the outcome**: these tests judge which error a refusal gives.
     // Under a sanitizer on a busy runner, the default 10 s ran out first, and the timeout read as
@@ -198,8 +198,7 @@ impl Peer_act
         defer listener: = listen_on()
         port: = listener.port() catch panic("a bound socket knows its port")
         $peer: = Tls_peer::{ .listener = listener, .ctx = ctx, .act = r }
-        $t: = thread.Thread.spawn<|Tls_peer|>(tls_test_peer, peer@)
-            catch panic("thread spawn failed")
+        $t: = thread.Thread.spawn(tls_test_peer, peer@) catch panic("thread spawn failed")
         s: = tls.Tls_stream.connect("localhost", port, HANDSHAKE_BUDGET_MS)
             catch panic("a certificate the trusted CA issued for this host should connect")
         // An empty write or read moves nothing, so the peer still sees `PING` first.
@@ -269,7 +268,7 @@ fn test_tls_ip_address_is_checked_as_an_address()
     defer listener: = listen_on()
     port: = listener.port() catch panic("a bound socket knows its port")
     $peer: = Tls_peer::{ .listener = listener, .ctx = own, .act = .gone }
-    $t: = thread.Thread.spawn<|Tls_peer|>(tls_test_peer, peer@) catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(tls_test_peer, peer@) catch panic("thread spawn failed")
     s: = tls.Tls_stream.connect("127.0.0.1", port, HANDSHAKE_BUDGET_MS)
         catch panic("a certificate whose SAN names the address asked for should connect")
     // Caution: **Wait for the peer before closing.** At TLS 1.3 the client's handshake ends before
@@ -321,8 +320,7 @@ fn test_tls_stream_carries_http_with_deadlines()
         defer listener: = listen_on()
         port: = listener.port() catch panic("a bound socket knows its port")
         $peer: = Tls_peer::{ .listener = listener, .ctx = ctx, .act = act }
-        $t: = thread.Thread.spawn<|Tls_peer|>(tls_test_peer, peer@)
-            catch panic("thread spawn failed")
+        $t: = thread.Thread.spawn(tls_test_peer, peer@) catch panic("thread spawn failed")
         s: = tls.Tls_stream.connect("localhost", port, HANDSHAKE_BUDGET_MS)
             catch panic("a certificate the trusted CA issued for this host should connect")
         stream: net.Byte_stream = s
@@ -395,7 +393,7 @@ fn test_tls_write_to_a_gone_peer_raises_no_sigpipe()
     defer listener: = listen_on()
     port: = listener.port() catch panic("a bound socket knows its port")
     $peer: = Tls_peer::{ .listener = listener, .ctx = ctx, .act = .gone }
-    $t: = thread.Thread.spawn<|Tls_peer|>(tls_test_peer, peer@) catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(tls_test_peer, peer@) catch panic("thread spawn failed")
     s: = tls.Tls_stream.connect("localhost", port, HANDSHAKE_BUDGET_MS)
         catch panic("a certificate the trusted CA issued for this host should connect")
     t.free()
@@ -427,7 +425,7 @@ fn test_tls_handshake_deadline()
         defer listener: = listen_on()
         port: = listener.port() catch panic("listener has a port")
         $peer: = Tls_peer::{ .listener = listener, .ctx = null, .act = acts[i] }
-        $worker: = thread.Thread.spawn<|Tls_peer|>(tls_test_peer, peer@) catch panic("start peer")
+        $worker: = thread.Thread.spawn(tls_test_peer, peer@) catch panic("start peer")
         $timed_out: = false
         s: = tls.Tls_stream.connect("127.0.0.1", port, budgets[i]) catch e
             timed_out = e == tls.Tls_error.handshake_timed_out

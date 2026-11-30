@@ -358,6 +358,57 @@ priv const CASES: Case[_] = ::{
         .src =
         "priv fn ap(f: Callable1<|I32, I32|>): I32 { return f.call(1); }\nfn main(): I32 { k: I32 = \
             2; return ap(fn(a: I32; k: I32): I32 { return a + k; }) - 3; }\n" },
+    Case::{ .sec = "8.1", .claim = "a function takes the types it leaves out from its place",
+        .reject = false,
+        .src =
+        "priv fn ap(f: Callable1<|I32, I32|>): I32 { return f.call(1); }\nfn main(): I32 { k: I32 = \
+            2; return ap(fn(a; k: I32) { return a + k; }) - 3; }\n" },
+    Case::{ .sec = "8.1", .claim = "a bound function's first use must give its types",
+        .reject = true, .src = "fn main(): I32 { p: = fn(a) { return a; }; return p(0); }\n" },
+    Case::{ .sec = "8.1", .claim = "a bound function takes its types from its first use",
+        .reject = false,
+        .src =
+        "priv fn ap(f: fn(a: I32): I32): I32 { return f(1); }\nfn main(): I32 { p: = fn(a) { return \
+            a - 1; }; return ap(p) + p(1); }\n" },
+    Case::{ .sec = "8.1", .claim = "a result left out is taken from the place", .reject = false,
+        .src =
+        "priv fn ap(f: fn(a: I32): I32): I32 { return f(1); }\nfn main(): I32 { return ap(fn(a: \
+            I32) { return a - 1; }); }\n" },
+    Case::{ .sec = "8.1", .claim = "with no type expected, a result left out is Void",
+        .reject = true, .src = "fn main(): I32 { p: = fn(a: I32) { return a; }; return p(0); }\n" },
+    Case::{ .sec = "8.1", .claim = "a function's result fixes a call's type parameter",
+        .reject = false,
+        .src =
+        "priv fn ap<|U|>(f: fn(a: I32): U): U { return f(1); }\nfn main(): I32 { return ap(fn(a) { \
+            return a - 1; }); }\n" },
+    Case::{ .sec = "8.1", .claim = "a parameter type left out fixes no type parameter",
+        .reject = true,
+        .src =
+        "priv fn ap<|T|>(f: fn(a: T): T, v: I32): I32 { return v; }\nfn main(): I32 { return \
+            ap(fn(a) { return a; }, 0); }\n" },
+    Case::{ .sec = "8.1", .claim = "the call's type argument written, the types are found",
+        .reject = false,
+        .src =
+        "priv fn ap<|U|>(f: fn(a: I32): U): U { return f(1); }\nfn main(): I32 { return \
+            ap<|I32|>(fn(a) { return a - 1; }); }\n" },
+    Case::{ .sec = "8.1", .claim = "a capture's type can be left out", .reject = false,
+        .src =
+        "priv fn ap(f: Callable1<|I32, I32|>): I32 { return f.call(1); }\nfn main(): I32 { k: I32 = \
+            2; return ap(fn(a; k) { return a + k; }) - 3; }\n" },
+    Case::{ .sec = "8.1", .claim = "a capture cannot be marked writable, typed or not",
+        .reject = true,
+        .src =
+        "priv fn ap(f: Callable1<|I32, I32|>): I32 { return f.call(1); }\nfn main(): I32 { $k: I32 \
+            = 2; return ap(fn(a; $k) { return a + k; }) - 3; }\n" },
+    Case::{ .sec = "8.1", .claim = "a variant waits for the argument that fixes the type",
+        .reject = false,
+        .src =
+        "priv enum C\n    red\n    green\npriv fn pick<|T|>(a: T, b: T): T { return b; }\nfn \
+            main(): I32 { c: C = .red; return 0 if pick(c, .green) == .green else 1; }\n" },
+    Case::{ .sec = "8.1", .claim = "variants alone fix no type parameter", .reject = true,
+        .src =
+        "priv enum C\n    red\n    green\npriv fn pick<|T|>(a: T, b: T): T { return b; }\nfn \
+            main(): I32 { return 0 if pick(.red, .green) == C.green else 1; }\n" },
     Case::{ .sec = "8.2", .claim = "main need return nothing", .reject = false,
         .src = "fn main() { }\n" },
     Case::{ .sec = "8.2", .claim = "main returning a slice is refused", .reject = true,

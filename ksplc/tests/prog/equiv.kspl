@@ -253,12 +253,8 @@ impl<|T|> Holder<|T|>
         //< substitution (replace_type_vars in sema/decl/mono.kspl). Then it fails: an environment
         //< instantiated still as `T` does not conform to `Callable1<|I32, …|>`. Test both zero
         //< captures and captures.
-        nocap: = apply_c1_gen<|T|>(r.v, fn(x: T; ): T {
-            return x;
-        })
-        cap: = apply_c1_gen<|T|>(r.v, fn(x: T; floor: T): T {
-            return x if x > floor else floor;
-        })
+        nocap: = apply_c1_gen<|T|>(r.v, fn(x: T; ): T { return x })
+        cap: = apply_c1_gen<|T|>(r.v, fn(x: T; floor: T): T { return x if x > floor else floor })
         return I32::nocap * 10 + I32::cap
 
 priv fn apply_c1_gen<|T|>(value: T, func: Callable1<|T, T|>): T
@@ -601,9 +597,7 @@ raw-line-2""").s("<END>\n")
     b.s("fnptr=\{I32::sizeof(Unary_op)\}/\{I32::sizeof(Op_slot)\}/\{slot.op(21)\}\n")
     // Anonymous functions: passed directly / nested / as a struct literal's field / a binding with
     // a type annotation.
-    anon_slot: = Op_slot::{ .tag = 2, .op = fn(value: I32): I32 {
-        return value - 5;
-    } }
+    anon_slot: = Op_slot::{ .tag = 2, .op = fn(value: I32): I32 { return value - 5 } }
     anon_bound: Unary_op = fn(value: I32): I32
         return value * value
     // Closures with capture: one capture / two captures / Callable2 / reading a value rewritten

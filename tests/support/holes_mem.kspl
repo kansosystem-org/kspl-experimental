@@ -495,7 +495,7 @@ extern fn p17_worker(arg: I32$@): Void$@
     return null
 priv fn start(): thread.Thread
     $counter: I32 = 0
-    $t: = thread.Thread.spawn<|I32|>(p17_worker, counter@) catch panic("spawn")
+    $t: = thread.Thread.spawn(p17_worker, counter@) catch panic("spawn")
     return t
 fn main()
     $t: = start()

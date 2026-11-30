@@ -10,6 +10,8 @@ import "ksplc/base/ast_place" as _base_ast_place // `is_const_gen_param`
 import "ksplc/base/ast_spell" as _base_ast_spell // `get_decl_id_text`
 import "ksplc/base/core" as base_core
 import "ksplc/sema/body/literal" as sema_body_literal
+import "ksplc/sema/body/short_fn" as sema_body_short_fn
+import "ksplc/sema/decl/mono" as sema_decl_mono
 import "ksplc/sema/decl/name" as _sema_decl_name
 import "ksplc/sema/session/ctx" { Sema_ctx }
 import "ksplc/sema/type/display" as _sema_type_display
@@ -324,6 +326,19 @@ priv fn refuse_unbound(ctx: Sema_ctx$@, call: Ast_node$@, callee: U8[], gen_para
             continue
         missed = true
         where = pair.arg
+        if sema_body_short_fn.open_slots(ctx, pair.arg).is_some()
+            ctx.scratch
+                .s("The argument for '\{pair.param.get_decl_id_text()\}' is a function that leaves \
+                    out its types, and '\{name\}' hangs on it. The other arguments do not fix its \
+                    parameters, or its body does not show its result. Write the function's \
+                    parameter types and its result type. \{sema_body_short_fn.BODY_WAITS\}")
+            continue
+        if sema_body_short_fn.takes_place_type(pair.arg)
+            ctx.scratch
+                .s("The argument for '\{pair.param.get_decl_id_text()\}' takes its type from its \
+                    place, and only that argument could fix '\{name\}'. Write its type before it \
+                    ('Color.red', 'Point::{ … }')")
+            continue
         ctx.scratch
             .s("The argument for '\{pair.param.get_decl_id_text()\}' has type \
                 '\{ctx.env.display(pair.arg_id)\}'. That type ")
@@ -369,19 +384,12 @@ priv fn as_received(ctx: Sema_ctx$@, written: Ast_node$@, arg_id: I32): I32 //<
         return ctx.env.copy_value_type(arg_id)
     return arg_id
 
-fn inferred_type_args(ctx: Sema_ctx$@, call: Ast_node$@, callee: U8[], def_node: Ast_node$@,
-    args_node: Ast_node@, is_method: Bool): I32[] //<
-        //< The type arguments a generic call binds from its arguments, one per type parameter
-        //< Empty where it is refused. That is a type parameter no argument binds (reported here),
-        //< or an argument whose type is unknown (an error already reported for it). A method's
-        //< receiver is not among the arguments: its instance has already bound the type's own
-        //< parameters.
-    gen_params: = def_node.find_child(.k_type_gen_params) if def_node != null else null
-    if gen_params == null
-        return I32[]::{}
-    $b: = bindings_of(gen_params, callee)
-    pairs: = List<|Pairing|>.create(base_core.arena)
-    $saw_unknown: = false
+priv fn read_bindings(ctx: Sema_ctx$@, callee: U8[], def_node: Ast_node$@, args_node: Ast_node@,
+    is_method: Bool, pairs: List<|Pairing|>$@, saw_unknown: Bool$@): Bindings //<
+        //< What the arguments bind each of the callee's own type parameters to, so far
+        //< It pairs each argument with its parameter into pairs. saw_unknown is set where an
+        //< argument has no type for a reason already reported.
+    $b: = bindings_of(def_node.find_child(.k_type_gen_params), callee)
     if args_node != null
         $params: = base_ast_ext.Param_cursor(def_node.get_fn_params(), is_method)
         for arg_node in args_node.children
@@ -389,8 +397,12 @@ fn inferred_type_args(ctx: Sema_ctx$@, call: Ast_node$@, callee: U8[], def_node:
                 continue
             param: = params.next() catch
                 break
-            arg_id: = ctx.own_type_of_name(arg_node)
-            saw_unknown = saw_unknown || sema_type_env.is_unknown(arg_id)
+            // An argument that takes its type from its place binds nothing.
+            is_short: = sema_body_short_fn.waits_for_instance(ctx, arg_node)
+            arg_id: =
+                (I32::sema_type_env.Builtin_type_id.unknown if is_short
+                else ctx.own_type_of_name(arg_node))
+            saw_unknown$ = saw_unknown$ || (sema_type_env.is_unknown(arg_id) && !is_short)
             pairs.push(Pairing::{ .param = param, .arg = arg_node, .arg_id = arg_id })
     // The parameters' types are read in the declaring file, where their names resolve. **A
     // function's name binds last**: it takes its type from where it is written. So where the other
@@ -413,11 +425,107 @@ fn inferred_type_args(ctx: Sema_ctx$@, call: Ast_node$@, callee: U8[], def_node:
             b.pair = pair
             bind_type(ctx, b@, pair.param.get_decl_type_node(), pair.arg_id)
     ctx.set_current_file(old_file)
+    return b
+
+fn literal_parts(ctx: Sema_ctx$@, callee: U8[], fn_tmpl: sema_decl_mono.Fn_instance,
+    def_node: Ast_node$@, args_node: Ast_node@, is_method: Bool, arg: Ast_node@, is_closure: Bool):
+    I32[] //<
+        //< The parameters' types, then the result's, that the call's parameter states for arg
+        //< arg is a function literal. **A part is unknown while a type parameter it names is not
+        //< fixed**; the other arguments' bindings give the rest (settle_literals in `call.kspl`).
+        //< Empty where the parameter's type is no `Callable` for a closure, or no function type
+        //< for an anonymous function.
+    pairs: = List<|Pairing|>.create(base_core.arena)
+    $saw_unknown: = false
+    b: = read_bindings(ctx, callee, def_node, args_node, is_method, pairs, saw_unknown@)
+    out: = List<|I32|>.create(base_core.arena)
+    for pair in pairs
+        if pair.arg != arg
+            continue
+        parts: = List<|Ast_node$@|>.create(base_core.arena)
+        written: = pair.param.get_decl_type_node()
+        written_parts(ctx, written, is_closure, parts)
+        // **A shape that another name stands for** (`typedef Pred = Callable1<|I32, Bool|>`) is
+        // read off the type that name resolves to, as a place outside a generic call reads it.
+        if parts.len == 0 && !mentions_open(written, b@)
+            named_id: = ctx.param_type_with(fn_tmpl, def_node, b.ids.slice(), written)
+            return sema_body_short_fn.place_parts(ctx, named_id, is_closure)
+        for part in parts
+            if mentions_open(part, b@)
+                out.push(I32::sema_type_env.Builtin_type_id.unknown)
+            else if part == null
+                out.push(I32::sema_type_env.Builtin_type_id.void_type)
+            else
+                out.push(ctx.param_type_with(fn_tmpl, def_node, b.ids.slice(), part))
+    return out.slice()
+
+priv fn mentions_open(written: Ast_node$@, bound: Bindings@): Bool //<
+    //< Whether a written type names a type parameter that no argument has fixed so far
+    for i in Range.asc(bound.names.len)
+        if sema_type_env.is_unknown(bound.ids.get(i)) &&
+            mentions(written, bound.names.get(i))
+            return true
+    return false
+
+priv fn written_parts(ctx: Sema_ctx$@, written: Ast_node$@, is_closure: Bool,
+    out: List<|Ast_node$@|>$@) //<
+        //< The written types of a function shape's parameters, then its result's (null for none)
+        //< It reads a `Callable1<|A, R|>` or a `fn(a: A): R` written at the parameter itself.
+        //< Another name for one (a typedef) gives nothing here: literal_parts reads the type it
+        //< resolves to. Under a postfix it gives nothing, and the literal keeps waiting.
+    if written == null
+        return
+    switch written.kind_id
+    case .k_type_expr, .k_type_atom
+        for ch in written.children
+            if ch.kind_id == .k_type_postfix
+                return
+        for ch in written.children
+            if ch.kind_id != .k_literal && ch.kind_id != .k_keyword
+                written_parts(ctx, ch, is_closure, out)
+                return
+    case .k_type_path, .k_expr_path
+        named: = ctx.read_written_type(written)
+        if !is_closure || named.args == null || !sema_body_short_fn.is_callable(named.fqn)
+            return
+        for w in named.args.children
+            if w.kind_id != .k_literal && w.kind_id != .k_keyword && w.kind_id != .k_empty
+                out.push(w)
+    case .k_type_fn_sig
+        if is_closure
+            return
+        for param in base_ast_ext.Param_cursor(written.get_fn_params(), false)
+            out.push(param.get_decl_type_node())
+        out.push(written.get_decl_type_node())
+    default {}
+
+fn inferred_type_args(ctx: Sema_ctx$@, call: Ast_node$@, callee: U8[], def_node: Ast_node$@,
+    args_node: Ast_node@, is_method: Bool, hold: Bool): I32[] //<
+        //< The type arguments a generic call binds from its arguments, one per type parameter
+        //< Empty where it is refused. That is a type parameter no argument binds (reported here),
+        //< or an argument whose type is unknown (an error already reported for it). A method's
+        //< receiver is not among the arguments: its instance has already bound the type's own
+        //< parameters.
+    gen_params: = def_node.find_child(.k_type_gen_params) if def_node != null else null
+    if gen_params == null
+        return I32[]::{}
+    pairs: = List<|Pairing|>.create(base_core.arena)
+    $saw_unknown: = false
+    b: = read_bindings(ctx, callee, def_node, args_node, is_method, pairs, saw_unknown@)
     if b.is_refused
         return I32[]::{}
     for i in Range.asc(b.ids.len)
         if sema_type_env.is_unknown(b.ids.get(i))
-            if !saw_unknown
+            // **A function literal can still fix it**: the caller types the literal and asks
+            // again (settle_literals in `call.kspl`).
+            if !saw_unknown && !(hold && has_short_literal(ctx, pairs))
                 refuse_unbound(ctx, call, callee, gen_params, b@, pairs, i)
             return I32[]::{}
     return b.ids.slice()
+
+priv fn has_short_literal(ctx: Sema_ctx$@, pairs: List<|Pairing|>@): Bool //<
+    //< Whether an argument is a function literal that still leaves a type out
+    for pair in pairs
+        if sema_body_short_fn.open_slots(ctx, pair.arg).is_some()
+            return true
+    return false

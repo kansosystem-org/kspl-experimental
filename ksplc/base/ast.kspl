@@ -91,6 +91,49 @@ fn is_anon_env_ctor_name(name: U8[]): Bool //< whether a name was made by build_
     //< [H0501] asks it, since a capture's name is the outer local's and is not chosen here.
     return name.starts_with(ANON_ENV_CTOR_PREFIX)
 
+fn is_lifted_fn_name(name: U8[]): Bool //<
+    //< Whether a name is a function the compiler lifted from a function literal
+    //< That is the literal's own function, or the one that builds a closure's captures. No file
+    //< spells either name; only the place where the literal stands refers to it.
+    return is_anon_fn_name(name) || is_anon_env_ctor_name(name)
+
+priv const ANON_SLOT_PREFIX: U8[] = "_anon_p" //<
+    //< The prefix on the type parameter that stands for a type a function literal leaves out
+    //< `fn(x) { … }` is lifted as a generic over `_anon_p1`, the type of its first parameter. The
+    //< place it is written in gives the type (`../sema/body/short_fn.kspl`).
+
+const ANON_RET_SLOT: U8[] = "_anon_ret" //<
+    //< The type parameter that stands for the result's type of such a function literal
+
+fn build_anon_slot_name(pos: Sz): U8[] //< that type parameter's name for parameter pos, from 1
+    return base_core.arena.text().s(ANON_SLOT_PREFIX).s("\{pos\}").take()
+
+priv const ANON_CAPTURE_PREFIX: U8[] = "_anon_c" //<
+    //< The prefix on the type parameter that stands for a capture's type left out
+
+fn build_anon_capture_name(pos: Sz): U8[] //< that type parameter's name for capture pos, from 1
+    return base_core.arena.text().s(ANON_CAPTURE_PREFIX).s("\{pos\}").take()
+
+fn anon_slot_pos(name: U8[]): Sz //<
+    //< The parameter a made type parameter stands for, from 1; 0 for any other name
+    //< `_anon_self` and a name the source wrote give 0. The result's slot is ANON_RET_SLOT.
+    return numbered_after(name, ANON_SLOT_PREFIX)
+
+fn anon_capture_pos(name: U8[]): Sz //<
+    //< The capture a made type parameter stands for, from 1; 0 for any other name
+    return numbered_after(name, ANON_CAPTURE_PREFIX)
+
+priv fn numbered_after(name: U8[], prefix: U8[]): Sz //<
+    //< The number that is all of name after prefix; 0 where name is not of that form
+    if !name.starts_with(prefix) || name.len == prefix.len
+        return 0
+    $pos: Sz = 0
+    for $i: = prefix.len; i < name.len; i += 1
+        if name[i] < '0' || name[i] > '9'
+            return 0
+        pos = pos * 10 + Sz::(name[i] - '0')
+    return pos
+
 priv const MAX_OFFSET: Sz = 2147483647 //<
     //< The largest position an I32 can hold
     //< **It is also the size limit of one source** (`Loc.at` rejects a larger one).

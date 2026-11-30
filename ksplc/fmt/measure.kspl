@@ -45,6 +45,23 @@ impl Ast_node
                 return child.is_block_like()
         return false
 
+    fn breaks_lines(r: Ast_node$@): Bool //<
+        //< Whether the node cannot be written on one line: it holds a block or a broken literal
+        //< A literal with a trailing comma is kept one element a line, and a string can hold
+        //< a line break of its own.
+        if r == null
+            return false
+        kind: = r.kind_id
+        if kind == .k_stmt_block || kind == .k_stmt_labeled_block || kind == .k_stmt_switch ||
+            r.text.find_char('\n').is_some()
+            return true
+        if (kind == .k_struct_literal || kind == .k_expr_compound) && r.has_trailing_comma()
+            return true
+        for child in r.children
+            if child.breaks_lines()
+                return true
+        return false
+
     fn printed_width(r: Ast_node$@, src: U8[]): Sz //<
         //< How wide the node is written on one line
         //< Its tokens are counted, with a space only where the printer puts one.

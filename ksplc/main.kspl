@@ -166,12 +166,8 @@ priv fn run_keyword_dump(parser: kspeg.Target$@) //<
     every_name: = List<|U8[]|>.create(base_core.arena)
     for entry in parser.keywords_by_rule()
         every_name.push_all(entry.keywords.slice())
-    uniq: = every_name.distinct(fn(left: U8[]@, right: U8[]@; ): Bool {
-        return left.equals(right$);
-    }, base_core.arena)
-    sorted: = uniq.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, base_core.arena)
+    uniq: = every_name.distinct(fn(left, right; ) { return left.equals(right$) }, base_core.arena)
+    sorted: = uniq.order_by(fn(left, right; ) { return left.compare(right$) }, base_core.arena)
     for kw in sorted
         io.out().s(kw).c('\n')
 

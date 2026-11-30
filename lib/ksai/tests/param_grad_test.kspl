@@ -101,10 +101,7 @@ fn test_linear_weight_grad()
     lin.apply_grads(g@, sgd@)
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-6,
-        fn(_i: Sz; lp: ai_nn.Linear<|F64|>$@, x: Tensor<|F64|>): F64 {
-            return grad_test.tsum_f64(lp.forward(x));
-        })
+    check_all(Param[]::ps, 1.0e-6, fn(_i; lp, x) { return grad_test.tsum_f64(lp.forward(x)) })
     verdict.pass("")
 
 fn test_rmsnorm_weight_grad()
@@ -127,10 +124,7 @@ fn test_rmsnorm_weight_grad()
     rn.apply_grads(g@, sgd@)
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-6,
-        fn(_i: Sz; rp: ai_nn.Rms_norm<|F64|>$@, x: Tensor<|F64|>): F64 {
-            return grad_test.tsum_f64(rp.forward(x));
-        })
+    check_all(Param[]::ps, 1.0e-6, fn(_i; rp, x) { return grad_test.tsum_f64(rp.forward(x)) })
     verdict.pass("")
 
 fn test_mlp_weight_grad()
@@ -156,10 +150,7 @@ fn test_mlp_weight_grad()
     mlp.apply_grads(g@, sgd@)
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-6,
-        fn(_i: Sz; mp: ai_nn.Mlp<|F64|>$@, x: Tensor<|F64|>): F64 {
-            return grad_test.tsum_f64(mp.forward(x));
-        })
+    check_all(Param[]::ps, 1.0e-6, fn(_i; mp, x) { return grad_test.tsum_f64(mp.forward(x)) })
     verdict.pass("")
 
 fn test_attention_weight_grad()
@@ -188,10 +179,9 @@ fn test_attention_weight_grad()
     att.apply_grads(g@, sgd@)
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-5,
-        fn(_i: Sz; ap: ai_nn.Self_attention<|F64|>$@, x: Tensor<|F64|>): F64 {
-            return grad_test.tsum_f64(ap.train_forward(x).out);
-        })
+    check_all(Param[]::ps, 1.0e-5, fn(_i; ap, x) {
+        return grad_test.tsum_f64(ap.train_forward(x).out);
+    })
     verdict.pass("")
 
 fn test_block_weight_grad()
@@ -234,10 +224,9 @@ fn test_block_weight_grad()
 
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-5,
-        fn(_i: Sz; bp: ai_nn.Transformer_block<|F64|>$@, x: Tensor<|F64|>): F64 {
-            return grad_test.tsum_f64(bp.train_forward(x).out);
-        })
+    check_all(Param[]::ps, 1.0e-5, fn(_i; bp, x) {
+        return grad_test.tsum_f64(bp.train_forward(x).out);
+    })
     verdict.pass("")
 
 // ==========================================
@@ -270,10 +259,7 @@ fn test_lora_weight_grad()
     lo.apply_grads(g@, sgd@)
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-6,
-        fn(_i: Sz; op: ai_lora.Lora<|F64|>$@, x: Tensor<|F64|>): F64 {
-            return grad_test.tsum_f64(op.forward(x));
-        })
+    check_all(Param[]::ps, 1.0e-6, fn(_i; op, x) { return grad_test.tsum_f64(op.forward(x)) })
     verdict.pass("")
 
 fn test_attention_lora_weight_grad()
@@ -316,11 +302,9 @@ fn test_attention_lora_weight_grad()
             "Attn+LoRA: not one element of the base Wq may move")
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-5,
-        fn(_i: Sz; ap: ai_nn.Self_attention<|F64|>$@, x: Tensor<|F64|>,
-        qp: ai_lora.Lora<|F64|>$@, vp: ai_lora.Lora<|F64|>$@): F64 {
-            return grad_test.tsum_f64(ap.train_forward_lora(x, qp, vp).out);
-        })
+    check_all(Param[]::ps, 1.0e-5, fn(_i; ap, x, qp, vp) {
+        return grad_test.tsum_f64(ap.train_forward_lora(x, qp, vp).out);
+    })
     verdict.pass("")
 
 fn test_block_lora_weight_grad() //< LoRA over the whole block
@@ -383,12 +367,9 @@ fn test_block_lora_weight_grad() //< LoRA over the whole block
             "Block+LoRA: not one element of the base fc1 may move")
     recover(Param$[]::ps, work)
 
-    check_all(Param[]::ps, 1.0e-5,
-        fn(_i: Sz; bp: ai_nn.Transformer_block<|F64|>$@, x: Tensor<|F64|>,
-        qp: ai_lora.Lora<|F64|>$@, vp: ai_lora.Lora<|F64|>$@, f1p: ai_lora.Lora<|F64|>$@,
-        f2p: ai_lora.Lora<|F64|>$@): F64 {
-            return grad_test.tsum_f64(bp.train_forward_lora(x, qp, vp, f1p, f2p).out);
-        })
+    check_all(Param[]::ps, 1.0e-5, fn(_i; bp, x, qp, vp, f1p, f2p) {
+        return grad_test.tsum_f64(bp.train_forward_lora(x, qp, vp, f1p, f2p).out);
+    })
     verdict.pass("")
 
 // ==========================================
@@ -471,11 +452,9 @@ fn test_attention_lora_grad(arena: Arena$@)
     ap: = att@
     qp: = q_lora@
     vp: = v_lora@
-    gap: = grad_test.max_gap(x, dx, FD_EPS,
-        fn(_i: Sz; ap: ai_nn.Self_attention<|F64|>$@, x: Tensor<|F64|>,
-        qp: ai_lora.Lora<|F64|>$@, vp: ai_lora.Lora<|F64|>$@): F64 {
-            return grad_test.tsum_f64(ap.train_forward_lora(x, qp, vp).out);
-        })
+    gap: = grad_test.max_gap(x, dx, FD_EPS, fn(_i; ap, x, qp, vp) {
+        return grad_test.tsum_f64(ap.train_forward_lora(x, qp, vp).out);
+    })
     assert(gap < 1.0e-4, "Attn+LoRA: dX must match finite difference")
     // A snapshot of the base weight (wq), to check it is still frozen after training
     $wq_sum_before: = 0.0
@@ -535,12 +514,9 @@ fn test_block_lora_grad(arena: Arena$@)
     vp: = v_lora@
     f1p: = fc1_lora@
     f2p: = fc2_lora@
-    gap: = grad_test.max_gap(x, dx, FD_EPS,
-        fn(_i: Sz; bp: ai_nn.Transformer_block<|F64|>$@, x: Tensor<|F64|>,
-        qp: ai_lora.Lora<|F64|>$@, vp: ai_lora.Lora<|F64|>$@, f1p: ai_lora.Lora<|F64|>$@,
-        f2p: ai_lora.Lora<|F64|>$@): F64 {
-            return grad_test.tsum_f64(bp.train_forward_lora(x, qp, vp, f1p, f2p).out);
-        })
+    gap: = grad_test.max_gap(x, dx, FD_EPS, fn(_i; bp, x, qp, vp, f1p, f2p) {
+        return grad_test.tsum_f64(bp.train_forward_lora(x, qp, vp, f1p, f2p).out);
+    })
     assert(gap < 1.0e-3, "Block+LoRA: dX must match finite difference")
 
     // Snapshots of the base weights (attention.wq / attention_norm / ffn.fc1), one from each path,

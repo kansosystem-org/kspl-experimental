@@ -678,9 +678,7 @@ pub fn walk_files( //< every file under a path, in one flat list (a narrower Pyt
     defer $work: = mem.scratch(null)
     $found: = List<|U8[]|>(work.arena)
     walk_into(path, skip_dir, work.arena, found@, 0)!
-    sorted: = found.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, work.arena)
+    sorted: = found.order_by(fn(left, right; ) { return left.compare(right$) }, work.arena)
     $out: = List<|U8[]|>(arena)
     for p in sorted
         out.push(arena.dup_str(p))

@@ -78,10 +78,9 @@ fn format_fn_sig_flat(ctx: Sema_ctx$@, fn_node: Ast_node$@): Str //<
     //< **It is all the completion list's one row can show**, and the hover's answer where it fits;
     //< its content comes from `write_sig` in `../base/ast_spell.kspl`.
     $res: = Str()
-    base_ast_spell.write_sig(fn_node,
-        fn(part: base_ast_spell.Sig_part, out: Str$@; ctx: Sema_ctx$@): Bool {
-            return spell_for_editor(ctx, part, out);
-        }, res@)
+    base_ast_spell.write_sig(fn_node, fn(part, out; ctx) {
+        return spell_for_editor(ctx, part, out);
+    }, res@)
     return res
 
 fn format_fn_sig(ctx: Sema_ctx$@, fn_node: Ast_node$@, src: U8[]): Str //<
@@ -117,20 +116,18 @@ fn format_fn_sig(ctx: Sema_ctx$@, fn_node: Ast_node$@, src: U8[]): Str //<
             res.s(SIG_PARAM_INDENT).s("// ... \{parts.len - i\} more\n")
             break
         res.s(SIG_PARAM_INDENT)
-        base_ast_spell.write_sig_part(parts.get(i),
-            fn(part: base_ast_spell.Sig_part, out: Str$@; ctx: Sema_ctx$@): Bool {
-                return spell_for_editor(ctx, part, out);
-            }, res@)
+        base_ast_spell.write_sig_part(parts.get(i), fn(part, out; ctx) {
+            return spell_for_editor(ctx, part, out);
+        }, res@)
         res.c(',')
         doc: = param_doc_at(docs@, i)
         if doc.len > 0
             res.s(" //< ").s(doc)
         res.c('\n')
     res.c(')')
-    base_ast_spell.write_sig_ret(fn_node,
-        fn(part: base_ast_spell.Sig_part, out: Str$@; ctx: Sema_ctx$@): Bool {
-            return spell_for_editor(ctx, part, out);
-        }, res@)
+    base_ast_spell.write_sig_ret(fn_node, fn(part, out; ctx) {
+        return spell_for_editor(ctx, part, out);
+    }, res@)
     if ret_doc.len > 0
         res.s(" //< ").s(ret_doc)
     return res

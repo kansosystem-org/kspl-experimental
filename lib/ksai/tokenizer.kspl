@@ -244,7 +244,7 @@ impl Tokenizer
         //< their order, which is ID order, since `load_lists` reads the words in ID order.
         for i in Range.asc(found.len)
             r.markers.push(found[i])
-        longest_first: = fn(left: Marker@, right: Marker@; ): I32
+        longest_first: = fn(left, right; )
             if left.text.len == right.text.len
                 return 0
             return -1 if left.text.len > right.text.len else 1

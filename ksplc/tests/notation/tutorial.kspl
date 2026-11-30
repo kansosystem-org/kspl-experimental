@@ -158,6 +158,8 @@ priv fn tally(shades: Shade[]): I32 //< Where the braces have to stay
     //< lines**, since a newline inside brackets ends nothing. So there each statement ends with
     //< `;`, the last one too. An empty block keeps its braces as well (`case .mid {}`). A `case`
     //< that uses nothing its variant carries names the variant alone.
+    //< **Such a function leaves out its types where the call states them**: `twice_of<|I32|>`
+    //< takes an `fn(a: I32, b: I32): I32`, so `left` and `right` are `I32`, and so is the result.
     for shade in shades
         switch shade
         case .dark
@@ -165,7 +167,7 @@ priv fn tally(shades: Shade[]): I32 //< Where the braces have to stay
         case .mid {}
         default
             seen += 2
-    return twice_of<|I32|>(I32::seen, fn(left: I32, right: I32): I32 {
+    return twice_of<|I32|>(I32::seen, fn(left, right) {
         sum: = left + right;
         return sum;
     })

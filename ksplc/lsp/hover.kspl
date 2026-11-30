@@ -3,7 +3,7 @@
 //< member is named by its owner's path, never by its file. At a call, the type arguments shown are
 //< the ones called. A literal shows the type it took. In a range a `#cfg()` dropped, the answer is
 //< why it is not analysed (`send_cfg_inactive_hover`).
-import "ksplc/base/ast" { Ast_node }
+import "ksplc/base/ast" { Ast_node, anon_slot_pos }
 import "ksplc/base/ast_ext" as base_ast_ext
 import "ksplc/base/ast_place" as _base_ast_place // `is_value_literal`, `is_member_access`
 import "ksplc/base/ast_spell" as base_ast_spell
@@ -415,9 +415,12 @@ priv fn resolve_hover_target(state: Doc_state$@, path: List<|Ast_node$@|>$@,
         // not one instance's (`U8[][]`): the body read is an instance's copy.
         if written_in_generic(path, hover.def_node)
             // The instance's tree has the type arguments put in; the template's has `T`.
+            // **A type a function literal leaves out is shown as found**: its template writes
+            // only the made parameter that stands for it.
             if twin: = template_twin(state.root_file, hover.def_node)
-                hover.def_node = twin
-                hover.type_id = 0
+                if anon_slot_pos(twin.get_decl_type_node().text) == 0
+                    hover.def_node = twin
+                    hover.type_id = 0
     // Set where the declaration's own type is spelt out (a field's `a: I32`, which carries no id).
     $spelt_from_def: = false
     if hover.type_id == 0

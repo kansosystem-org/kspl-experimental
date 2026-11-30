@@ -181,7 +181,7 @@ priv fn grow(pool: Pool$@, want: Sz) //< starts workers until the pool has `want
         seat: = mem
             .new(Pool_seat::{ .pool = pool, .index = pool.workers,
             .seen = pool.posted.load() })
-        seat.thread = Thread.spawn<|Pool_seat|>(ksai_pool_worker, seat) catch
+        seat.thread = Thread.spawn(ksai_pool_worker, seat) catch
             mem.dealloc(Void$@::seat)
             pool.stuck = true
             return

@@ -90,16 +90,16 @@ impl<|T|> Mini_llama<|T|>
             //< (the reason is at `map_into` in `lib/ksai/safetensors.kspl`).
         io.err().s("\n[Model] Zero-copy mapping weights from Safetensors...\n")
 
-        st.map_into<|F32|>("model.embed_tokens.weight", r.token_embed.weight@, arena)!
-        st.map_into<|F32|>("model.norm.weight", r.norm.weight@, arena)!
-        st.map_into<|F32|>("lm_head.weight", r.lm_head.weights@, arena)!
+        st.map_into("model.embed_tokens.weight", r.token_embed.weight@, arena)!
+        st.map_into("model.norm.weight", r.norm.weight@, arena)!
+        st.map_into("lm_head.weight", r.lm_head.weights@, arena)!
 
         defer $b: = Str()
 
         for i in Range.asc(r.blocks.len)
             ws: = r.block_weights(i)
             for k in Range.asc(BLOCK_WEIGHT_KEYS.len)
-                st.map_into<|F32|>(key(b@, i, BLOCK_WEIGHT_KEYS[k]), ws[k], arena)!
+                st.map_into(key(b@, i, BLOCK_WEIGHT_KEYS[k]), ws[k], arena)!
         io.err().s("[Model] Weight mapping completed successfully!\n\n")
     fn save(r: Self$@, path: U8[]): Void!ai_safetensors.Safetensors_error //<
         //< Writes the trained weights to a safetensors file (the same naming as load_weights)

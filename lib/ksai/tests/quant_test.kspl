@@ -494,8 +494,8 @@ fn check_matmul_threads(arena: Arena$@) //< ksai's F32 matmul: several threads w
     shape: Sz[2] = ::{ 3, 300 }
     one: = Tensor<|F32|>(Sz[]::shape, arena)
     many: = Tensor<|F32|>(Sz[]::shape, arena)
-    tensor.matmul_split<|F32|>(one.data, a.data, b.data, 3, 200, 300, 1)
-    used: = tensor.matmul_split<|F32|>(many.data, a.data, b.data, 3, 200, 300, 4)
+    tensor.matmul_split(one.data, a.data, b.data, 3, 200, 300, 1)
+    used: = tensor.matmul_split(many.data, a.data, b.data, 3, 200, 300, 4)
     assert(used > 1, "quant: matmul's split ran on one thread only, so it was not checked")
     $a2: = a
     plain: = a2.matmul(b) catch panic("quant: matmul refused valid shapes")
@@ -536,21 +536,21 @@ fn test_quant_refuses_wrong_sizes(arena: Arena$@) //<
     $row: F32[32] = ::{}
     $short_row: F32[31] = ::{}
     past_end: = m.dequantize_row(2, F32$[]::row)
-    assert(refused<|Void|>(past_end, .out_of_bounds), "quant: row 2 of 2 was read")
+    assert(refused(past_end, .out_of_bounds), "quant: row 2 of 2 was read")
     before: = m.dequantize_row(-1, F32$[]::row)
-    assert(refused<|Void|>(before, .out_of_bounds), "quant: row -1 was read")
+    assert(refused(before, .out_of_bounds), "quant: row -1 was read")
     short: = m.dequantize_row(0, F32$[]::short_row)
-    assert(refused<|Void|>(short, .shape_mismatch), "quant: a short output row was written")
+    assert(refused(short, .shape_mismatch), "quant: a short output row was written")
     $rng: = prng.Prng(3)
     wide: = m.mul_mat(random_tensor(1, 64, rng@, arena))
-    assert(refused<|Tensor<|F32|>|>(wide, .shape_mismatch), "quant: 64 inputs for 32 columns")
+    assert(refused(wide, .shape_mismatch), "quant: 64 inputs for 32 columns")
     flat_shape: Sz[1] = ::{ 32 }
     flat: = m.mul_mat(Tensor<|F32|>(Sz[]::flat_shape, arena))
-    assert(refused<|Tensor<|F32|>|>(flat, .shape_mismatch), "quant: a 1D input was taken")
+    assert(refused(flat, .shape_mismatch), "quant: a 1D input was taken")
     out_shape: Sz[2] = ::{ 1, 3 }
     misshapen: = m.mul_mat_into(random_tensor(1, 32, rng@, arena),
         Tensor<|F32|>(Sz[]::out_shape, arena))
-    assert(refused<|Void|>(misshapen, .shape_mismatch), "quant: a misshapen result was taken")
+    assert(refused(misshapen, .shape_mismatch), "quant: a misshapen result was taken")
     verdict.pass(arena.text().s("each wrong size fails with its own name").take())
 
 priv fn expect_refused(result: Quant_matrix!Quant_error, want: Quant_error, what: U8[]) //<

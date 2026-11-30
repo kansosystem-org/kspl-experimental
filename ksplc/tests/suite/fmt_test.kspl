@@ -228,7 +228,7 @@ fn main(): I32
     case_stable("bodybelowout", "a body one step in from a wrapped heading does not move",
         fmt_material.SRC_BODY_BELOW_OUT, arena)
     case_becomes("bodyincall",
-        "inside a call's brackets a closure's body puts each statement on a line of its own",
+        "inside a call's brackets a body of several statements puts each on a line of its own",
         fmt_material.SRC_BODY_IN_CALL_IN, fmt_material.SRC_BODY_IN_CALL_OUT, arena)
     case_stable("bodyincallout", "a closure's body laid out one statement a line does not move",
         fmt_material.SRC_BODY_IN_CALL_OUT, arena)
@@ -239,6 +239,10 @@ fn main(): I32
         fmt_material.SRC_CLOSURE_IN_LITERAL_IN, fmt_material.SRC_CLOSURE_IN_LITERAL_OUT, arena)
     case_stable("closurelitout", "a closure body in a broken struct literal does not move",
         fmt_material.SRC_CLOSURE_IN_LITERAL_OUT, arena)
+    case_becomes("shortfn", "a function literal that leaves out its types keeps the short form",
+        fmt_material.SRC_SHORT_FN_IN, fmt_material.SRC_SHORT_FN_OUT, arena)
+    case_stable("shortfnout", "a formatted short function literal does not move",
+        fmt_material.SRC_SHORT_FN_OUT, arena)
     case_carried_string(arena)
     case_becomes("catchwide",
         "`catch <value>` that would pass the limit goes to the next line whole, and one that fits \

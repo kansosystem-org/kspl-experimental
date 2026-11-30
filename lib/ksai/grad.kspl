@@ -44,7 +44,7 @@ impl<|T|> Tensor<|T|>
         m: = r.shape[0]
         // `out` can be reused from another step: a smaller one would be written past its end.
         assert(out.holds_matrix(m, k), "grad_matmul_input: out is not [m, k]")
-        tensor.transb_kernel<|T|>(out.data, r.data, weights.data, m, n, k)
+        tensor.transb_kernel(out.data, r.data, weights.data, m, n, k)
     fn grad_matmul_input(r: Self$@, weights: Tensor<|T|>): Tensor<|T|> //<
         //< The "allocate and return" version (a thin wrapper over `_into`), on `r.arena`
         $out_shape: Sz[2] = ::{ r.shape[0], weights.shape[0] }
@@ -65,7 +65,7 @@ impl<|T|> Tensor<|T|>
         assert(dy.shape[0] == m, "grad_matmul_weight row mismatch")
         n: = dy.shape[1]
         assert(out.holds_matrix(k, n), "grad_matmul_weight: out is not [k, n]") // as for the input
-        tensor.transa_kernel<|T|>(out.data, r.data, dy.data, m, k, n)
+        tensor.transa_kernel(out.data, r.data, dy.data, m, k, n)
     pub fn grad_matmul_weight( //< the same, but allocated on `r.arena` instead of into `out`
         r: Self$@,
         dy: Tensor<|T|>, //< the gradient of the product's output, [m,n]

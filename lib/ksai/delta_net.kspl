@@ -204,11 +204,11 @@ priv fn recur_heads(arg: Void$@, first: Sz, last: Sz) //< value heads [first, la
                 // `make test-simd` sees this loop vectorize.
                 for x in Range.asc(d)
                     (m + x)$ = (m + x)$ * decay
-                read: = tensor.dot_lanes<|F32|>(m, k, d)
+                read: = tensor.dot_lanes(m, k, d)
                 diff: = (v + i)$ - read
                 delta: = diff * b
                 // `make test-simd` sees this loop vectorize.
                 for x in Range.asc(d)
                     term: = (k + x)$ * delta
                     (m + x)$ = (m + x)$ + term
-                (o + i)$ = tensor.dot_lanes<|F32|>(m, q, d) * j.scale
+                (o + i)$ = tensor.dot_lanes(m, q, d) * j.scale

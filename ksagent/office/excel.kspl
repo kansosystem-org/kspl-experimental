@@ -426,9 +426,7 @@ priv fn write_rows(book: Book$@, name: U8[], rows: List<|Row|>@, merges: List<|M
             m.text = cell_text(rows, m.top, m.left)
             if m.text.len > 0
                 tall.push(m)
-    sorted: = tall.order_by(fn(left: Merge@, right: Merge@; ): I32 {
-        return left.top - right.top;
-    }, a)
+    sorted: = tall.order_by(fn(left, right; ) { return left.top - right.top }, a)
     $first_col: I32 = MAX_COL
     for i in Range.asc(rows.len)
         r: = rows.get(i)

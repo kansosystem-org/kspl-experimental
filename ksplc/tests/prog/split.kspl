@@ -72,6 +72,25 @@ priv fn rc_round(): Sz //< it takes an ARC-managed type through one full cycle
     b: = a
     return b.get()$ + a.get()$
 
+priv fn apply_fn(func: fn(item: Sz): Sz, value: Sz): Sz
+    return func(value)
+
+priv fn apply_closure(func: Callable1<|Sz, Sz|>, value: Sz): Sz
+    return func.call(value)
+
+priv fn literals(seed: Sz): Sz //< each function literal's shape, with and without its types
+    //< A literal's lifted functions are `static`. One that leaves out a type is lifted as a
+    //< generic, and its instance is `static` too. `far.Far_shape`'s default bodies hold literals
+    //< as well: copied into this file's impl, theirs cannot be.
+    //< Caution: **Keep the forms that leave out a type.** Their instances went to the shared
+    //< header as external symbols.
+    $sum: Sz = apply_fn(fn(item: Sz): Sz { return item + 1 }, seed)
+    sum += apply_fn(fn(item) { return item + 2 }, seed)
+    sum += apply_closure(fn(item: Sz; seed: Sz): Sz { return item + seed }, 3)
+    sum += apply_closure(fn(item; seed) { return item * 2 + seed }, 4)
+    sum += apply_closure(fn(item; ) { return item + 5 }, 5)
+    return sum
+
 fn main(): I32
     $total: Sz = 0
 
@@ -93,6 +112,9 @@ fn main(): I32
     tile: = Tile::{ .side = 3 }
     total = fold(total, tile.stepped())
     total = fold(total, tile.stepper()())
+    total = fold(total, tile.doubled() + tile.raised() + tile.lowered())
+    total = fold(total, literals(total))
+    total = fold(total, far.far_kept(total) + Sz::far.far_kept(7))
     total = fold(total, self_src.len)
     total = fold(total, g_hits)
     total = fold(total, g_priv_hits)

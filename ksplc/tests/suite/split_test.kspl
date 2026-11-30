@@ -32,6 +32,11 @@ priv const RUNTIME_MARKER: U8[] = "KSPL_LINK I64 kspl_mono_us(void)" //<
     //< The mark for the runtime's definition half (hosted.c)
     //< Caution: Count by the text of a definition that is not `static` and is only in hosted.c.
 
+priv const LIFTED_MARKERS: U8[][2] = ::{ "prog_split__anon_fn_", "prog_split__anon_env_new_" } //<
+    //< What the C name of a function lifted from one of the fixture's own literals holds
+    //< Caution: **Name the fixture's file in it.** A literal in a default body copied from the
+    //< trait's file is called from this file's unit, and stays external.
+
 priv struct Built //< the result of building and running
     //< If ok is false, out is the explanation of the failure.
     ok: Bool
@@ -150,6 +155,11 @@ priv fn check_unit_shape(dir: U8[], arena: Arena$@) //<
         return
     verdict.check("the shared header does not hold the runtime's body",
         !has_definition(hdr, RUNTIME_MARKER), "")
+    // A prototype in the shared header is an external function's; a `static` one's is in its
+    // unit. The fixture writes each literal with and without its types (`literals`).
+    for lifted in LIFTED_MARKERS
+        verdict.check(arena.text().s("a function literal's '\{lifted\}' is static").take(),
+            hdr.find_str(lifted).is_none(), "the shared header declares one")
 
 fn main(): I32
     arena: = harness.begin(256 * 1024 * 1024)

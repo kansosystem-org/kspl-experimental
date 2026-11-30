@@ -884,3 +884,43 @@ fn test_default_bodies_of_one_name()
     up: = Up_to_three::{ .at = 0 }
     assert(up.count() == 3, "std/lang's Iter beside them")
     verdict.pass("each trait's default body of one name runs for its own implementations.")
+
+// ==========================================
+// A typedef of a trait is that trait ("3.5.2 A typedef is only another name" in
+// docs/SPEC-programming-language.md), so each place that names it takes the upcast. A typed
+// declaration and an assignment refused it: "expected 'Named_side', but got 'Sided'".
+// ==========================================
+priv trait Sided
+    fn sides(r: Self): I32
+
+priv struct Three_sided
+    n: I32
+
+impl Three_sided: Sided
+    fn sides(r: Self@): I32
+        return 3 + r.n
+
+priv typedef Named_side = Sided
+
+priv struct Side_holder
+    s: Named_side
+
+priv fn named_sides(side: Named_side): I32
+    return side.sides()
+
+priv fn named_sides_of<|T|>(extra: T, side: Named_side): I32
+    return side.sides() + I32::sizeof(extra)
+
+fn test_typedef_of_a_trait_takes_an_upcast()
+    verdict.start("[Trait] a typedef of a trait takes an upcast test...")
+    tri: = Three_sided::{ .n = 0 }
+    more: = Three_sided::{ .n = 1 }
+    held: Named_side = tri
+    assert(held.sides() == 3, "a typed declaration")
+    $slot: Named_side = tri
+    slot = more
+    assert(slot.sides() == 4, "an assignment")
+    box: = Side_holder::{ .s = tri }
+    assert(box.s.sides() == 3 && named_sides(tri) == 3, "a field and a parameter, as before")
+    assert(named_sides_of(1U8, more) == 5, "a generic function's parameter")
+    verdict.pass("")

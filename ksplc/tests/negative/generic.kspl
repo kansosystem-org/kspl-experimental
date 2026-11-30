@@ -776,3 +776,21 @@ fn pick<|T|>(a: T, b: T): T
 fn main(): I32
   _p: = pick(4294967296 + 1, 2)
   return 0
+// ==== case generic_place_literal_alone
+//< `.variant` and `::{ … }` cannot fix a generic call's type parameter alone
+//< Each takes its type from its place, and a generic parameter gives none until the other
+//< arguments fix it. **The message names the argument and says to write its type.** The passing
+//< side is `test_place_literal_waits_in_a_generic_call` in `tests/short_fn_test.kspl`.
+// EXPECT: cannot infer the type argument 'T' of 'pick'. The argument for 'first' takes its type from its place
+// EXPECT: Write its type before it ('Color.red', 'Point::{ … }')
+// EXPECT-NOT: The context does not provide an expected type
+priv enum Color
+  red
+  green
+
+priv fn pick<|T|>(first: T, second: T): T
+  return first
+
+fn main(): I32
+  both: = pick(.red, .green)
+  return I32::both

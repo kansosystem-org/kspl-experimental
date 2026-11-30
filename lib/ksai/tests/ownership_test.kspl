@@ -63,12 +63,12 @@ priv fn weights(arena: Arena$@)
     $dst: = Tensor<|F32|>(Sz[]::wrong_dims, arena)
     dst.fill(F32::9.0)
     $refused: = false
-    file.map_into<|F32|>("w", dst@, arena) catch
+    file.map_into("w", dst@, arena) catch
         refused = true
     assert(refused && (dst.data + 0)$ == F32::9.0, "a refused replacement preserves its destination")
 
     $fit: = Tensor<|F32|>(Sz[]::dims, arena)
-    file.map_into<|F32|>("w", fit@, arena) catch panic("the matching shape is accepted")
+    file.map_into("w", fit@, arena) catch panic("the matching shape is accepted")
     assert((fit.data + 5)$ == F32::7.0, "an accepted replacement reads the file")
 
 priv fn refused_header(header: U8[], arena: Arena$@)

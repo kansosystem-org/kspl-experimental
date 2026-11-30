@@ -54,7 +54,7 @@ priv fn serve(bytes: U8[], piece: Sz, pause_at: Sz, arena: Arena$@): Served //<
     f: = arena
         .create(Feed::{ .listener = listener, .bytes = bytes, .piece = piece, .pause_at = pause_at,
         .seen = thread.Atomic_sz(0) })
-    t: = thread.Thread.spawn<|Feed|>(feed_bytes, f) catch panic("the stand-in's thread starts")
+    t: = thread.Thread.spawn(feed_bytes, f) catch panic("the stand-in's thread starts")
     client: = net.Tcp_stream.connect("127.0.0.1", port) catch panic("the client connects")
     return Served::{ .feed = f, .worker = t, .client = client }
 

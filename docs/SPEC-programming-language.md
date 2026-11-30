@@ -292,7 +292,7 @@ import "std/io"; fn main() { $n: Sz = 0; for i in Range.asc(5) { if i % 2 == 0 {
 * **The line's last statement owns the line's end and a deeper line below it.** In `n: = 0; for i in r` with the loop's body on the lines below, the body is the `for`'s.
 * **A C-style loop header's `;` belongs to its `for`** until the loop's block has closed on the line, also on a line the header continues onto.
 * **A block written on one line ends its statement with its `}`**, so no `;` is needed after it (`for i in r { f(i) } g()`). **A `;` right after such a `}` is a compile error with no code.** A block that is part of a value does not end the statement, and its `;` stays: `x: = f() catch { fallback 0 }; g(x)`.
-* `ksplc fmt` puts each statement on a line of its own.
+* `ksplc fmt` puts each statement on a line of its own. A function written inside a call's brackets keeps a body of one statement on its line where the line fits: `xs.where(fn(x; n: I32) { return x$ > n })`.
 
 **`switch` carries no block**: its `case` and `default` do. In `.kspl` each `case` and `default` stands at the `switch`'s column, the first on the line below the `switch`.
 
@@ -1932,6 +1932,7 @@ fn process_item<|T: Drawable + Serializable|>(item: T)
   A `const` parameter takes the value found where it stands as an array's length or as a generic's value argument. `sum(s)` with `s: I32[3]` for `fn sum<|const N: Sz|>(v: I32[N])` makes `N` 3, and `cap(b@)` with `b: Buf<|8|>` for `fn cap<|const N: Sz|>(b: Buf<|N|>@)` makes it 8. This holds inside a nested array (`I32[C][R]`, `Buf<|N|>[K]`) or another generic's type argument (`Hold<|I32[N]|>@`) alike. Two arguments fixing it to different values are a compile error naming both.
 
   A function's name passed as an argument binds only what the other arguments left open. Where they fixed its parameter's type, the name is checked against it. The arguments are then checked against the instance, as any call's are.
+* **An argument that takes its type from its place fixes no type parameter.** `.variant`, `::{ … }` and a function that leaves out types wait until the other arguments have fixed the type parameters: `pick(shade, .green)` passes a `Color`. `pick(.red, .green)` is a compile error that asks for a type.
 * **A type parameter no argument fixes is a compile error at the call**, asking for the type arguments to be written: `zero<|U8|>(5)` for `fn zero<|T|>(n: I64): T`. The type the call's result is given does not fix it, so `y: U8 = zero(5)` is the same error. A `const` parameter is written where no array's length or value argument gives it: a slice's length is not fixed at translation time (`sum<|3|>(I32[]::s)`). A length written as arithmetic (`I32[N + 1]`), or the result alone, gives none.
 * **A generic function used as a value is one specialization, named by its type arguments.** `f: fn(x: I32): I32 = same<|I32|>` holds the `I32` copy of `fn same<|T|>(x: T): T`. The bare name (`f: fn(x: I32): I32 = same`, or `pass(same)` to a generic parameter) is a compile error, since a value has no actual arguments to infer `T` from.
 * **Type arguments after a function that declares none are a compile error**, at a call and on a value alike (`twice<|I32|>(2)`, `f: Op = twice<|I32|>`, `Meter.twice<|I32|>`).
@@ -2026,7 +2027,14 @@ priv fn source_files(arena: Arena$@): List<|U8[]|>!fs.Fs_error
     return files
 ```
 
-* **The argument and return types cannot be omitted.** They are not inferred from where it is passed. The same holds for a top-level declaration, a parameter, a return and a `struct`'s field.
+* **A parameter's type and the result's type can be left out where the place states them**: `fs.walk_files(".", fn(name) { return name.equals(".git") }, arena)`. The place is one that expects a function type. It is a parameter, a typed declaration, a field of a struct literal, an assignment or a `return`. A typedef of a function type states the types as the type itself does ([3.5.2](#352-a-typedef-is-only-another-name)). A type that is written is kept, and is checked against the place.
+* **Bound to a name with no type, it takes its types from the name's first use**: `twice: = fn(x) { … }`, then `apply(twice, 4)`. The first use is the first place that reads the name. It must be one that expects a function type; a call of the name is not. A name no place uses is a compile error.
+* **Any later use reads the types the first use gave.** A use that disagrees is a type mismatch, as with the types written.
+* **Where neither the place nor a first use gives a type, each parameter's type is written.** A result left out there is `Void`, as a named function's is. The compiler reports the missing types once, and checks the function's body only after they are known.
+* **In a generic call, the other arguments fix the type parameters first** ([8.1](#81-definitions)), and the function then takes its types from the parameter.
+* **The function's result can fix a type parameter**: `xs.select(fn(x; ) { return I64::x })` fixes `U`. The function's parameters must be fixed by then, by the other arguments or by another function's result. The order of the arguments does not matter.
+* **A parameter type left out fixes nothing.** Where a type parameter hangs on one, or the body shows no type for its result, write the function's types or the call's type arguments.
+* **Only a function written where it is used leaves types out.** A named function, a top-level declaration, a parameter and a `struct`'s field write theirs.
 * **The body is written as a named function's is**: a value is returned only with `return` ([7](#7-control-flow)).
 * **Bound with no type written** (`p: = fn(x: I32): Bool { … }`), it gives the declaration its own function type ([8.1](#81-definitions)). A closure with a capture list has a type of its own, `Callable`.
 
@@ -2069,7 +2077,8 @@ sorted: = names.order_by(fn(a: U8[]@, b: U8[]@; ): I32 {
 }, arena)
 ```
 
-* **Write the type on a capture too** (`n: I32`): a capture in a signature is treated as a parameter ([4.1](#41-declaration-patterns)).
+* **The parameters' types and the result's type can be left out where the place states them**, as for an anonymous function ([8.1.2](#812-anonymous-functions)): `xs.where(fn(x; n: I32) { return x$ > n })`. A `Callable1` or `Callable2` parameter states them. A closure bound to a name first takes them from the name's first use, as an anonymous function does.
+* **A capture's type can be left out** (`fn(x; n) { … }`): it is the type of the outer variable the capture names. A written type (`n: I32`) is kept, and is checked against that variable. The name is always written.
 * **It takes one or two arguments**, as `Callable1` / `Callable2` do; for three or more, move the rest into captures or write a named function.
 * **A capture is read-only.** It cannot carry `$`, and rewriting it in the body is a compile error; receive what is to be rewritten as a pointer argument.
 * **A capture or a parameter takes any type a declaration can have**, a function type and `(T!E)?` included. **A fixed-length array is the one exception:** a capture is held by pointer, and no pointer to an array can be made ([6.2](#62-pointer-arithmetic-and-implicit-dereferencing)). Capture a slice over it (`s: = I32[]::a`, then `s: I32[]`).

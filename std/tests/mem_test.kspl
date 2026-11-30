@@ -198,7 +198,7 @@ fn test_heap_counters_across_threads()
     $rounds: = CHURN_ROUNDS
     $ts: thread.Thread[CHURN_THREADS] = ::{}
     for i in Range.asc(CHURN_THREADS)
-        ts[i] = thread.Thread.spawn<|I32|>(heap_churn, rounds@) catch panic("thread spawn failed")
+        ts[i] = thread.Thread.spawn(heap_churn, rounds@) catch panic("thread spawn failed")
     for i in Range.asc(CHURN_THREADS)
         ts[i].free()
     // A thread is a value, so only the blocks the threads asked for count.
@@ -247,18 +247,10 @@ extern fn arc_test_clone_storm(arg: Arc<|I32|>$@): Void$@
 
 priv fn arc_storm_body()
     $shared: = Arc<|I32|>(7)
-    $t1: =
-        thread.Thread.spawn<|Arc<|I32|>|>(arc_test_clone_storm, shared@)
-        catch panic("thread spawn failed")
-    $t2: =
-        thread.Thread.spawn<|Arc<|I32|>|>(arc_test_clone_storm, shared@)
-        catch panic("thread spawn failed")
-    $t3: =
-        thread.Thread.spawn<|Arc<|I32|>|>(arc_test_clone_storm, shared@)
-        catch panic("thread spawn failed")
-    $t4: =
-        thread.Thread.spawn<|Arc<|I32|>|>(arc_test_clone_storm, shared@)
-        catch panic("thread spawn failed")
+    $t1: = thread.Thread.spawn(arc_test_clone_storm, shared@) catch panic("thread spawn failed")
+    $t2: = thread.Thread.spawn(arc_test_clone_storm, shared@) catch panic("thread spawn failed")
+    $t3: = thread.Thread.spawn(arc_test_clone_storm, shared@) catch panic("thread spawn failed")
+    $t4: = thread.Thread.spawn(arc_test_clone_storm, shared@) catch panic("thread spawn failed")
     t1.free()
     t2.free()
     t3.free()
@@ -337,14 +329,10 @@ extern fn arc_test_weak_storm(arg: Arc<|I32|>$@): Void$@
 
 priv fn weak_arc_storm_body()
     $shared: = Arc<|I32|>(7)
-    $t1: = thread.Thread.spawn<|Arc<|I32|>|>(arc_test_weak_storm, shared@)
-        catch panic("thread spawn failed")
-    $t2: = thread.Thread.spawn<|Arc<|I32|>|>(arc_test_weak_storm, shared@)
-        catch panic("thread spawn failed")
-    $t3: = thread.Thread.spawn<|Arc<|I32|>|>(arc_test_weak_storm, shared@)
-        catch panic("thread spawn failed")
-    $t4: = thread.Thread.spawn<|Arc<|I32|>|>(arc_test_weak_storm, shared@)
-        catch panic("thread spawn failed")
+    $t1: = thread.Thread.spawn(arc_test_weak_storm, shared@) catch panic("thread spawn failed")
+    $t2: = thread.Thread.spawn(arc_test_weak_storm, shared@) catch panic("thread spawn failed")
+    $t3: = thread.Thread.spawn(arc_test_weak_storm, shared@) catch panic("thread spawn failed")
+    $t4: = thread.Thread.spawn(arc_test_weak_storm, shared@) catch panic("thread spawn failed")
     t1.free()
     t2.free()
     t3.free()
@@ -407,9 +395,7 @@ priv fn downgrade_waits_body()
         .go = thread.Atomic_sz(0) }
     assert(shared.arc.lock_weak(), "the only owner locks the weak count")
     assert(shared.arc.get_mut().is_none(), "get_mut answers none while the count is locked")
-    $t: =
-        thread.Thread.spawn<|Downgrade_wait|>(arc_test_downgrade_waits, shared@)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(arc_test_downgrade_waits, shared@) catch panic("thread spawn failed")
     // Without the wait, the downgrade adds 1 to the lock and returns at once.
     sys.sleep_ms(50)
     assert(shared.done.load() == 0, "downgrade waits while the weak count is locked")

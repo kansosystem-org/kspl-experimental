@@ -315,9 +315,7 @@ impl U8[]
         //< **Do not cut the quotes off by hand.** `"a\"b"` would keep its backslash. A path read
         //< one way at loading and another way at emitting names two files.
         defer $b: = Str()
-        r.append_literal_bytes(b, fn(out: Writer, byte: U8) {
-            out.c(byte);
-        })
+        r.append_literal_bytes(b, fn(out, byte) { out.c(byte) })
         return arena.dup_str(b.slice())
 
     fn append_clean_number(r: U8[], out: Str$@, stops: U8[]): I32 //<

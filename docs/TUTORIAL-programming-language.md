@@ -236,7 +236,7 @@ priv fn note(on: Bool)
 
 ## Where the braces have to stay
 
-**A function written inside a call's brackets keeps its braces when its body runs over lines**, since a newline inside brackets ends nothing. So there each statement ends with `;`, the last one too. An empty block keeps its braces as well (`case .mid {}`). A `case` that uses nothing its variant carries names the variant alone.
+**A function written inside a call's brackets keeps its braces when its body runs over lines**, since a newline inside brackets ends nothing. So there each statement ends with `;`, the last one too. An empty block keeps its braces as well (`case .mid {}`). A `case` that uses nothing its variant carries names the variant alone. **Such a function leaves out its types where the call states them**: `twice_of<|I32|>` takes an `fn(a: I32, b: I32): I32`, so `left` and `right` are `I32`, and so is the result.
 
 ```kspl
 priv fn tally(shades: Shade[]): I32
@@ -247,7 +247,7 @@ priv fn tally(shades: Shade[]): I32
         case .mid {}
         default
             seen += 2
-    return twice_of<|I32|>(I32::seen, fn(left: I32, right: I32): I32 {
+    return twice_of<|I32|>(I32::seen, fn(left, right) {
         sum: = left + right;
         return sum;
     })

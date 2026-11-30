@@ -182,7 +182,7 @@ This table lists every option of a compile. Most have a section of their own, li
 | :-- | :-- |
 | `--to=<c\|llvm>` | the language of the output where its name does not say it, as for a device; elsewhere it must agree with the name ([§2.2](#22-choosing-the-language-of-the-output---to)). |
 | `--cflags=<words>` | flags for the C compiler, where the output is an executable ([§2.12](#212-building-one-executable-an-output-named-neither-c-nor-ll)). |
-| `--stats` | prints a report on standard error: grammar-rule attempts (`[KSPEG Rule]`), analysis costs per declaration (`[Sema Body]`), stage costs (`[Layer]`), cache hits and misses (`[AST Cache]`), and totals (`[Overall]`). A detail table whose phase took under 5% of the compile time is replaced by one line that says so. |
+| `--stats` | prints a report on standard error: grammar-rule attempts (`[KSPEG Rule]`), analysis costs per declaration (`[Sema Body]`), stage costs (`[Layer]`), cache hits and misses (`[AST Cache]`), and totals (`[Overall]`). `[Short Fn]` gives what the function literals that leave out types cost. A detail table whose phase took under 5% of the compile time is replaced by one line that says so. |
 | `--freestanding` | generates code for bare metal (a chip with no operating system), depending on neither an OS nor a standard library, and sets the `#cfg()` flag `freestanding`. |
 | `--machine=<triple>` | the machine the output is for, whose widths every size is laid out by; the default is the machine ksplc runs on ([§2.2.1](#221-naming-the-machine-the-output-is-for---machine)). |
 | `--sanitize=<names>` | builds with the sanitizers named: it marks LLVM IR for them, or hands an executable's C compiler `-fsanitize=`. Refused where the output is C ([§2.2.2](#222-watching-a-program-with-a-sanitizer---sanitize)). |
@@ -770,7 +770,7 @@ A summary is its run's first line, so it runs past the width instead of being cu
 
 **A line is never broken after a `catch`** either, although the word continues a line. After `catch` or `catch <name>`, only the next line's column tells a handler from a continued line, so the handler would be read as the block's first statement.
 
-**Each arm of a `switch` starts a line at the `switch`'s column**, an empty one (`case .a {}`) included. The first goes below the `switch`, each later one after the arm before it. **A closure's body inside a call's brackets is laid out alike**: one statement a line, each arm starting a line.
+**Each arm of a `switch` starts a line at the `switch`'s column**, an empty one (`case .a {}`) included. The first goes below the `switch`, each later one after the arm before it. **A closure's body inside a call's brackets is laid out alike**: one statement a line, each arm starting a line. **A body of one statement stays on the closure's line where the line fits the width**, written without its `;`: `xs.where(fn(x; n: I32) { return x$ > n })`. A statement that holds a block or a comment does not.
 
 **The `import`s are sorted by name**, with no `--style` switch:
 

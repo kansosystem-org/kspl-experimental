@@ -57,7 +57,12 @@ impl Ast_node
             return true
         sym: = Sema_symbol$@::r.sym_ptr
         // A trait's default body copied into another file's impl calls it from that file's unit.
-        return !sym.has_program_unique_c_name() && !sym.flags.is_used_by_copied_body
+        if sym.flags.is_used_by_copied_body
+            return false
+        // **An instance of a function literal's lifted function is local too.** Its name is
+        // program-wide, yet only the place where the literal stands names it. That place and the
+        // instance carry one file's `loc`, so one unit holds both.
+        return !sym.has_program_unique_c_name() || sym.flags.is_lifted_literal
     fn emit_attributes(r: Self$@, cg: Genc_ctx$@)
         if r == null
             return

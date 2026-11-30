@@ -92,8 +92,7 @@ priv fn read_as_client(input: U8[]): I32 //<
     defer listener: = listen_on()
     port: = listener.port() catch panic("a bound socket knows its port")
     $peer: = Peer::{ .listener = listener, .bytes = input }
-    defer $t: = thread.Thread.spawn<|Peer|>(kstls_fuzz_peer, peer@)
-        catch panic("thread spawn failed")
+    defer $t: = thread.Thread.spawn(kstls_fuzz_peer, peer@) catch panic("thread spawn failed")
     $code: I32 = 1
     s: = tls.Tls_stream.connect("127.0.0.1", port, WAIT_MS) catch e
         // **The peer ends its side**, so the handshake ends on what it sent, never on the time.

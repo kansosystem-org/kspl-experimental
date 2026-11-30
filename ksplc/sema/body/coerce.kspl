@@ -16,6 +16,17 @@ import "ksplc/sema/type/env" as sema_type_env
 import "ksplc/sema/type/query" as sema_type_query
 import "ksplc/sema/type/scope" { Sema_symbol }
 
+fn as_place_names(ctx: Sema_ctx@, settled_id: I32, expected_id: I32): I32 //<
+    //< A converted value's type, as the place of expected_id names it
+    //< **An upcast leaves the trait itself on the node**, which the vtable is named by. A place
+    //< can name that trait through a typedef (`p: Pred`, with `typedef Pred = Callable1<|…|>`).
+    //< It is the same type, so the place's own id is given back, and a comparison with it holds.
+    if settled_id == expected_id || sema_type_env.is_unknown(expected_id) ||
+        sema_type_env.is_unknown(settled_id)
+        return settled_id
+    same: = ctx.env.get_real_type(settled_id) == ctx.env.get_real_type(expected_id)
+    return expected_id if same else settled_id
+
 impl Ast_node
     fn check_unnecessary_cast(r: Ast_node$@, ctx: Sema_ctx$@, expected_id: I32): Void!Sema_error
         if !base_core.config.run_lint_checks || r.kind_id != .k_expr_postfix || r.ival == 1

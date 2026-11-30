@@ -352,10 +352,10 @@ impl Ast_node
 
         if !is_void_ok && !block.is_guaranteed_to_leave(false)
             ret_str: = ctx.env.display(ctx.fn_ctx.ret_id)
-            fn_name: = ctx.fn_ctx.name
+            shown: = ctx.shown_current_fn()
             ctx.clear_scratch()
-                .s("function '\{fn_name\}' is expected to return '\{ret_str\}', but control may \
-                    reach the end without returning")
+                .s("\{shown\} is expected to return '\{ret_str\}', but control may reach the end \
+                    without returning")
             ctx.err(r, ctx.scratch.slice())
             ok = false
 
@@ -480,10 +480,14 @@ impl Ast_node
             is_export = sym.flags.is_export
         if is_export || !block.contains_return_null(block)
             return
-        ctx.clear_scratch()
-            .s("[H0701] Function '\{ctx.fn_ctx.name\}' can return a null pointer. This includes \
-                null literals, conditional expressions with a null branch, and locals assigned \
-                null. Return 'T?' to require callers to handle absence explicitly.")
+        // A function literal has no name the writer wrote (shown_current_fn).
+        shown: = ctx.shown_current_fn()
+        is_literal: = shown.starts_with("this")
+        ctx.clear_scratch().s("[H0701] ").s("This" if is_literal else "Function")
+            .s(shown.sub_from(4 if is_literal else 8))
+            .s(" can return a null pointer. This includes null literals, conditional expressions \
+                with a null branch, and locals assigned null. Return 'T?' to require callers to \
+                handle absence explicitly.")
         ctx.hint(r, ctx.scratch.slice())
 
     priv fn contains_return_null(r: Self$@, body: Ast_node$@): Bool //<

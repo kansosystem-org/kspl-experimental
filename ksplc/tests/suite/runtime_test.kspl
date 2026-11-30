@@ -65,9 +65,8 @@ fn main(): I32
         return harness.fatal("the working directory cannot be read")
     files: = fs.walk_files(dir, fs.skip_none, arena) catch
         return harness.fatal("cannot read tests/runtime/")
-    $fixtures: = files.where(fn(file: U8[]@; ): Bool {
-        return file.ends_with(FIXTURE_EXT);
-    }).to_list(arena)
+    $fixtures: = files.where(fn(file: U8[]@; ): Bool { return file.ends_with(FIXTURE_EXT) })
+        .to_list(arena)
     // No items means "the check tests nothing", so it fails.
     if fixtures.len == 0
         return harness.fatal("there is no fixture in tests/runtime/")

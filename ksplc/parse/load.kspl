@@ -132,10 +132,9 @@ impl Profiler
         len: = r.kspeg_list.len
         // A copy sorted by call count, descending: sorting kspeg_list itself would make where the
         // next measurement lands depend on whether it was printed.
-        ranked: = r.kspeg_list
-            .order_by(fn(left: Kspeg_prof_entry$@@, right: Kspeg_prof_entry$@@; ): I32 {
-                return base_core.by_descending(left.calls, right.calls);
-            }, base_core.arena)
+        ranked: = r.kspeg_list.order_by(fn(left, right; ) {
+            return base_core.by_descending(left.calls, right.calls);
+        }, base_core.arena)
 
         // Counts, unlike wall-clock time, are the same on every backend. The total comes first,
         // because "did the amount of parsing change" is easier to follow than per-rule changes. The

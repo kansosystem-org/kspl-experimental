@@ -171,9 +171,7 @@ priv fn sorted_dir(dir: U8[], arena: Arena$@): U8[][]
     names: = fs.read_dir(dir, arena) catch
         sorted.push("(cannot be read)")
         return sorted.slice()
-    sorted = names.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, arena)
+    sorted = names.order_by(fn(left, right; ) { return left.compare(right$) }, arena)
     return sorted.slice()
 
 priv fn dot_entries(dir: U8[], rel: U8[], in_dot: Bool, out: str.Arena_str$@, arena: Arena$@) //<

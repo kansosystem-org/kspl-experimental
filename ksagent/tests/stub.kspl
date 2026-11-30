@@ -60,7 +60,7 @@ fn start_dripping(replies: U8[][], edit_path: U8[], edit_body: U8[], drip_ms: I3
         .edit_body = edit_body, .drip_ms = drip_ms, .asked = thread.Atomic_sz(0),
         .sent = thread.Atomic_sz(0) })
     s.bodies = List<|U8[]|>(s.own)
-    s.worker = thread.Thread.spawn<|Stub|>(serve, s) catch panic("the stand-in's thread starts")
+    s.worker = thread.Thread.spawn(serve, s) catch panic("the stand-in's thread starts")
     return s
 
 fn start_secure(replies: U8[][], server: Tls_server$@, arena: Arena$@): Stub$@ //<
@@ -74,7 +74,7 @@ fn start_secure(replies: U8[][], server: Tls_server$@, arena: Arena$@): Stub$@ /
         .bodies = List<|U8[]|>(null), .own = Arena(64 * 1024), .edit_path = "", .edit_body = "",
         .drip_ms = 0, .asked = thread.Atomic_sz(0), .sent = thread.Atomic_sz(0) })
     s.bodies = List<|U8[]|>(s.own)
-    s.worker = thread.Thread.spawn<|Stub|>(serve, s) catch panic("the stand-in's thread starts")
+    s.worker = thread.Thread.spawn(serve, s) catch panic("the stand-in's thread starts")
     return s
 
 fn finish(stub: Stub$@) //< waits for the stand-in to stop, then closes its socket

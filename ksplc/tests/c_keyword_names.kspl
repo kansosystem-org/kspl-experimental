@@ -343,19 +343,13 @@ fn test_c_keyword_names()
 
     // A captured name becomes a field of the synthesized environment struct.
     inline: I32 = 10
-    kept: = lst@.where(fn(value: I32@; inline: I32): Bool {
-        return value$ > inline;
-    }).count()
+    kept: = lst@.where(fn(value: I32@; inline: I32): Bool { return value$ > inline }).count()
     assert(kept == 2, "C keyword names: closure capture field")
     near: I32 = 11
-    over: = lst@.where(fn(value: I32@; near: I32): Bool {
-        return value$ > near;
-    }).count()
+    over: = lst@.where(fn(value: I32@; near: I32): Bool { return value$ > near }).count()
     assert(over == 1, "preamble macro names: closure capture field")
     errno: I32 = 10
-    seen: = lst@.where(fn(value: I32@; errno: I32): Bool {
-        return value$ > errno;
-    }).count()
+    seen: = lst@.where(fn(value: I32@; errno: I32): Bool { return value$ > errno }).count()
     assert(seen == 2, "preamble macro names: libc macro as a capture field")
 
     // The definition half's names in a declaration (a field) and in references (a local, `.`,

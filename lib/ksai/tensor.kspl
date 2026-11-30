@@ -158,7 +158,7 @@ impl<|T|> Tensor<|T|>
         n: = rhs.shape[1]
         if !out.holds_matrix(m, n)
             throw .shape_mismatch
-        matmul_kernel<|T|>(out.data, r.data, rhs.data, m, k, n)
+        matmul_kernel(out.data, r.data, rhs.data, m, k, n)
     fn add_bias(r: Self$@, bias: Tensor<|T|>): Tensor<|T|>!Tensor_error //<
         //< Broadcast addition (for adding a bias)
         if r.shape.len < 2
@@ -229,7 +229,7 @@ impl<|T|> Tensor<|T|>
 
         out_shape: Sz[2] = ::{ m, n }
         out: = Tensor<|T|>(Sz[]::out_shape, r.arena)
-        transb_kernel<|T|>(out.data, r.data, rhs.data, m, k, n)
+        transb_kernel(out.data, r.data, rhs.data, m, k, n)
         return out
     pub fn softmax(r: Self$@): Tensor<|T|>!Tensor_error //<
         //< each row turned into weights that sum to 1
@@ -536,7 +536,7 @@ impl<|T|> Tensor<|T|>: Mul<|Tensor<|T|>, Tensor<|T|>|> //< so `a * b` is element
 // ---------------------------------------------------------
 #cfg(!blas)
 fn matmul_kernel<|T|>(c: T$@, a: T$@, b: T$@, m: Sz, k: Sz, n: Sz)
-    matmul_split<|T|>(c, a, b, m, k, n, parallel.threads_for(m, k, n))
+    matmul_split(c, a, b, m, k, n, parallel.threads_for(m, k, n))
 
 #cfg(!blas)
 priv struct Matmul_job<|T|> //< one product C = A·B, as each of its threads reads it
@@ -572,7 +572,7 @@ fn matmul_cols<|T|>(arg: Void$@, first: Sz, last: Sz) //< columns [first, last) 
 
 #cfg(blas)
 fn matmul_kernel<|T|>(c: T$@, a: T$@, b: T$@, m: Sz, k: Sz, n: Sz)
-    blas_gemm<|T|>(CBLAS_NO_TRANS, CBLAS_NO_TRANS, m, n, k, a, k, b, n, c, n) // C = A@B
+    blas_gemm(CBLAS_NO_TRANS, CBLAS_NO_TRANS, m, n, k, a, k, b, n, c, n) // C = A@B
 
 // C = A @ B^T (A:[m,k], B:[n,k] -> C:[m,n]): each output an inner product of two rows.
 #cfg(!blas)
@@ -616,7 +616,7 @@ fn transb_kernel<|T|>(c: T$@, a: T$@, b: T$@, m: Sz, k: Sz, n: Sz) //<
 
 #cfg(blas)
 fn transb_kernel<|T|>(c: T$@, a: T$@, b: T$@, m: Sz, k: Sz, n: Sz)
-    blas_gemm<|T|>(CBLAS_NO_TRANS, CBLAS_TRANS, m, n, k, a, k, b, k, c, n) // C = A@B^T
+    blas_gemm(CBLAS_NO_TRANS, CBLAS_TRANS, m, n, k, a, k, b, k, c, n) // C = A@B^T
 
 // C = A^T @ B (A:[m,k], B:[m,n] -> C:[k,n]): the weight gradient's product.
 #cfg(!blas)
@@ -636,7 +636,7 @@ fn transa_kernel<|T|>(c: T$@, a: T$@, b: T$@, m: Sz, k: Sz, n: Sz) //<
 
 #cfg(blas)
 fn transa_kernel<|T|>(c: T$@, a: T$@, b: T$@, m: Sz, k: Sz, n: Sz)
-    blas_gemm<|T|>(CBLAS_TRANS, CBLAS_NO_TRANS, k, n, m, a, k, b, n, c, n) // C = A^T@B
+    blas_gemm(CBLAS_TRANS, CBLAS_NO_TRANS, k, n, m, a, k, b, n, c, n) // C = A^T@B
 
 // ---------------------------------------------------------
 // An optional backend: only a `--define=blas` build calls BLAS's gemm by FFI. By default cfg(blas)

@@ -116,7 +116,7 @@ priv fn load_pages(data: U8[], arena: Arena$@): List<|Page|>!Uf2_error //<
             off += n
     if pages.len == 0
         throw .no_loadable_segment
-    return pages.order_by(fn(left: Page@, right: Page@; ): I32 {
+    return pages.order_by(fn(left, right; ) {
         return -1 if left.addr < right.addr else (1 if left.addr > right.addr else 0);
     }, arena)
 

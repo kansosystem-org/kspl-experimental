@@ -23,8 +23,8 @@ extern fn holes_bump(ready: Atomic_sz$@): Void$@
 
 fn main()
     $ready: = Atomic_sz(0)
-    $t1: = Thread.spawn<|Atomic_sz|>(holes_bump, ready@) catch panic("spawn")
-    $t2: = Thread.spawn<|Atomic_sz|>(holes_bump, ready@) catch panic("spawn")
+    $t1: = Thread.spawn(holes_bump, ready@) catch panic("spawn")
+    $t2: = Thread.spawn(holes_bump, ready@) catch panic("spawn")
     t1.free()
     t2.free()
     io.out().s("count = \{count\}\n")
@@ -71,8 +71,8 @@ extern fn holes_pusher(s: Shared$@): Void$@
 
 fn main()
     $s: = Shared::{ .ready = Atomic_sz(0), .xs = List<|I64|>(null) }
-    $t1: = Thread.spawn<|Shared|>(holes_pusher, s@) catch panic("spawn")
-    $t2: = Thread.spawn<|Shared|>(holes_pusher, s@) catch panic("spawn")
+    $t1: = Thread.spawn(holes_pusher, s@) catch panic("spawn")
+    $t2: = Thread.spawn(holes_pusher, s@) catch panic("spawn")
     t1.free()
     t2.free()
 """
@@ -99,8 +99,8 @@ extern fn holes_worker(s: Shared$@): Void$@
 fn main()
     mx: = Mutex<|I64|>(0) catch panic("mutex")
     $s: = Shared::{ .ready = Atomic_sz(0), .mx = mx }
-    $t1: = Thread.spawn<|Shared|>(holes_worker, s@) catch panic("spawn")
-    $t2: = Thread.spawn<|Shared|>(holes_worker, s@) catch panic("spawn")
+    $t1: = Thread.spawn(holes_worker, s@) catch panic("spawn")
+    $t2: = Thread.spawn(holes_worker, s@) catch panic("spawn")
     t1.free()
     t2.free()
     s.mx.free()
@@ -129,8 +129,8 @@ extern fn holes_worker(s: Shared$@): Void$@
 fn main()
     mx: = Mutex<|I64|>(0) catch panic("mutex")
     $s: = Shared::{ .ready = Atomic_sz(0), .mx = mx }
-    $t1: = Thread.spawn<|Shared|>(holes_worker, s@) catch panic("spawn")
-    $t2: = Thread.spawn<|Shared|>(holes_worker, s@) catch panic("spawn")
+    $t1: = Thread.spawn(holes_worker, s@) catch panic("spawn")
+    $t2: = Thread.spawn(holes_worker, s@) catch panic("spawn")
     t1.free()
     t2.free()
     s.mx.free()
@@ -168,9 +168,9 @@ fn main()
     ma: = Mutex<|I64|>(0) catch panic("mutex")
     mb: = Mutex<|I64|>(0) catch panic("mutex")
     $p: = Pair::{ .a = ma, .b = mb }
-    $t1: = Thread.spawn<|Pair|>(holes_ab, p@) catch panic("spawn")
+    $t1: = Thread.spawn(holes_ab, p@) catch panic("spawn")
     t1.free()
-    $t2: = Thread.spawn<|Pair|>(holes_ba, p@) catch panic("spawn")
+    $t2: = Thread.spawn(holes_ba, p@) catch panic("spawn")
     t2.free()
     p.a.free()
     p.b.free()
@@ -186,7 +186,7 @@ extern fn holes_idle(x: I64$@): Void$@
 
 fn main()
     $x: I64 = 0
-    _t: = Thread.spawn<|I64|>(holes_idle, x@) catch panic("spawn")
+    _t: = Thread.spawn(holes_idle, x@) catch panic("spawn")
 """
 
 priv const CLOSURE_ENTRY: U8[] =
@@ -310,7 +310,7 @@ extern fn holes_forgetful(m: Mutex<|I32|>$@): Void$@
 
 fn main()
     defer $m: = Mutex<|I32|>(0) catch panic("mutex")
-    $t: = Thread.spawn<|Mutex<|I32|>|>(holes_forgetful, m@) catch panic("spawn")
+    $t: = Thread.spawn(holes_forgetful, m@) catch panic("spawn")
     t.free()
 """
 
@@ -326,7 +326,7 @@ extern fn holes_crasher(m: Mutex<|I32|>$@): Void$@
 
 fn main()
     defer $m: = Mutex<|I32|>(0) catch panic("mutex")
-    $t: = Thread.spawn<|Mutex<|I32|>|>(holes_crasher, m@) catch panic("spawn")
+    $t: = Thread.spawn(holes_crasher, m@) catch panic("spawn")
     t.free()
     io.out().s("the starter went on\n")
 """
@@ -360,8 +360,8 @@ extern fn holes_get(ready: Atomic_sz$@): Void$@
 
 fn main()
     $ready: = Atomic_sz(0)
-    $t1: = Thread.spawn<|Atomic_sz|>(holes_set, ready@) catch panic("spawn")
-    $t2: = Thread.spawn<|Atomic_sz|>(holes_get, ready@) catch panic("spawn")
+    $t1: = Thread.spawn(holes_set, ready@) catch panic("spawn")
+    $t2: = Thread.spawn(holes_get, ready@) catch panic("spawn")
     t1.free()
     t2.free()
     io.out().s("done\n")

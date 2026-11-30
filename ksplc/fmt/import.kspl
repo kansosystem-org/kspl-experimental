@@ -126,7 +126,7 @@ priv fn sorted_indices(items: List<|Item|>@, lo: Sz, hi: Sz, arena: Arena$@): Li
     $group: = List<|Sz|>(arena)
     for idx in Range(lo, hi, 1)
         group.push(idx)
-    return group.order_by(fn(left: Sz@, right: Sz@; items: List<|Item|>@): I32 {
+    return group.order_by(fn(left, right; items) {
         return items.get(left$).key.compare(items.get(right$).key);
     }, arena)
 

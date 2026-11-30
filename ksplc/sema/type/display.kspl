@@ -18,6 +18,20 @@ priv const MAX_GENERIC_KEY_DEPTH: Sz = 8 //< the type-argument nesting written o
 priv const ELIDED_ARG: U8[] = "…" //< a type argument past max_generic_key_depth
 
 impl sema_type_env.Env
+    fn closure_trait(r: Self$@, type_id: I32): I32 //<
+        //< The `Callable` the closure of type type_id conforms to; 0 for any other type
+        //< **A closure's type is the environment struct the compiler made** (`_anon_env_1`, in the
+        //< module its file's path names), a name the writer never wrote. Its one trait is the
+        //< `Callable` its signature spells, and that is what a person is shown.
+        base: = r.strip_const_deep(r.strip_ptr(type_id))
+        if base < 0 || base >= r.id_to_type.len
+            return 0
+        if !base_ast.is_anon_env_type(r.get_str(base)) &&
+            !base_ast.is_anon_env_type(r.instance_base(base))
+            return 0
+        traits: = r.id_to_type.get(base).implemented_traits
+        return traits.get(0) if traits != null && traits.len > 0 else 0
+
     fn original_generic_name(r: Self$@, type_str: U8[]): U8[] //<
         //< Reads an internal type name from monomorphization back to its registration key
         //< For example `ds_List_I32` reads back as `List<|I32|>`.
@@ -127,6 +141,10 @@ impl sema_type_env.Env
             // both are unmarked, so the base is written as is (the enclosing `@` writes `$@`).
             return r.display_type_to(b, depth, res)
         default
+            // A closure is shown as the `Callable` it conforms to (closure_trait).
+            callable: = r.closure_trait(id)
+            if callable != 0
+                return r.display_type_to(callable, depth, res)
             // An instance of `Slice<|T|>` was written `T[]`.
             // Caution: **Write it in the sugared form**, or the diagnostic shows a type name the
             // user did not write (`../../parse/desugar_slice.kspl`). The mark follows the

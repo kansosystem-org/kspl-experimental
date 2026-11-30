@@ -136,7 +136,7 @@ priv fn normalize_all(files: List<|U8[]|>$@, use_fmt: Bool, arena: Arena$@): Lis
         wa.results = results
         worker_arenas.push(wa.worker_arena)
 
-        t: = thread.Thread.spawn<|Fmt_worker_args|>(fmt_worker_entry, wa)
+        t: = thread.Thread.spawn(fmt_worker_entry, wa)
             catch panic("failed to spawn fmt worker thread")
         threads.push(t)
     for i in Range.asc(threads.len)
@@ -204,9 +204,7 @@ priv fn repeats(recs: List<|Rec|>@, arena: Arena$@): List<|Bool|> //<
         sha256.write_hex(digest, U8$[]::hex)
         keyed.push(Digest_at::{ .hex = arena.dup_str(U8$[]::hex), .at = i })
         out.push(false)
-    sorted: = keyed.order_by(fn(left: Digest_at@, right: Digest_at@; ): I32 {
-        return left.hex.compare(right.hex);
-    }, arena)
+    sorted: = keyed.order_by(fn(left, right; ) { return left.hex.compare(right.hex) }, arena)
     for k in Range(1, sorted.len, 1)
         if sorted.get(k).hex.equals(sorted.get(k - 1).hex)
             out.set(sorted.get(k).at, true)

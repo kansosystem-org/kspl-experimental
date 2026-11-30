@@ -490,6 +490,8 @@ pub fn find(arena: Arena$@, want: Bool): Cell$@
 // EXPECT: [H0701] Function 'conditional_side'
 // EXPECT: [H0701] Function 'list_head'
 // EXPECT: [H0701] Function 'through_result'
+// EXPECT: [H0701] This anonymous function can return a null pointer
+// EXPECT-NOT: _anon_
 // EXPECT-NOT: Function 'kept_lent'
 // EXPECT-NOT: Function 'kept_after_stop'
 // EXPECT-NOT: Function 'kept_never_null'
@@ -515,6 +517,12 @@ pub fn through_result(want: Bool): Cell$@!Lost
   if !want
     throw .gone
   return null
+
+priv fn made_by(make: fn(want: Bool): Cell$@): Bool
+  return make(false) == null
+
+pub fn from_a_literal(): Bool
+  return made_by(fn(_want) { return null })
 
 priv fn fill(out: Cell$@$@, arena: Arena$@)
   out$ = arena.create(Cell::{ .v = 2, .next = null })

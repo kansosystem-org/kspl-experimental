@@ -317,7 +317,7 @@ priv fn check_mode_from_first_byte(dir: U8[], arena: Arena$@) //<
     w.path = fs.join(to, "key", arena)
     w.stop = thread.Atomic_sz(0)
     w.seen_bare = thread.Atomic_sz(0)
-    $t: = thread.Thread.spawn<|Mode_watch|>(tree_test_watch_mode, w) catch
+    $t: = thread.Thread.spawn(tree_test_watch_mode, w) catch
         panic("the watching thread must start")
     fs.copy_tree(from, to, fs.skip_none, arena) catch panic("the private file must copy")
     w.stop.store(1)

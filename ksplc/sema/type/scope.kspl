@@ -70,6 +70,11 @@ struct Sym_flags
         //< Whether a trait's default body copied into another file's impl names it
         //< The copy is written with that impl, so under `--split` a `priv` function it calls is
         //< called from another C file, and cannot be `static` (`gen/c/decl.kspl`).
+    is_lifted_literal: Bool //<
+        //< Whether it is an instance of a function the compiler lifted from a function literal
+        //< Only the place where the literal stands names such a function. So its instance stays
+        //< `static` under `--split`, as the function is when the literal writes every type
+        //< (`gen/c/decl.kspl`).
     is_export: Bool
     is_published_by_program: Bool //<
         //< Whether a file of this program publishes the C symbol that this `extern` brings in

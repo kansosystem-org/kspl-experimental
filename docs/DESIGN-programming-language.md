@@ -764,16 +764,23 @@ A closure lists the outer variables it uses after a `;`, with their types. It ca
 
 **An enclosing type argument reaches a closure, but not an anonymous function.** A closure's synthesized declarations copy across the ones its signature touches. See "A closure is synthesized as source for the same parser" in ksplc/docs/DESIGN-parse.md. An anonymous function is a function-pointer value, so the error asks for a capture list (the case `anon_fn_generic_param` in `ksplc/tests/negative/closure.kspl`).
 
-**Captures are typed because the environment is a struct, whose fields need types.** Inferring them would invert the phases: a struct's fields are resolved before the body's inference (`sema_body_infer.run`). Whether a type can be omitted differs by position:
+**The environment is a struct, whose fields need types, yet a capture's type can be left out** (`fn(x; limit) { … }`). The type left out is a type argument of the synthesized declarations, so no field waits for the body's inference. Whether a type can be omitted differs by position:
 
 | Position omitted | Possible | Reason |
 | :-- | :-- | :-- |
 | `return` (a tail expression) | Requires no information | Decided by syntax alone |
-| A capture's type | A route exists | Made a **type argument** of the synthesized declarations, it binds from the environment-building function's argument |
-| A parameter's or return's type | No route | It would need **a route back from the use site's expected type**, and there is none |
+| A capture's type | Yes | Made a **type argument** of the synthesized declarations, it takes the outer variable's type where the closure stands |
+| A parameter's or return's type | Yes, where the place states it | Made a **type argument** of the synthesized declarations, it takes the type the place expects ("Why a function literal can leave out its types") |
 | The capture list itself | Against the design | Made implicit, an expression's type would vary with its body, and whether it can go to C would vanish from the text |
 
-**A route existing is not a reason to take it.** Closures with captures are few, and omitting the types would save no lines. This is revisited only "when a caller needing captures appears" ("Whether a callback arrives as a function pointer or a `Callable`").
+**A capture writes its name, and its type only where the writer wants it shown.** The name is what the list is for: it tells the reader which outer variables the closure takes. The type repeated a declaration a few lines above, and a written one is still accepted and checked.
+
+* **The name is always written.** Made implicit, whether a function value can go to C would vanish from the text (the last row of the table).
+* **A `$` is still refused.** A capture is read-only whether or not its type is written.
+* **A fixed-length array is still captured as a slice bound first**, since no pointer to an array can be made. The refusal names the slice to bind.
+* **A capture is held by place either way.** Leaving the type out does not turn it into a copy.
+
+**What is given up**: the list no longer shows whether a capture is a value or a pointer the closure writes through. The reader finds that at the variable's declaration, or in the editor's hover.
 
 **Only one- and two-argument `Callable`s exist** (`std/lang.kspl`). With no variadic generics, `Callable` cannot take the argument count as a type argument. `std/seq` needs no more than two, so `Callable3` is not added on "it would be handy".
 
@@ -781,14 +788,37 @@ A closure lists the outer variables it uses after a `;`, with their types. It ca
 
 * **It cannot be carried out.** Where the writer decides the environment's lifetime, put the captures in a `struct` and pass that (docs/SPEC-programming-language.md appendix A).
 * **The call goes through a vtable**, one level more than a direct call.
-* **A closure cannot be captured.** Composition passes an argument instead (docs/SPEC-programming-language.md §8.1.3). The diagnostic says so, rather than naming `_anon_env_N` (`closure_capture_note` in `ksplc/sema/session/mismatch.kspl`).
+* **A closure cannot be captured.** Composition passes an argument instead (docs/SPEC-programming-language.md §8.1.3). The diagnostic says so, and names the closure by its `Callable`, not by `_anon_env_N` (`closure_capture_note` in `ksplc/sema/session/mismatch.kspl`).
 * **It cannot be placed at the top level**, even with zero captures, since the environment is a temporary on the caller's frame (`block_depth` in `ksplc/parse/desugar.kspl`). So a reused predicate cannot be named, while a function pointer can.
-* **Diagnostics can name synthesized declarations** (`_anon_env_N` / `_anon_env_new_N` / `_anon_env_v_N`), placed where the closure was written.
+* **Diagnostics can name synthesized declarations** (`_anon_env_new_N` / `_anon_env_v_N`), placed where the closure was written. A closure's own type (`_anon_env_N`) is shown as the `Callable` it conforms to, in a diagnostic and in the editor's hover.
 * **An outer name used in an anonymous function's body gives `undefined path or identifier`.** The diagnostic adds that capture is impossible (`append_anon_fn_capture_note` in `ksplc/sema/session/ctx.kspl`), worded in one place for both reporting points.
 
 **The notation does not collide with the function-pointer type.** They differ only in whether a body block follows, so one token of lookahead decides it.
 
 **The function-pointer type cannot be withdrawn.** It serves an `extern` signature, a hook in a `struct` field or global, and a context with no allocator. None has anywhere to put an environment ("The FFI boundary check looks inside the type").
+
+### Why a function literal can leave out its types
+
+**An anonymous function or a closure takes the types it leaves out from the place it is written in**: `xs.where(fn(x; n: I32) { return x$ > n })`. The parameter `pred: Callable1<|T@, Bool|>` already states them, so writing them again adds a second copy for the compiler to compare and nothing for the reader.
+
+* **It is the rule every literal follows.** A number, `null`, `.variant` and `::{ … }` take their type from their place. A function written where it is used is a literal too.
+* **A written type is kept and checked**, so the long form stays valid everywhere.
+* **A result left out is taken from the place too.** Where the place expects no function type it is `Void`, as a named function's is.
+
+**The formatter makes the short form save lines.** Inside a call's brackets, a body of one statement stays on the function's line where the line fits. While every body was laid out one statement a line, leaving the types out saved characters and no line. That was the ground for refusing it. The two rules are adopted together: neither pays alone.
+
+**Inference still runs one way in a generic call**, from the arguments to the call. The function waits until the other arguments have fixed its parameters' types. Its result is then an argument's type like any other, and can fix a type parameter: `xs.select(fn(x; ) { return I64::x })` fixes `U`.
+
+* **The arguments' order does not show.** The call is read in rounds. Each round types the functions whose parameters are fixed by then, and a function's result can fix the next one's parameter. A function written before the argument that fixes its parameter is typed the same.
+* **The body is read on a copy to find its result, and checked once, later, with every type known.** The copy is dropped, so no tree is typed twice.
+* **Two functions that each hang on the other's result are refused**, as is a body that shows no type (`return .none`). The message gives both ways out: the function's types, or the call's type arguments.
+
+**What is given up**:
+
+* **One function has two spellings**, with its types and without. The long form cannot be withdrawn: a place that expects no type needs it. `make lint` does not choose between them.
+* **The reader finds a parameter's type at the callee**, not at the function. The editor's hover shows the type found.
+* **A function bound to a name first is typed by a later line.** `over: = fn(x; floor)` takes its types from the first use of `over`, so the reader of the declaration looks down for them. Only the first use counts, and it must expect a function type. A call of the name, or no use at all, is refused with the name. That keeps the rule to one line, and keeps two uses from being weighed against each other.
+* **A mistake in the body is reported with the types found**, which the function does not show.
 
 ### Whether a callback arrives as a function pointer or a `Callable`
 
@@ -824,7 +854,7 @@ Keep hand-written loops in `ksplc`'s inner loops (tens of thousands of runs per 
 When the body runs to several lines, the closure is bound first:
 
 ```kspl
-over: = fn(x: I32; floor: I32): Bool
+over: = fn(x; floor)
     return x > floor
 big: = count_over(xs, over)
 ```
@@ -1255,6 +1285,8 @@ A `pub` function cannot return a `priv` type. Otherwise code outside the file wo
 Caution: **Mixing them makes a correct program fail to build only when the number of splits changes.** ARC's `retain` / `release` are `priv fn` in `std/refcount`, yet the compiler synthesizes their calls in the user's file. Mapped to `static`, they fail under `ksplc run`, which splits by core count, and pass as one unit.
 
 **A symbol is closed to its translation unit only when its name is unique within the file and not beyond it.** A method is unique through its type's FQN, which carries its file's path, and a generic's instance through its type arguments. The compiler rejects two files that add a same-named method to one type. **Decide together what makes a name unique and what closes a symbol** (Principle 6). `priv` loses nothing.
+
+**A function literal's lifted functions are closed, instance or not.** A literal that leaves out a type becomes a generic, and its instance has a program-wide name. Only the place where the literal stands names it, in the same file, so no other translation unit needs the symbol.
 
 **The check must change the number of splits and actually link and run** (`ksplc/tests/prog/split.kspl` and `ksplc/tests/suite/split_test.kspl`). A check reading the generated C lets this failure through.
 

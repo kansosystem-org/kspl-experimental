@@ -68,9 +68,7 @@ priv fn build_corpus(text: U8[], arena: Arena$@): List<|Word|> //<
         end: = pretokenizer.chunk_end(text, pos, .qwen2)
         chunks.push(text.sub(pos, end - pos))
         pos = end
-    sorted: = chunks.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, arena)
+    sorted: = chunks.order_by(fn(left, right; ) { return left.compare(right$) }, arena)
     $out: = List<|Word|>(arena)
     $at: Sz = 0
     for at < sorted.len

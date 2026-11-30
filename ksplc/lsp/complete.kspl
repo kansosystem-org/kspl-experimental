@@ -323,9 +323,7 @@ fn handle_completion(state: Doc_state$@, swapped: Swapped, id_val: json.Value, a
     else
         picks_in_scope(state, path, mark, swapped, out@)
     // By name; picks of one name keep the order they were found in.
-    $sorted: = out.order_by(fn(left: Pick@, right: Pick@; ): I32 {
-        return left.name.compare(right.name);
-    }, arena)
+    $sorted: = out.order_by(fn(left, right; ) { return left.name.compare(right.name) }, arena)
     send_picks(state, sorted@, id_val, arena)
 
 priv fn picks_of_receiver(ctx: Sema_ctx$@, recv: lsp_nav.Dot_receiver, prefix: U8[],

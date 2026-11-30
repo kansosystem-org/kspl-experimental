@@ -110,9 +110,7 @@ priv fn compilers(arena: Arena$@): List<|Cc|> //<
         case .none
             continue
         case .some(cc)
-            if !found.any(fn(known: Cc@; cc: Cc): Bool {
-                return known.id.equals(cc.id);
-            })
+            if !found.any(fn(known; cc) { return known.id.equals(cc.id) })
                 found.push(cc)
     return found
 
@@ -120,9 +118,7 @@ priv fn check_families(ccs: List<|Cc|>@, arena: Arena$@) //<
     //< Says which family no compiler found belongs to: a failure where both are required
     //< The `SKIP` reason is the one `tools/ci_gates.kspl` expects on a platform holding one alone.
     for fam in FAMILIES
-        if ccs.any(fn(cc: Cc@; fam: U8[]): Bool {
-            return cc.family.equals(fam);
-        })
+        if ccs.any(fn(cc; fam) { return cc.family.equals(fam) })
             continue
         name: = arena.text().s("the generated C under \{fam\}").take()
         why: = arena.text().s("only one of the two C compilers is installed (no \{fam\} starts)")
@@ -132,9 +128,7 @@ priv fn check_families(ccs: List<|Cc|>@, arena: Arena$@) //<
 priv fn warning_lines(out: U8[], arena: Arena$@): List<|U8[]|> //<
     //< Collects only the warning lines
     lines: = out.lines(arena)
-    return lines.where(fn(ln: U8[]@; ): Bool {
-        return ln.find_str(": warning:").is_some();
-    }).to_list(arena)
+    return lines.where(fn(ln; ) { return ln.find_str(": warning:").is_some() }).to_list(arena)
 
 priv fn builtin_slice(gen: U8[]): U8[] //<
     //< The first name of the built-in slice type in the generated C (`kspl_I32_Slice`), or empty

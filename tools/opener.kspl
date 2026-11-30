@@ -527,7 +527,7 @@ fn open_or_start( //< finds the server for `root` in the note, or starts one and
                 \{where.state\}\n")
         return Opened::{ .url = url, .log = log, .child = .some(child) }
     defer $note: = Str()
-    live: = fn(address: U8[]; ): Bool
+    live: = fn(address; )
         return url_answers(address)
     aim.write_owned(where.state, aim.state_text(url, root, had_body, live, note@)) catch
         io.err().s("\{sys.program_name()\}: cannot write the note: \{where.state\}\n")

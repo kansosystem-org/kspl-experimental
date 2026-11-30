@@ -3,12 +3,13 @@
 //< arguments and register the instance; an instance already made is returned as it is. The
 //< instance's method table and trait conformance are queued (`sema/decl/mono_queue.kspl`), and
 //< the copied tree is rewritten by `sema/decl/subst.kspl`.
-import "ksplc/base/ast" { Ast_node, is_anon_env_type }
+import "ksplc/base/ast" { Ast_node, is_anon_env_type, is_anon_fn_name, is_lifted_fn_name }
 import "ksplc/base/ast_ext" as base_ast_ext
 import "ksplc/base/ast_place" as _base_ast_place // `is_const_gen_param`
 import "ksplc/base/ast_spell" as base_ast_spell
 import "ksplc/base/core" as base_core
 import "ksplc/base/mangle" as base_mangle
+import "ksplc/base/stats" as base_stats
 import "ksplc/sema/decl/access" as sema_decl_access
 import "ksplc/sema/decl/eval" as sema_decl_eval
 import "ksplc/sema/decl/mono_name" as sema_decl_mono_name
@@ -387,7 +388,7 @@ impl Sema_ctx
         // in the impl's file.
         entry_file: = r.file_name
         defer r.set_current_file(entry_file)
-        for generic_impl in r.generics.impls
+        for generic_impl in r.generic_impls_for(inst.template)
             if r.has_failed_constraint(inst_name)
                 break
             if !r.generic_impl_applies(generic_impl, inst)
@@ -416,6 +417,26 @@ impl Sema_ctx
                     if trait_tmpl.ends_with("Index_place")
                         r.reject_const_index_place(target_id, inst_trait)
 
+    fn param_type_with(r: Self$@, fi: Fn_instance, tmpl: Ast_node$@, own_args: I32[],
+        written: Ast_node$@): I32 //<
+            //< The type `written` names with the template's own type parameters bound to own_args
+            //< `written` is one parameter's type in the template tmpl. **A copy of it is
+            //< resolved**, so the template's node keeps no type of one instance. The owner's
+            //< parameters are bound as instantiate_fn binds them. Unknown where it does not
+            //< resolve.
+        backup: = r.backup_mono_state()
+        r.set_current_file(tmpl.loc.file())
+        if inst: = r.env.instance_of(fi.owner)
+            if impl_node: = r.generics.method_impls.get(Sz::tmpl)
+                r.bind_impl_params(impl_node, inst.args)
+            r.fn_ctx.impl_name = r.env.get_str(fi.owner)
+        r.bind_generic_args(tmpl.find_child(.k_type_gen_params), own_args, false)
+        copy: = written.clone()
+        copy.replace_type_vars(r)
+        id: = copy.resolve_type(r) catch I32::sema_type_env.Builtin_type_id.unknown
+        r.restore_mono_state(backup@)
+        return id
+
     priv fn bind_impl_params(r: Self$@, impl_node: Ast_node$@, type_args: I32[]) //<
         //< Binds an impl's own type parameters to the arguments of the instance it attaches to
         //< The caller removes the bindings (restore_mono_state, or a truncate of generics.args).
@@ -424,26 +445,43 @@ impl Sema_ctx
 
     priv fn generic_impl_applies(r: Self$@, generic_impl: Ast_node$@,
         inst: sema_type_env.Instance): Bool //<
-            //< Whether a generic impl covers the instance inst
-            //< Its target must name inst's template, and its marks must accept inst's arguments
-            //< (impl_target_rejects in mono_target.kspl). Otherwise a mutable-only impl's methods
-            //< and trait reach the immutable instance.
+            //< Whether a generic impl whose target names inst's template covers the instance
+            //< Its marks must accept inst's arguments (impl_target_rejects in mono_target.kspl).
+            //< Otherwise a mutable-only impl's methods and trait reach the immutable instance.
+            //< generic_impls_for gives the impls of that template.
         target_node: = generic_impl.get_decl_type_node()
         if target_node == null
             return false
         defer $raw_target_type: = target_node.extract_type_name()
-        // Resolve the FQN in the impl block's file, or another file's impl resolves without its
-        // import table.
-        prev_file: = r.file_name
-        r.set_current_file(generic_impl.loc.file())
-        target_fqn: = r.impl_target_fqn(generic_impl)
-        r.set_current_file(prev_file)
-        if !target_fqn.equals(inst.template)
-            return false
         // The variances are kept under the generic base's name; the instance's name finds none.
         variances: = r.env.variance_masks.get(inst.template).unwrap_or(0)
         return !sema_decl_mono_target.impl_target_rejects(r, generic_impl,
             raw_target_type.slice(), inst.args, variances)
+
+    priv fn generic_impls_for(r: Self$@, template: U8[]): Ast_node$@[] //<
+        //< The generic impls whose target names template, in the order they were registered
+        //< **Each impl's target is read once, into an index by its name.** Every instance of a
+        //< generic type asked every generic impl before, resolving the name each time. A closure
+        //< that leaves out types adds one generic impl: 2,000 of them took 23 seconds.
+        g: = r.generics@
+        prev_file: = r.file_name
+        for g.impls_indexed < g.impls.len
+            generic_impl: = g.impls.get(g.impls_indexed)
+            g.impls_indexed += 1
+            // Resolve the FQN in the impl block's file, or another file's impl resolves without
+            // its import table.
+            r.set_current_file(generic_impl.loc.file())
+            target: = base_core.arena.dup_str(r.impl_target_fqn(generic_impl))
+            $same: = g.impls_by_target.get(target).unwrap_or(null)
+            if same == null
+                same = List<|Ast_node$@|>.create(base_core.arena)
+                g.impls_by_target.set(target, same)
+            same.push(generic_impl)
+        r.set_current_file(prev_file)
+        found: = g.impls_by_target.get(template).unwrap_or(null)
+        handed: = found.slice() if found != null else Ast_node$@[]::{}
+        base_stats.impl_reads.note(handed.len)
+        return handed
 
     fn instantiate_generic_methods(r: Self$@, type_id: I32, inst: sema_type_env.Instance,
         site: Ast_node$@): Void!Sema_error //<
@@ -453,7 +491,7 @@ impl Sema_ctx
         real_id: = r.env.get_real_type(type_id)
         t_entry: = r.env.id_to_type.get(real_id)
         // A defer fires on a continue too.
-        for generic_impl in r.generics.impls
+        for generic_impl in r.generic_impls_for(inst.template)
             if !r.generic_impl_applies(generic_impl, inst)
                 continue
             impl_gen_params: = generic_impl.find_child(.k_type_gen_params)
@@ -620,6 +658,7 @@ impl Sema_ctx
         sym.vis = inst_node.get_visibility()
         sym.flags.is_method = is_method
         sym.flags.is_generated_instance = true
+        sym.flags.is_lifted_literal = is_lifted_fn_name(fn_method_name(fi))
         sym.flags.is_global = true
         inst_node.sym_ptr = Void$@::sym
 
@@ -657,8 +696,12 @@ impl Sema_ctx
         if !skip_infer
             // Only queued on pending: inferring under the caller's symtab scopes and fn_ctx would
             // break. So infer.kspl's worklist loop infers it after resetting the scopes.
-            r.queue_fn_body(inst_node, base_core.arena.dup_str(impl_name_val), chain_depth,
-                r.env.display_key(full_inst_name.slice()), r.generics.inst_site)
+            // An anonymous function's body is part of the function that writes it, as a closure's.
+            shown: =
+                ("" if is_anon_fn_name(fn_method_name(fi))
+                else r.env.display_key(full_inst_name.slice()))
+            r.queue_fn_body(inst_node, base_core.arena.dup_str(impl_name_val), chain_depth, shown,
+                r.generics.inst_site)
 
         r.restore_mono_state(backup@)
 

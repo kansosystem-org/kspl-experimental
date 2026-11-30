@@ -138,6 +138,9 @@ struct Formatter
         //< value needs go into the text, and it is formatted again (`with_parens` below), as the
         //< imports' reordering does.
     postfix_mark_next: Bool //< whether the next token is a postfix `!` (set by its parent node)
+    lit_body_next: Bool //< whether the block written next is a function literal's body
+    bare_stmt_end: Bool //<
+        //< Whether a statement's `;` is left out: inside a function literal's body kept on its line
     too_deep: Bool //<
         //< Set when format_internal's recursion goes past max_fmt_depth below
         //< **The caller checks it before writing back (--in-place)**, or the source file is
@@ -197,10 +200,11 @@ impl Formatter
             .src = src, .last_offset = 0, .last_char = '\n', .last_text = Str(), .code_end = 0,
             .suppress_nl_depth = 0, .pending_seg_len = 0, .pending_dot_break_ok = false,
             .link_next = false, .stmt_start = false, .too_deep = false, .postfix_mark_next = false,
-            .from_layout = from_layout, .paren_depth = 0, .open_brackets = 0,
-            .paren_indent_level = 0, .line_indent = 0, .line_wrapped = false, .summary_cont_col = 0,
-            .summary_run_open = false, .summary_said = false, .summary_last = false,
-            .ternary_depth = -1, .ternary_broke = false, .block_on_one_line = false,
+            .lit_body_next = false, .bare_stmt_end = false, .from_layout = from_layout,
+            .paren_depth = 0, .open_brackets = 0, .paren_indent_level = 0, .line_indent = 0,
+            .line_wrapped = false, .summary_cont_col = 0, .summary_run_open = false,
+            .summary_said = false, .summary_last = false, .ternary_depth = -1,
+            .ternary_broke = false, .block_on_one_line = false,
             .paren_spans = List<|Sz|>(null),
             .flags = Fmt_flags::{
             .is_line_start = true,
@@ -669,6 +673,21 @@ impl Formatter
             shape.force_multiline = true
         return shape
 
+    priv fn body_fits_line(r: Self@, body: Body_scan): Bool //<
+        //< Whether a function literal's body is written on the literal's line
+        //< It is where the body is one statement inside a bracket, with no block, comment or
+        //< line break of its own, and the line stays within the width with what follows its `}`.
+        //< **That tail is read from the source's line**: it follows the `}` in both layouts, so
+        //< a body already on one line does not move.
+        if r.open_brackets == 0 || body.body_count != 1 || !brace_span_ok(body) ||
+            fmt_source.has_comment_in(r.src, body.open_brace_off, body.close_brace_off) ||
+            body.body_inner.breaks_lines()
+            return false
+        end_mark: Sz = 1 if body.body_inner.has_literal_child(";") else 0
+        width: = body.body_inner.printed_width(r.src) - end_mark
+        tail: = fmt_source.kept_after(r.src, body.close_brace_off + 1)
+        return r.current_col + width + 5 + tail.len <= r.config.column_limit
+
     priv fn format_internal(r: Self$@, node: Ast_node$@, no_space_mode: Bool, depth: Sz)
         if node == null
             return
@@ -699,7 +718,14 @@ impl Formatter
 
         body: = scan_body(node)
         is_extern: = kind_id == .k_top_level_item && node.has_literal_child("{")
-        shape: = r.brace_shape(node, body, fmt_kinds.rules.is_block(kind_id) || is_extern)
+        $shape: = r.brace_shape(node, body, fmt_kinds.rules.is_block(kind_id) || is_extern)
+        // **A function literal's one-statement body stays on its line where it fits**, as an
+        // empty block does: `xs.where(fn(x; n: I32) { return x > n })`.
+        on_one_line: = kind_id == .k_stmt_block && r.lit_body_next && r.body_fits_line(body)
+        r.lit_body_next = false
+        if on_one_line
+            shape = Brace_shape::{ .is_block = false, .is_brace_container = true,
+                .force_multiline = false }
         my_list_suppress: = fmt_kinds.rules.is_list(kind_id) && !shape.force_multiline
         if my_list_suppress
             r.suppress_nl_depth += 1
@@ -712,7 +738,10 @@ impl Formatter
             r.write_token(node, my_no_space)
             return
 
+        was_bare: = r.bare_stmt_end
+        r.bare_stmt_end = on_one_line || (was_bare && kind_id != .k_stmt_block)
         r.format_children(node, body, shape, my_no_space, depth)
+        r.bare_stmt_end = was_bare
 
         if kind_id == .k_stmt_block
             r.block_on_one_line = !shape.is_block
@@ -796,7 +825,7 @@ impl Formatter
                 r.open_brackets == 0 && r.suppress_nl_depth == 0 &&
                 ((is_block && body.body_count > 0 && (is_block_open || is_block_close)) ||
                 ends_stmt)
-            if hide
+            if hide || (ends_stmt && r.bare_stmt_end)
                 // Caution: **Write the trivia before skipping.** A comment right before the hidden
                 // mark is the author's. Skipping the token alone moves the reading position
                 // past it, so it is silently lost.
@@ -805,6 +834,7 @@ impl Formatter
             else
                 if child.kind_id == .k_stmt_block
                     r.block_head_col = r.head_col if r.head_col >= 0 else r.line_indent
+                    r.lit_body_next = kind_id == .k_expr_fn_lit
                 r.format_internal(child, my_no_space, depth + 1)
             r.count_bracket(child)
             // **The `}` lines up with the heading's line**, so the columns the block added drop

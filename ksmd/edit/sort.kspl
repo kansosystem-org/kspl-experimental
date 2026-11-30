@@ -46,7 +46,7 @@ fn sort_rows(doc: Document$@, table: Sz, keys: List<|Sort_key|>@, descending: Bo
     if keys.len != t.rows.len
         throw .outside
     at: = Positions(doc, arena)
-    sorted: = keys.order_by(fn(left: Sort_key@, right: Sort_key@; descending: Bool): I32 {
+    sorted: = keys.order_by(fn(left, right; descending) {
         return compare_keys(left, right, descending);
     }, arena)
     columns: = t.columns.len

@@ -222,9 +222,8 @@ priv fn train(corpus: U8[], at: Paths, plan: Schedule, updater: ai_optim.Updater
             batch.out.push(ai_model.Seq_grads<|F32|>::{})
         $running: = List<|thread.Thread|>(work)
         for t in Range(1, threads, 1)
-            started: =
-                thread.Thread.spawn<|Worker|>(fim_worker, workers[t]@) catch
-                    panic("code_complete: a training thread cannot be started")
+            started: = thread.Thread.spawn(fim_worker, workers[t]@) catch
+                panic("code_complete: a training thread cannot be started")
             running.push(started)
         fim_worker(workers[0]@) // this thread is the first worker
         for t in Range.asc(running.len)

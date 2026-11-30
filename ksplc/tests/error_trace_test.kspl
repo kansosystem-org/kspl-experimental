@@ -64,8 +64,7 @@ fn test_error_trace_per_thread()
     verdict.start("[trace] another thread's failure does not overwrite this thread's route test...")
     level3() catch {}
     $theirs: I32 = -1
-    $t: = thread.Thread.spawn<|I32|>(trace_on_other_thread, theirs@)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(trace_on_other_thread, theirs@) catch panic("thread spawn failed")
     t.free()
     mine: = kspl_error_trace_depth()
     assert(theirs == 3, "the other thread records its own chain of three")

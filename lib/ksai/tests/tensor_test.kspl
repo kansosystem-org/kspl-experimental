@@ -372,14 +372,14 @@ fn test_safetensors_refuses_a_mismatch(arena: Arena$@) //<
     $dst: = Tensor<|F32|>(Sz[]::other_shape, arena)
     dst.fill(F32::7.0)
     $refused: = false
-    loaded.map_into<|F32|>("w", dst@, arena) catch
+    loaded.map_into("w", dst@, arena) catch
         refused = true
     assert(refused, "a tensor whose shape differs from the destination must be refused")
     assert((dst.data + 0)$ == F32::7.0, "a refused mapping must leave the destination alone")
 
     // The same shape gets through (so the rejection above is not "it always rejects").
     $ok_dst: = Tensor<|F32|>(Sz[]::src_shape, arena)
-    loaded.map_into<|F32|>("w", ok_dst@, arena)
+    loaded.map_into("w", ok_dst@, arena)
         catch panic("map_into must accept a tensor whose shape matches the destination")
     assert((ok_dst.data + 0)$ == F32::1.0, "an accepted mapping must point at the file's data")
 

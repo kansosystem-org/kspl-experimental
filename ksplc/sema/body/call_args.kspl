@@ -16,6 +16,7 @@ import "ksplc/sema/body/coerce" as sema_body_coerce
 import "ksplc/sema/body/expr" as sema_body_expr
 import "ksplc/sema/body/lint_stmt" as sema_body_lint_stmt
 import "ksplc/sema/body/literal" as sema_body_literal
+import "ksplc/sema/body/short_fn" as sema_body_short_fn
 import "ksplc/sema/decl/resolve" as sema_decl_resolve
 import "ksplc/sema/session/c_boundary" as sema_session_c_boundary
 import "ksplc/sema/session/ctx" { Sema_ctx, Sema_error }
@@ -43,6 +44,11 @@ fn check_args_against_instance(ctx: Sema_ctx$@, args_node: Ast_node@, inst_node:
         p_id: = p_type_node.resolve_type_in_own_file(ctx) catch 0
         if p_id == 0 || sema_type_env.is_unknown(p_id)
             continue
+        // **An argument that takes its type from its place was not read before the instance**
+        // (infer_call_args): its type comes from this parameter's.
+        if sema_body_short_fn.waits_for_instance(ctx, arg_node)
+            sema_body_short_fn.note_waited(ctx, arg_node)
+            arg_node.infer_expr(ctx, p_id) catch {}
         a_id: = arg_node.type_id
         if a_id == 0 || sema_type_env.is_unknown(a_id)
             continue
@@ -65,7 +71,8 @@ fn check_args_against_instance(ctx: Sema_ctx$@, args_node: Ast_node@, inst_node:
             continue
         // apply_type_coercion inserts the conversions it allows (widening, an upcast, a Result
         // wrap) and anything else is reported, as on the non-generic route.
-        if arg_node.apply_type_coercion(ctx, a_id, p_id) == p_id
+        got_id: = arg_node.apply_type_coercion(ctx, a_id, p_id)
+        if sema_body_coerce.as_place_names(ctx, got_id, p_id) == p_id
             continue
         ctx.report_type_mismatch(arg_node, p_id, a_id)
 fn infer_value_call_args(ctx: Sema_ctx$@, call_node: Ast_node$@, args_node: Ast_node$@,
@@ -176,6 +183,10 @@ fn infer_call_args(ctx: Sema_ctx$@, args_node: Ast_node$@, def_node: Ast_node$@,
                 expected_arg_id = param_type_node.resolve_type_in_own_file(ctx)!
         else
             in_tail = is_variadic
+        // An argument that takes its type from its place waits for the instance's parameter
+        // (check_args_against_instance).
+        if is_generic_call && sema_body_short_fn.waits_for_instance(ctx, arg_node)
+            continue
 
         eval_id: =
             infer_arg(ctx, arg_node, expected_arg_id,

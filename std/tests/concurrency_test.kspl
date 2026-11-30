@@ -37,19 +37,14 @@ fn test_thread_spawn_join()
 
     // 1. The argument reaches the thread, and what it writes there is seen once free() waited
     $marker: I32 = 42
-    $t0: = thread.Thread.spawn<|I32|>(thread_test_double, marker@)
-        catch panic("thread spawn failed")
+    $t0: = thread.Thread.spawn(thread_test_double, marker@) catch panic("thread spawn failed")
     t0.free()
     assert(marker == 84, "free() must wait until the thread has written its result")
 
     // 2. Two threads each add 1000 times while protecting the counter with the same Mutex<|I32|>
     defer $mx: = thread.Mutex<|I32|>(0) catch panic("mutex create failed")
-    $t1: =
-        thread.Thread.spawn<|thread.Mutex<|I32|>|>(thread_test_increment, mx@)
-        catch panic("thread spawn failed")
-    $t2: =
-        thread.Thread.spawn<|thread.Mutex<|I32|>|>(thread_test_increment, mx@)
-        catch panic("thread spawn failed")
+    $t1: = thread.Thread.spawn(thread_test_increment, mx@) catch panic("thread spawn failed")
+    $t2: = thread.Thread.spawn(thread_test_increment, mx@) catch panic("thread spawn failed")
     t1.free()
     t2.free()
 
@@ -84,8 +79,8 @@ fn test_arc_shares_through_mutex_and_atomic()
     total: = thread.Mutex<|I64|>(0) catch panic("mutex create failed")
     $shared: =
         Arc<|Arc_shared|>(Arc_shared::{ .total = total, .hits = thread.Atomic_sz(0) })
-    $t1: = thread.Thread.spawn<|Arc<|Arc_shared|>|>(arc_test_add, shared@) catch panic("spawn")
-    $t2: = thread.Thread.spawn<|Arc<|Arc_shared|>|>(arc_test_add, shared@) catch panic("spawn")
+    $t1: = thread.Thread.spawn(arc_test_add, shared@) catch panic("spawn")
+    $t2: = thread.Thread.spawn(arc_test_add, shared@) catch panic("spawn")
     t1.free()
     t2.free()
     s: = shared.get()
@@ -130,10 +125,8 @@ fn test_atomic_and_cond_var()
     // 2. Two threads add 20000 times in total to the same counter, with no lock
     ctx: = mem.new(Atomic_test_ctx::{})
     ctx.counter = thread.Atomic_sz(0)
-    $t1: = thread.Thread.spawn<|Atomic_test_ctx|>(atomic_test_worker, ctx)
-        catch panic("thread spawn failed")
-    $t2: = thread.Thread.spawn<|Atomic_test_ctx|>(atomic_test_worker, ctx)
-        catch panic("thread spawn failed")
+    $t1: = thread.Thread.spawn(atomic_test_worker, ctx) catch panic("thread spawn failed")
+    $t2: = thread.Thread.spawn(atomic_test_worker, ctx) catch panic("thread spawn failed")
     t1.free()
     t2.free()
     counter_total: = ctx.counter.load()
@@ -214,7 +207,7 @@ fn test_cond_var_broadcast_and_wait_for()
     // Every waiter wakes on one broadcast.
     defer $ts: = List<|thread.Thread|>(null)
     for _i in Range.asc(GATE_WAITERS)
-        ts.push(thread.Thread.spawn<|Gate_ctx|>(gate_waiter, ctx@) catch panic("spawn failed"))
+        ts.push(thread.Thread.spawn(gate_waiter, ctx@) catch panic("spawn failed"))
     for
         w: = ctx.mx.lock()
         all_in: = w.waiting == GATE_WAITERS
@@ -276,9 +269,7 @@ fn test_spawn_from_threads(ksplc: U8[]) //<
     ctx.ksplc = ksplc
     ctx.asked = thread.Atomic_sz(0)
     ctx.stop = thread.Atomic_sz(0)
-    $t: =
-        thread.Thread.spawn<|Lingering_ctx|>(concurrency_start_lingering, ctx)
-        catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(concurrency_start_lingering, ctx) catch panic("thread spawn failed")
     $held: = false
     for i in Range.asc(PAIRED_STARTS)
         ctx.asked.store(i + 1)
@@ -350,7 +341,7 @@ fn test_file_lock()
     again.free()
     $h: = Holder::{ .path = path, .holding = thread.Atomic_sz(0),
         .let_go = thread.Atomic_sz(0) }
-    $t: = thread.Thread.spawn<|Holder|>(lock_test_hold, h@) catch panic("the holder must start")
+    $t: = thread.Thread.spawn(lock_test_hold, h@) catch panic("the holder must start")
     for h.holding.load() == 0
         sys.sleep_ms(5)
     $waited: = fs.File_lock.take(path) catch panic("take must get the lock once it is let go")
@@ -387,7 +378,7 @@ extern fn foreign_unlock(mutex: thread.Mutex<|I32|>$@): Void$@
 fn main()
   $m: = thread.Mutex<|I32|>(0) catch panic("the mutex must be created")
   _v: = m.lock()
-  $t: = thread.Thread.spawn<|thread.Mutex<|I32|>|>(foreign_unlock, m@) catch panic("must start")
+  $t: = thread.Thread.spawn(foreign_unlock, m@) catch panic("must start")
   t.free()
   m.unlock()
 """
@@ -403,7 +394,7 @@ extern fn forget_unlock(mutex: thread.Mutex<|I32|>$@): Void$@
 
 fn main()
   $m: = thread.Mutex<|I32|>(0) catch panic("the mutex must be created")
-  $t: = thread.Thread.spawn<|thread.Mutex<|I32|>|>(forget_unlock, m@) catch panic("must start")
+  $t: = thread.Thread.spawn(forget_unlock, m@) catch panic("must start")
   t.free()
 """
 
@@ -467,7 +458,7 @@ fn main()
   cv: = thread.Cond_var() catch panic("the condition variable must be created")
   $p: = Pair::{ .m = m, .cv = cv }
   _v: = p.m.lock()
-  $t: = thread.Thread.spawn<|Pair|>(foreign_signal, p@) catch panic("must start")
+  $t: = thread.Thread.spawn(foreign_signal, p@) catch panic("must start")
   t.free()
   p.m.unlock()
 """
@@ -540,7 +531,7 @@ extern fn stack_test_walk(arg: Sz$@): Void$@
 fn test_stack_limit_on_a_thread()
     verdict.start("[Stack] a walk that looks stops before a thread's own stack runs out...")
     $levels: Sz = 0
-    $t: = thread.Thread.spawn<|Sz|>(stack_test_walk, levels@) catch panic("thread spawn failed")
+    $t: = thread.Thread.spawn(stack_test_walk, levels@) catch panic("thread spawn failed")
     t.free()
     assert(levels > FLOOR_LEVELS, "on a thread too the walk goes deeper than a thousand levels")
     verdict.pass("")
@@ -647,7 +638,7 @@ extern fn env_test_idle(flag: I32$@): Void$@
 
 fn main()
   $n: I32 = 0
-  defer $_t: = thread.Thread.spawn<|I32|>(env_test_idle, n@) catch panic("spawn")
+  defer $_t: = thread.Thread.spawn(env_test_idle, n@) catch panic("spawn")
   sys.set_env("KSPL_ENV_WITH_THREAD", "1") catch panic("set_env")
 """
 
@@ -662,7 +653,7 @@ extern fn env_test_set(flag: I32$@): Void$@
 
 fn main()
   $n: I32 = 0
-  defer $_t: = thread.Thread.spawn<|I32|>(env_test_set, n@) catch panic("spawn")
+  defer $_t: = thread.Thread.spawn(env_test_set, n@) catch panic("spawn")
 """
 
 priv const ENV_IN_THREAD_RUNS: Sz = 20 //< the runs of that child; each must stop
@@ -683,7 +674,7 @@ fn test_env_waits_for_threads(ksplc: U8[], arena: Arena$@) //< ksplc runs the ch
         assert(sys_test.stops_with(own, "a thread started with Thread.spawn still runs", arena),
             "set_env in a thread just started must stop the program too")
     $n: I32 = 0
-    $t: = thread.Thread.spawn<|I32|>(env_test_idle, n@) catch panic("spawn")
+    $t: = thread.Thread.spawn(env_test_idle, n@) catch panic("spawn")
     t.free()
     sys.set_env("KSPL_ENV_AFTER_THREAD", "1") catch panic("set_env after free must succeed")
     sys.unset_env("KSPL_ENV_AFTER_THREAD") catch panic("unset_env after free must succeed")

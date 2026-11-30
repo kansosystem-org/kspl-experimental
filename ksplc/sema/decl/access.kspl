@@ -745,6 +745,13 @@ impl Sema_ctx
             return ""
         return r.fn_ctx.decl.loc.file()
 
+    fn note_use_in_copied_body(r: Self@, sym: Sema_symbol$@) //<
+        //< Records on sym that a copied default body names it, where one is analysed now
+        //< Caution: **Call it for a generic's instance too** (`../body/call.kspl`). An instance is
+        //< not looked up by its name, so check_visibility_and_mark_used never sees it.
+        if sym != null && r.copied_body_file().len > 0
+            sym.flags.is_used_by_copied_body = true
+
     priv fn outermost_instance_file(r: Self@): U8[] //<
         //< The file of the call or type that started the chain of instantiations being analysed
         //< Empty outside a generic's instance (the chain is the one instance_notes in
@@ -887,8 +894,7 @@ impl Sema_ctx
     fn check_visibility_and_mark_used(r: Self$@, sym: Sema_symbol$@, loc: Ast_node$@)
         defined_in: = sym.get_defined_in()
         if defined_in.len == 0 || defined_in.equals(r.file_name)
-            if r.copied_body_file().len > 0
-                sym.flags.is_used_by_copied_body = true
+            r.note_use_in_copied_body(sym)
             return
         if r.is_exempt_generic_reference(sym, defined_in)
             return

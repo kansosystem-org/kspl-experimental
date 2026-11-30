@@ -408,8 +408,7 @@ priv fn attend_heads<|T|>(arg: Void$@, first: Sz, last: Sz) //< key heads [first
                 k_row: = j.k + t * kv_dim + ko
                 for g in Range.asc(j.groups)
                     h: = heads + g
-                    dot: = tensor.dot_lanes<|T|>(j.q + s * q_dim + h * j.head_dim, k_row,
-                        j.head_dim)
+                    dot: = tensor.dot_lanes(j.q + s * q_dim + h * j.head_dim, k_row, j.head_dim)
                     (j.scores + h * j.seen + t)$ = dot * j.scale
             for g in Range.asc(j.groups)
                 sc: = j.scores + (heads + g) * j.seen
@@ -417,7 +416,7 @@ priv fn attend_heads<|T|>(arg: Void$@, first: Sz, last: Sz) //< key heads [first
                 for t in Range.asc(n)
                     if t == 0 || (sc + t)$ > max_val
                         max_val = (sc + t)$
-                exp_row<|T|>(sc, n, max_val)
+                exp_row(sc, n, max_val)
                 // As llama.cpp's softmax: the sum in F64, its reciprocal rounded once to `T`.
                 $sum_exp: F64 = 0.0
                 for t in Range.asc(n)

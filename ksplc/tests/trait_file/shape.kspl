@@ -82,6 +82,19 @@ priv fn far_step(): I32 //< a function only this file can name
 priv fn far_scale(): I32 //< `../trait_test.kspl` declares a `far_scale` of its own, a text
     return 10
 
+priv fn far_apply(func: fn(item: I32): I32, value: I32): I32 //< it calls a function value
+    return func(value)
+
+priv fn far_call(func: Callable1<|I32, I32|>, value: I32): I32 //< it calls a closure
+    return func.call(value)
+
+priv fn far_each<|T|>(func: Callable1<|T, T|>, value: T): T
+    return func.call(value)
+
+fn far_kept<|T|>(value: T): T //< a generic whose closures another file's call instantiates
+    kept: = far_each(fn(item; ) { return item }, value)
+    return far_each(fn(item: T; ): T { return item }, kept)
+
 trait Far_shape //< each default body names something the implementing file cannot
     fn area(r: Self): I32
 
@@ -103,3 +116,14 @@ trait Far_shape //< each default body names something the implementing file cann
 
     fn stepper(_r: Self): fn(): I32 //< a `priv` function as a value
         return far_step
+
+    fn doubled(r: Self): I32 //< a function literal that leaves out its types
+        return far_apply(fn(item) { return item * 2 }, r.area())
+
+    fn raised(r: Self): I32 //< a closure that leaves out its types, with a capture
+        base: = r.area()
+        return far_call(fn(item; base) { return item + base }, far_step())
+
+    fn lowered(r: Self): I32 //< a closure that writes every type
+        base: = r.area()
+        return far_call(fn(item: I32; base: I32): I32 { return base - item }, far_step())

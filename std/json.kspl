@@ -372,7 +372,7 @@ priv fn first_repeat(keys: List<|Key_at|>@, arena: Arena$@): Sz //<
     //< takes part**, so keys chosen to collide cost the same O(n log n) as any others. The sort
     //< works in the parse's arena and rewinds it, since freestanding code has no heap.
     defer $work: = mem.scratch(arena)
-    sorted: = keys.order_by(fn(left: Key_at@, right: Key_at@; ): I32 {
+    sorted: = keys.order_by(fn(left, right; ) {
         c: = left.key.compare(right.key);
         return c if c != 0
             else (0 if left.at == right.at else (-1 if left.at < right.at else 1));

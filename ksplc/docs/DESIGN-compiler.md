@@ -144,6 +144,7 @@ Caution: **Do not compare the sizes as a ratio.** A ratio to a baseline lets one
 | :-- | :-- | :-- |
 | `[KSPEG Rule]` | how often the parser tries each grammar rule, and how each try ends | "What each rule takes (`--stats`'s `[KSPEG Rule]`)" in [`DESIGN-parse.md`](DESIGN-parse.md) |
 | `[Sema Body]` | the declarations Sema spent the most time on, and how often each was instantiated | "Profiling where Sema's time goes" in [`DESIGN-sema.md`](DESIGN-sema.md) |
+| `[Short Fn]` | how many function literals leave out a type, how each was typed, and what the readings of their bodies cost | below |
 | `[Layer]`, `[Overall]` | time and memory per stage, and the summary | below |
 
 **The report prints only what helps to tune the compiler.** Each choice below keeps a reader from studying a line that cannot lead to a fix:
@@ -153,6 +154,25 @@ Caution: **Do not compare the sizes as a ratio.** A ratio to a baseline lets one
 * **A part of a stage that took under 1 ms is left out**, such as `Constraints` or `AST Norm` on a warm run. `Other` prints once it reaches the same 5% of the time or of the arena.
 
 **`[AST Cache]` shows the disk cache's hits and misses** ("The normalized AST's disk cache (`ksplc/parse/ast_cache.kspl`)" in [`DESIGN-parse.md`](DESIGN-parse.md)). Without it, a cache that stops hitting only slows things, unnoticed.
+
+**`[Short Fn]` shows what the function literals that leave out types cost on the program translated** ("A function literal's types come from its place" in [`DESIGN-sema.md`](DESIGN-sema.md)). Its head line counts the literals as written. Its rows count typings:
+
+| row | what it counts |
+| :-- | :-- |
+| `Typed at the place` | a literal typed at once, from the type its place expects |
+| `Waited in a generic call` | a literal typed after another argument fixed a type parameter |
+| `Typed by a first use` | a literal bound to a name, typed where the name is first read |
+| `Most rounds in one call` | the rounds the longest generic call took to type its literals |
+| `Trial readings` | bodies read on a copy to find a result type, with the arena bytes and the time of the readings |
+| `All rounds` | the time of every round, its trial readings included |
+
+* **A row counts typings, not literals.** A literal in a generic function is typed once per instance of that function, and one in a function nothing uses is not typed. So the rows need not add up to the head line.
+* **The rows print only where a literal leaves out a type.** The head line always prints.
+* **The times are in microseconds**, as those of `[Sema Body]` are. On most programs the rounds take under a millisecond.
+* **No time of the whole mechanism is printed.** Two of its parts run inside code that every generic call uses. One is the test whether an argument waits. The other is the instantiation of the generic each literal is lifted as. A clock read there would cost every translation, with `--stats` or without.
+* **Without `--stats` a counting site costs one test of the option**, and each site stands where a function literal is handled (`Short_fn` in `base/stats.kspl`).
+
+**`Generic impls: N read by M asks`, under Sema, counts the generic impls the instances were handed** (`Impl_reads` in `base/stats.kspl`). Each instance of a generic type asks for the impls of its own template. `tests/suite/cli_test.kspl` holds the count in proportion to the closures that leave out types. It counts work, since a time measures the machine.
 
 **One place lays them out: `print_stats_report` in `pipeline.kspl`**, from what `base/stats.kspl` held. The summary goes last, since a terminal shows the last screen.
 
@@ -168,7 +188,7 @@ Caution: **Do not compare the sizes as a ratio.** A ratio to a baseline lets one
 | the two node sizes ("A tree node's size is fixed by rule and guarded") | fixed by rule |
 | (the compile time) | recorded beside them, decides nothing: it measures the machine and its load as much as the work |
 
-Caution: **Keep the characters of every line another program reads.** The guard finds its lines by the patterns at its head (`TIME_PATTERN` in `tests/checkers/perf_guard.kspl` and the ones beside it). `STATS_HEAD` in `ksplc/tests/suite/ast_cache_test.kspl` finds `[AST Cache]`.
+Caution: **Keep the characters of every line another program reads.** The guard finds its lines by the patterns at its head (`TIME_PATTERN` in `tests/checkers/perf_guard.kspl` and the ones beside it). `STATS_HEAD` in `ksplc/tests/suite/ast_cache_test.kspl` finds `[AST Cache]`, and `SHORT_FN_HEAD` and `IMPL_READS_HEAD` in `ksplc/tests/suite/cli_test.kspl` find `[Short Fn]` and `Generic impls:`.
 
 ## The compiler's own principles
 

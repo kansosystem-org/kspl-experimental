@@ -830,7 +830,7 @@ A lock kept in memory that the program allocated by hand is freed by hand too, b
 
 ### A thread is a value that `free()` waits for
 
-`Thread.spawn` returns a `Thread` by value, which conforms to `Manual_free` and `Move_only`. **Its `free()` waits for the thread to end**, and is the one way to end it. So `defer $t: = Thread.spawn<|T|>(work, x@) catch …` waits at the end of the block, and a local whose address the thread was handed outlives it. [W0109] reports a thread that some path never waits for.
+`Thread.spawn` returns a `Thread` by value, which conforms to `Manual_free` and `Move_only`. **Its `free()` waits for the thread to end**, and is the one way to end it. So `defer $t: = Thread.spawn(work, x@) catch …` waits at the end of the block, and a local whose address the thread was handed outlives it. [W0109] reports a thread that some path never waits for.
 
 | Not taken | Taken | Why |
 | :-- | :-- | :-- |

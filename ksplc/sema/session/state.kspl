@@ -136,6 +136,10 @@ struct Generic_state //< the generics' state
     //< Caution: Do not add monomorphization's working state here (it belongs in Mono_state below).
     templates: Map<|U8[], Ast_node$@|>$@ //< generic template definitions (FQN -> node)
     impls: List<|Ast_node$@|>$@ // the generic impls
+    impls_by_target: Map<|U8[], List<|Ast_node$@|>$@|>$@ //<
+        //< The generic impls again, by the FQN of the type each is for, in the order of `impls`
+        //< `impls_indexed` of `impls` are in it (`generic_impls_for` in `../decl/mono.kspl`).
+    impls_indexed: Sz
     method_impls: Map<|Sz, Ast_node$@|>$@ //<
         //< The impl block each method template was written in (the template's node -> the impl)
         //< A method's instance binds that impl's own type parameters, which the impl names and

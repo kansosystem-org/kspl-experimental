@@ -292,7 +292,7 @@ fn test_fs_mkdir_all_race()
         ctxs.push(c)
     $threads: = List<|thread.Thread|>(arena)
     for c in ctxs.slice()
-        t: = thread.Thread.spawn<|Race_ctx|>(race_entry, c) catch
+        t: = thread.Thread.spawn(race_entry, c) catch
             break
         threads.push(t)
     go.store(1)

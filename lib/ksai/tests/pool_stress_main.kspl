@@ -123,7 +123,7 @@ priv fn slow_rounds(watch: Watch@) //< rounds whose second piece ends around the
 fn main(): I32
     parallel.set_threads(THREADS)
     $w: = Watch::{ .rounds = Atomic_sz(0), .finished = Atomic_sz(0) }
-    $dog: = Thread.spawn<|Watch|>(ksai_pool_watchdog, w@) catch
+    $dog: = Thread.spawn(ksai_pool_watchdog, w@) catch
         io.err().s("FAIL: pool stress: the watchdog thread cannot start\n")
         return 1
     t0: = sys.mono_us()

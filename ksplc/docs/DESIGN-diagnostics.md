@@ -71,7 +71,7 @@ Caution: **Do not use this flag to suppress the use-after-free check as well.** 
 | :-- | :-- | :-- |
 | `I32?` | `I32?` | `Option_I32` |
 | a function the compiler synthesized | as the source calls it | `_anon_fn_1` |
-| an environment the compiler synthesized | reworded in a note | `_anon_env_1` |
+| a closure, whose type is an environment the compiler synthesized | the `Callable` it conforms to (`closure_trait`) | `_anon_env_1` |
 | `Names` from `typedef Names = List<\|U8[]\|>;` | `Names` | `List<\|U8[]\|>` |
 
 An alias is shown by its own name, unresolved: resolving it would name a type the line does not spell.

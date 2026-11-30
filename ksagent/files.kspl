@@ -138,9 +138,7 @@ fn walk(root: U8[], arena: Arena$@): List<|U8[]|>!fs.Fs_error //<
     //< out of the root hands the tools files from elsewhere.
     $found: = List<|U8[]|>(arena)
     walk_into(root, 0, found@, arena)!
-    return found.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, arena)
+    return found.order_by(fn(left, right; ) { return left.compare(right$) }, arena)
 
 priv fn walk_into(dir: U8[], depth: Sz, out: List<|U8[]|>$@, arena: Arena$@): Void!fs.Fs_error //<
     //< Collects the files below `dir` into `out`; only the root's own failure is thrown
@@ -262,9 +260,7 @@ fn tool_list(folder: Folder, given: U8[], room: Sz, arena: Arena$@): U8[] //<
         return "refused: it is not a folder"
     names: = fs.read_dir(full, arena) catch
         return "refused: the folder cannot be read"
-    sorted: = names.order_by(fn(left: U8[]@, right: U8[]@; ): I32 {
-        return left.compare(right$);
-    }, arena)
+    sorted: = names.order_by(fn(left, right; ) { return left.compare(right$) }, arena)
     out: = arena.text()
     $listed: Sz = 0
     $sent: Sz = 0
