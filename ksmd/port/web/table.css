@@ -412,6 +412,28 @@ span.table-name {
 }
 
 /* The cells of a range chosen with Shift+click. */
+/* A cell's own font: bold, italic, underlined, a line through, or more than one. A value off its
+   column's choices shows its wavy line over this one (`tools.css`). */
+.table .font-b {
+  font-weight: bold;
+}
+
+.table .font-i {
+  font-style: italic;
+}
+
+.table .font-u {
+  text-decoration: underline;
+}
+
+.table .font-s {
+  text-decoration: line-through;
+}
+
+.table .font-u.font-s {
+  text-decoration: underline line-through;
+}
+
 /* A cell with a colour or a fill of its own; its inline style overrides one of these two. */
 .table td.looked {
   background-color: var(--look-paper);

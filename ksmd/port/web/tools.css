@@ -134,6 +134,11 @@ body.with-contents {
   padding-left: var(--contents-width, 240px);
 }
 
+/* The header stands against the window, so it leaves the contents' room as the page does. */
+body.with-contents .top {
+  left: var(--contents-width, 240px);
+}
+
 /* The edge between the contents and the document: eight pixels wide, over the contents' border. */
 .contents-edge {
   position: fixed;
@@ -261,6 +266,10 @@ body.with-contents {
 @media (max-width: 48rem) {
   body.with-contents {
     padding-left: 0;
+  }
+
+  body.with-contents .top {
+    left: 0;
   }
 
   .contents {

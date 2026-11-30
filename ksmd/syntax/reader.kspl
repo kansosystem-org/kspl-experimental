@@ -6,7 +6,7 @@ import "ksmd/base/marker" { is_list_marker, is_quote_marker, leading, run_of, ru
     starts_block }
 import "ksmd/base/source" { Diagnostic, Line, Source }
 import "ksmd/calc/formula"
-import "ksmd/model/look" { look_of, note_of }
+import "ksmd/model/look" { font_bits, look_of, note_of }
 import "ksmd/model/model" { Block, Check, Document, Item, MAX_BLOCKS, MAX_NESTING }
 import "ksmd/syntax/chart" { bind_charts }
 import "ksmd/syntax/clause" { read_clause }
@@ -75,8 +75,8 @@ priv fn read_aligned(src: Source@, first: Line, doc: Document$@, names: Keyed<|B
     attributes: = read_attributes(src, text, 1, text.len - 1, first.offset, arena)!
     look: = look_of(src, attributes@, first.offset)!
     note: = note_of(src, attributes@)!
-    if look.color.len > 0 || look.fill.len > 0 || look.size > 0 || look.wrap ||
-        look.format.kind != .none
+    if look.color.len > 0 || look.fill.len > 0 || look.size > 0 || font_bits(look.font) != 0 ||
+        look.wrap || look.format.kind != .none
         throw src.diagnostic(first.offset,
             "a paragraph's line of braces holds only align and note. Colour text with \
                 [text]{color=...}")

@@ -72,15 +72,21 @@
 
 body {
   margin: 0;
+  padding-top: var(--top-height, 0px);
   background: var(--paper);
   color: var(--ink);
   font: 16px/var(--text-line) system-ui, sans-serif;
 }
 
-/* The menu bar, the quick access bar and a notice stay in sight while the document scrolls. */
+/* The menu bar, the quick access bar and a notice stay at the window's top left while the document
+   scrolls, down or sideways. A table wider than the window scrolls the page sideways, and a header
+   that only stuck to the top went off to the left with it. The body keeps the header's height
+   free above the document (`--top-height`, measured in `core.js`). */
 .top {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 2;
   background: var(--soft);
 }

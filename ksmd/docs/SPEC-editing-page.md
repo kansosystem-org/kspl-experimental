@@ -188,13 +188,14 @@
 | Insert or remove rows or columns | Table ▸ Insert row above, Insert row below, Remove row, and the same for columns. Each acts on every row or column the range spans |
 | Sort by a column | Table ▸ Sort ▸ Sort ascending or Sort descending. Empty cells stand last. A formula on a sorted row moves with its row as a copy: a running total `=sum(B$1:B3)` keeps running, and a part with `$` keeps its place. A reference that the move would take out of the table keeps its places. In another table, a range over several rows such as `t.B1:B5` keeps its places. A cell or a range within one row there moves with its row |
 | Show only some rows | The arrow on a column's name, or Table ▸ Filter ("Filters" below) |
-| Group rows or columns | Table ▸ Group ▸ Group rows (`Alt`+`Shift`+`→`), Group columns. The −/+ button beside them hides and shows them |
+| Group rows or columns | Table ▸ Group ▸ Group rows (`Alt`+`Shift`+`→`), Group columns. The −/+ button beside them hides and shows them. With whole columns chosen by their letters, `Alt`+`Shift`+`→` groups the columns, as in Excel |
 | Set a column's width | Drag the right edge of its letter, or Table ▸ Size ▸ Column width… in characters, 0.5 to 255 |
 | Fit a column to its text | Double-click the right edge of its letter, or Table ▸ Size ▸ Fit column width |
 | Set a row's height | Drag the bottom edge of its number, or Table ▸ Size ▸ Row height… in points, 6 to 409 |
 | Fit a row to its lines | Double-click the bottom edge of its number |
 | Widen or narrow a column by one character | `Alt`+`→` and `Alt`+`←` in a cell |
 | Show a long text on several lines in its cell | Format ▸ Wrap text, or Table ▸ Look ▸ Wrap text. Pressed again on a cell that wraps, it stops. A line break typed with `Alt`+`Enter` turns it on |
+| Make cells bold, italic, underlined or struck through | `Ctrl`+`B`, `Ctrl`+`I`, `Ctrl`+`U` or `Alt`+`Shift`+`5` on the chosen cells, or Table ▸ Look. Pressed again on a cell that has it, it goes |
 
 **A table is as wide as its columns.** A wide table makes the page scroll sideways; its row numbers and first column stay in sight. Its column letters and names stay in sight while you scroll down.
 
@@ -538,6 +539,8 @@ A function returns `F64`, `I64`, `Bool`, `U8[]` or `Value`. It may throw a `Calc
 | Strong | `Ctrl`+`B` |
 | Emphasis | `Ctrl`+`I` |
 | Inline code | `Ctrl`+`E` |
+| Underline | `Ctrl`+`U` |
+| Strikethrough | `Alt`+`Shift`+`5` |
 | Font colour… |  |
 | Fill colour… |  |
 | Font size ▸ Default size |  |
@@ -572,6 +575,10 @@ A function returns `F64`, `I64`, `Bool`, `U8[]` or `Value`. It may throw a `Calc
 | Insert column right |  |
 | Remove column |  |
 | Choices… |  |
+| Look ▸ Strong | `Ctrl`+`B` |
+| Look ▸ Emphasis | `Ctrl`+`I` |
+| Look ▸ Underline | `Ctrl`+`U` |
+| Look ▸ Strikethrough | `Alt`+`Shift`+`5` |
 | Look ▸ Wrap text |  |
 | Look ▸ Centre across columns |  |
 | Look ▸ Colour by value… |  |

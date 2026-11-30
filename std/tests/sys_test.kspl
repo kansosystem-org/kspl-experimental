@@ -829,7 +829,15 @@ fn test_crash_line_kept(ksplc: U8[], arena: Arena$@) //< ksplc runs the children
     raised: =
         subproc.run_capture(child_argv(ksplc, "raised", RAISED_SRC, arena), "", 300000, 1 << 16,
         arena) catch panic("the child must start")
-    assert_run(raised.exited_with(139) &&
-        raised.stderr_data.find_str("crash: sent by another process").is_some(), raised@,
+    // **macOS cannot tell a sent SIGSEGV from a fault.** Its kernel gives both a fault's code and
+    // no sender, so there the line names a fault. It still says SIGSEGV, and the code is 139.
+    // `uname -s` tells macOS apart, as in `tools/ci.kspl`: std has no predicate for it.
+    uname: =
+        subproc.run_capture(U8[][]::{ "uname", "-s" }, "", FINISH_CAP_MS, 4096, arena) catch
+            panic("uname must start on POSIX")
+    macos: = uname.stdout_data.trim_end().equals("Darwin")
+    said: = "crash: " if macos else "crash: sent by another process"
+    assert_run(raised.exited_with(139) && raised.stderr_data.find_str(said).is_some() &&
+        raised.stderr_data.find_str("SIGSEGV").is_some(), raised@,
         "a SIGSEGV that raise sent is named as sent, not as a fault", arena)
     verdict.pass("a handler put back keeps naming faults, and a sent SIGSEGV is named as sent.")

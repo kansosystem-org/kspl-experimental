@@ -91,11 +91,15 @@ __attribute__((unused)) static void (*kspl_sigaction_kept(int sig, void (*handle
   return old.sa_handler;
 }
 
+/* Whether sig is at its default, whatever its flags say.
+   Caution: **Read the handler alone.** macOS keeps SA_SIGINFO across exec while it puts the handler
+   back to SIG_DFL. A child of a KSPL program (the test runner, `ksplc run`) then read its SIGSEGV
+   as taken, set no crash handler, and crashed with no line. */
 __attribute__((unused)) static int kspl_signal_at_default(int sig) {
   struct sigaction old;
   if (sigaction(sig, NULL, &old) != 0)
     return 0;
-  return (old.sa_flags & SA_SIGINFO) == 0 && old.sa_handler == SIG_DFL;
+  return old.sa_handler == SIG_DFL;
 }
 
 /* Puts handler on sig (for hosted_proc.c's groups). */
@@ -28728,8 +28732,9 @@ static const uint8_t kspl_embed_data_kspl_ksplc_tools_explain_diagnostics_spec[]
     "### [W0109] A value made here that some path leaves unfreed\n"
     "A value whose type conforms to `Manual_free` is made here (its initializer is a call or a struct"
     " literal), and some path leaks it. It is ended where it is freed, or handed on: returned, thrown"
-    ", stored whole, passed by value, `take()`, `keep()`, or to a call that always frees it. Three sh"
-    "apes are reported:\n"
+    ", stored whole, passed by value, `take()` or `keep()`. A call ends it too where its body frees i"
+    "t at its top level, outside any branch. A helper that frees it only inside a `switch` or an `if`"
+    ", even on every path, is not followed. Three shapes are reported:\n"
     "* **It is never freed** before its block ends. The finding sits on the declaration.\n"
     "* **It is not freed on every path.** The finding sits on the declaration.\n"
     "* **A way out leaves before it is ended**: a `!`, `return`, `throw`, or a `break` / `continue` o"
@@ -28825,6 +28830,8 @@ static const uint8_t kspl_embed_data_kspl_ksplc_tools_explain_diagnostics_spec[]
     "  * a copy of an element (`e: = xs[0]`);\n"
     "  * a view only compared (`p == q`), which reads no memory;\n"
     "  * an `Rc` the function copied, which may have another owner.\n"
+    "* **A read of a stale slice's `.len` alone is reported too**, though it touches no freed memory."
+    " The length is of what the owner held before, so a loop bounded by it is wrong.\n"
     "* **It is a lint, not a guarantee.** It does not follow a view or an owner reached through a fie"
     "ld. Nor does it follow a view passed to another function or stored in a container, or an owner c"
     "hanged by another function.\n"
@@ -31342,10 +31349,14 @@ static const uint8_t kspl_embed_data_kspl_ksplc_gen_runtime_rt_hosted_impl[] =
     "    const char *p;\n"
     "    size_t left;\n"
     "    (void)context;\n"
-    "    /* **A code of 0 or below is a sender's**: kill (SI_USER), raise and pthread_kill (SI_TKILL)"
-    ",\n"
-    "     * sigqueue (SI_QUEUE). Its si_addr overlays the sender's pid, which is no address. */\n"
-    "    if (info->si_code <= 0) {\n"
+    "    /* **A sender's code is SI_USER (kill, raise) or SI_QUEUE (sigqueue), by name.** Linux numbe"
+    "rs\n"
+    "     * them 0 and below, with raise and pthread_kill's SI_TKILL; the BSDs from 0x10001. Its si_a"
+    "ddr\n"
+    "     * is no address: Linux overlays the sender's pid on it.\n"
+    "     * Caution: **macOS cannot tell a sent SIGSEGV from a fault.** Its kernel gives both\n"
+    "     * SEGV_ACCERR and no sender (`sendsig` in XNU), so there the line names a fault. */\n"
+    "    if (info->si_code <= 0 || info->si_code == SI_USER || info->si_code == SI_QUEUE) {\n"
     "        kspl_crash_compose(&l, \"sent by another process\", name, 0, 0);\n"
     "    } else {\n"
     "        uintptr_t addr = kspl_fault_addr(info);\n"
@@ -126833,7 +126844,7 @@ static KSPL_UNUSED ksplc_gen_entry_Main_plan kspl_ksplc_gen_entry_plan_of(ksplc_
 }
 
 static const KSPL_UNUSED Slice_U8 kspl_lit_2710 = KSPL_STR_INIT("#define _POSIX_C_SOURCE 200809L\n// The XSI level of the same edition, beside it. sigaltstack is XSI. It gives a crash report a\n// stack to run on once the program's own has run out (hosted.c's \"A crash says what happened\").\n// The bare POSIX level hides XSI on glibc and musl. Windows has neither level.\n#if !defined(_WIN32)\n#define _XOPEN_SOURCE 700\n#endif\n// Caution: **On macOS, always raise _DARWIN_C_SOURCE too.** Apple's headers hide \"what is not in\n// POSIX.1\" where `_POSIX_C_SOURCE` is defined. What hides includes sysconf's _SC_NPROCESSORS_ONLN\n// (an extension) and even the BSD type aliases <sys/*.h> uses internally (u_int / u_char /\n// u_short). Define nothing, and macOS's default is the equivalent of _DARWIN_C_SOURCE. So this is\n// the setting that \"goes back to the default\" (only the declarations multiply; the ABI does\n// not change).\n// Caution: **Place it ahead of the includes.** Defined afterwards, it does not take effect. The\n// include guards of the headers already read are raised.\n// glibc publishes these unconditionally, so **dropping it passes on Linux and surfaces on\n// macOS alone**.\n#if defined(__APPLE__)\n#define _DARWIN_C_SOURCE\n#endif\n// The oldest Windows the runtime is written for is Windows 10, whose C runtime is UCRT. State it\n// rather than take the headers' default, which differs per SDK. An older MinGW's is Windows 7,\n// and it hides GetCurrentThreadStackLimits (Windows 8) from kspl_stack_floor.\n// Caution: **Raise WINVER with it**: some headers gate on WINVER alone. A higher one given with\n// -D stays, as the headers then only declare more.\n#if defined(_WIN32) && (!defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0A00)\n#undef _WIN32_WINNT\n#define _WIN32_WINNT 0x0A00\n#endif\n#if defined(_WIN32) && (!defined(WINVER) || WINVER < 0x0A00)\n#undef WINVER\n#define WINVER 0x0A00\n#endif\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <stdarg.h>\n// Caution: **Keep floating-point contraction off.** clang may otherwise join `a * b + c` into one\n// fused multiply-add that rounds once, and only at some levels or on some targets: 0.1 * 10.0 +\n// -1.0 gave 0.0 at -O0 and 5.55e-17 at -O2. The LLVM backend emits no fused operation. The pragma\n// stands in the C, so it holds for every build of it, a user's own included. gcc warns on it, and\n// its ISO modes (-std=c99, which every ksplc build passes) contract nothing.\n#if defined(__clang__)\n#pragma STDC FP_CONTRACT OFF\n#endif\n");
-static const KSPL_UNUSED Slice_U8 kspl_lit_2711 = KSPL_STR_INIT("#include <stdio.h>\n// The premise for std/rand.kspl's CSPRNG (kspl_rand_fill, hosted.c) using rand_s() on Windows.\n// #defined after stdlib.h, it is ignored by the header guard (where that has already been\n// included). So it must be defined ahead of here (stdlib.h's first include), without fail. On\n// POSIX/macOS it is an unrelated macro name and harmless.\n#define _CRT_RAND_S\n#include <stdlib.h>\n#include <string.h>\n#include <time.h>\n#include <math.h>\n#include <signal.h>\n#if !defined(_WIN32)\n/* The six below stand here because they name sigaction's handler fields and siginfo's address,\n   names the list below removes. A signal is taken only where it is at its default: a handler\n   already set (a sanitizer's, the host program's) is left alone. The program's own handler\n   (kspl_sigaction_kept) is the one exception: the program asked for it. */\n/* Puts handler on sig for every delivery, and returns the handler before it (or SIG_ERR). It is\n   hosted.c's kspl_signal on POSIX. C's signal() under -std=c99 is System V's: the first delivery\n   puts the default back, so a second signal ends the program. SA_RESTART makes a read or write\n   that a signal cuts short go on, in C code (stdio, a C library) as well as in the runtime.\n   **A handler it returns is put back whole.** One taken with SA_SIGINFO (the runtime's crash\n   handler, on its own stack) is kept, and given back with its flags: set as a plain handler, it\n   read a siginfo that was never passed, and lost the stack an overflow is reported on. */\n#define KSPL_KEPT_SIGNALS 65 /* every signal number up to Linux's last real-time one; NSIG is\n                                 not in strict C99's headers */\nstatic struct sigaction kspl_kept_actions[KSPL_KEPT_SIGNALS];\nstatic int kspl_kept_whole[KSPL_KEPT_SIGNALS];\n__attribute__((unused)) static void (*kspl_sigaction_kept(int sig, void (*handler)(int)))(int) {\n    struct sigaction sa, old;\n    if (sig <= 0 || sig >= KSPL_KEPT_SIGNALS) return SIG_ERR;\n    if (kspl_kept_whole[sig] && kspl_kept_actions[sig].sa_handler == handler) {\n        sa = kspl_kept_actions[sig];\n    } else {\n        memset(&sa, 0, sizeof(sa));\n        sa.sa_handler = handler;\n        sigemptyset(&sa.sa_mask);\n        sa.sa_flags = SA_RESTART;\n    }\n    if (sigaction(sig, &sa, &old) != 0) return SIG_ERR;\n    if (old.sa_flags & SA_SIGINFO) {\n        kspl_kept_actions[sig] = old;\n        kspl_kept_whole[sig] = 1;\n    }\n    return old.sa_handler;\n}\n\n__attribute__((unused)) static int kspl_signal_at_default(int sig) {\n    struct sigaction old;\n    if (sigaction(sig, NULL, &old) != 0) return 0;\n    return (old.sa_flags & SA_SIGINFO) == 0 && old.sa_handler == SIG_DFL;\n}\n\n/* Puts handler on sig (for hosted_proc.c's groups). */\n__attribute__((unused)) static void kspl_take_default_signal(int sig, void (*handler)(int)) {\n    struct sigaction sa;\n    if (!kspl_signal_at_default(sig)) return;\n    memset(&sa, 0, sizeof(sa));\n    sa.sa_handler = handler;\n    sigemptyset(&sa.sa_mask);\n    sa.sa_flags = SA_RESTART;\n    (void)sigaction(sig, &sa, NULL);\n}\n\n/* Whether handler is on sig now (for hosted_proc.c's forked child, which puts it back, and for\n   hosted_io.c's closed pipe, which leaves a handler the program set alone). */\n__attribute__((unused)) static int kspl_signal_is(int sig, void (*handler)(int)) {\n    struct sigaction cur;\n    if (sigaction(sig, NULL, &cur) != 0) return 0;\n    return (cur.sa_flags & SA_SIGINFO) == 0 && cur.sa_handler == handler;\n}\n\n/* Puts action on a fault, run on the alternate stack (hosted.c's crash section); 1 where taken. */\n__attribute__((unused)) static int kspl_take_default_fault(int sig,\n    void (*action)(int, siginfo_t *, void *)) {\n    struct sigaction sa;\n    if (!kspl_signal_at_default(sig)) return 0;\n    memset(&sa, 0, sizeof(sa));\n    sa.sa_sigaction = action;\n    sigemptyset(&sa.sa_mask);\n    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;\n    return sigaction(sig, &sa, NULL) == 0;\n}\n\n/* The address a fault names. */\n__attribute__((unused)) static uintptr_t kspl_fault_addr(const siginfo_t *info) {\n    return (uintptr_t)info->si_addr;\n}\n#endif\n\n/* These are object-like macros the headers above `#define`, of the same names as KSPL's\n   identifiers. Unremoved, they are expanded at the positions that come out bare (a local\n   variable, a formal parameter, a struct field) and become a C compiler error. The runtime reads\n   none of them, but for the six functions above.\n   Caution: The names removed differ per target: si_* / sa_* / sigev_* come from POSIX's\n   <signal.h>, and environ / popen / strcasecmp / sys_errlist and the like from Windows's CRT.\n   An #undef of an undefined macro is correct C, so both lists can stay and pass on either\n   target. */\n#undef L_ctermid\n#undef L_tmpnam\n#undef P_tmpdir\n#undef environ\n#undef math_errhandling\n#undef matherr\n#undef onexit_t\n#undef pclose\n#undef popen\n#undef sa_handler\n#undef sa_sigaction\n#undef si_addr\n#undef si_addr_lsb\n#undef si_arch\n#undef si_band\n#undef si_call_addr\n#undef si_fd\n#undef si_int\n#undef si_lower\n#undef si_overrun\n#undef si_pid\n#undef si_pkey\n#undef si_ptr\n#undef si_status\n#undef si_stime\n#undef si_syscall\n#undef si_timerid\n#undef si_uid\n#undef si_upper\n#undef si_utime\n#undef si_value\n#undef sigev_notify_attributes\n#undef sigev_notify_function\n#undef strcasecmp\n#undef strncasecmp\n#undef sys_errlist\n#undef sys_nerr\n#undef wcswcs\n#undef wpopen\n");
+static const KSPL_UNUSED Slice_U8 kspl_lit_2711 = KSPL_STR_INIT("#include <stdio.h>\n// The premise for std/rand.kspl's CSPRNG (kspl_rand_fill, hosted.c) using rand_s() on Windows.\n// #defined after stdlib.h, it is ignored by the header guard (where that has already been\n// included). So it must be defined ahead of here (stdlib.h's first include), without fail. On\n// POSIX/macOS it is an unrelated macro name and harmless.\n#define _CRT_RAND_S\n#include <stdlib.h>\n#include <string.h>\n#include <time.h>\n#include <math.h>\n#include <signal.h>\n#if !defined(_WIN32)\n/* The six below stand here because they name sigaction's handler fields and siginfo's address,\n   names the list below removes. A signal is taken only where it is at its default: a handler\n   already set (a sanitizer's, the host program's) is left alone. The program's own handler\n   (kspl_sigaction_kept) is the one exception: the program asked for it. */\n/* Puts handler on sig for every delivery, and returns the handler before it (or SIG_ERR). It is\n   hosted.c's kspl_signal on POSIX. C's signal() under -std=c99 is System V's: the first delivery\n   puts the default back, so a second signal ends the program. SA_RESTART makes a read or write\n   that a signal cuts short go on, in C code (stdio, a C library) as well as in the runtime.\n   **A handler it returns is put back whole.** One taken with SA_SIGINFO (the runtime's crash\n   handler, on its own stack) is kept, and given back with its flags: set as a plain handler, it\n   read a siginfo that was never passed, and lost the stack an overflow is reported on. */\n#define KSPL_KEPT_SIGNALS 65 /* every signal number up to Linux's last real-time one; NSIG is\n                                 not in strict C99's headers */\nstatic struct sigaction kspl_kept_actions[KSPL_KEPT_SIGNALS];\nstatic int kspl_kept_whole[KSPL_KEPT_SIGNALS];\n__attribute__((unused)) static void (*kspl_sigaction_kept(int sig, void (*handler)(int)))(int) {\n    struct sigaction sa, old;\n    if (sig <= 0 || sig >= KSPL_KEPT_SIGNALS) return SIG_ERR;\n    if (kspl_kept_whole[sig] && kspl_kept_actions[sig].sa_handler == handler) {\n        sa = kspl_kept_actions[sig];\n    } else {\n        memset(&sa, 0, sizeof(sa));\n        sa.sa_handler = handler;\n        sigemptyset(&sa.sa_mask);\n        sa.sa_flags = SA_RESTART;\n    }\n    if (sigaction(sig, &sa, &old) != 0) return SIG_ERR;\n    if (old.sa_flags & SA_SIGINFO) {\n        kspl_kept_actions[sig] = old;\n        kspl_kept_whole[sig] = 1;\n    }\n    return old.sa_handler;\n}\n\n/* Whether sig is at its default, whatever its flags say.\n   Caution: **Read the handler alone.** macOS keeps SA_SIGINFO across exec while it puts the handler\n   back to SIG_DFL. A child of a KSPL program (the test runner, `ksplc run`) then read its SIGSEGV\n   as taken, set no crash handler, and crashed with no line. */\n__attribute__((unused)) static int kspl_signal_at_default(int sig) {\n    struct sigaction old;\n    if (sigaction(sig, NULL, &old) != 0) return 0;\n    return old.sa_handler == SIG_DFL;\n}\n\n/* Puts handler on sig (for hosted_proc.c's groups). */\n__attribute__((unused)) static void kspl_take_default_signal(int sig, void (*handler)(int)) {\n    struct sigaction sa;\n    if (!kspl_signal_at_default(sig)) return;\n    memset(&sa, 0, sizeof(sa));\n    sa.sa_handler = handler;\n    sigemptyset(&sa.sa_mask);\n    sa.sa_flags = SA_RESTART;\n    (void)sigaction(sig, &sa, NULL);\n}\n\n/* Whether handler is on sig now (for hosted_proc.c's forked child, which puts it back, and for\n   hosted_io.c's closed pipe, which leaves a handler the program set alone). */\n__attribute__((unused)) static int kspl_signal_is(int sig, void (*handler)(int)) {\n    struct sigaction cur;\n    if (sigaction(sig, NULL, &cur) != 0) return 0;\n    return (cur.sa_flags & SA_SIGINFO) == 0 && cur.sa_handler == handler;\n}\n\n/* Puts action on a fault, run on the alternate stack (hosted.c's crash section); 1 where taken. */\n__attribute__((unused)) static int kspl_take_default_fault(int sig,\n    void (*action)(int, siginfo_t *, void *)) {\n    struct sigaction sa;\n    if (!kspl_signal_at_default(sig)) return 0;\n    memset(&sa, 0, sizeof(sa));\n    sa.sa_sigaction = action;\n    sigemptyset(&sa.sa_mask);\n    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;\n    return sigaction(sig, &sa, NULL) == 0;\n}\n\n/* The address a fault names. */\n__attribute__((unused)) static uintptr_t kspl_fault_addr(const siginfo_t *info) {\n    return (uintptr_t)info->si_addr;\n}\n#endif\n\n/* These are object-like macros the headers above `#define`, of the same names as KSPL's\n   identifiers. Unremoved, they are expanded at the positions that come out bare (a local\n   variable, a formal parameter, a struct field) and become a C compiler error. The runtime reads\n   none of them, but for the six functions above.\n   Caution: The names removed differ per target: si_* / sa_* / sigev_* come from POSIX's\n   <signal.h>, and environ / popen / strcasecmp / sys_errlist and the like from Windows's CRT.\n   An #undef of an undefined macro is correct C, so both lists can stay and pass on either\n   target. */\n#undef L_ctermid\n#undef L_tmpnam\n#undef P_tmpdir\n#undef environ\n#undef math_errhandling\n#undef matherr\n#undef onexit_t\n#undef pclose\n#undef popen\n#undef sa_handler\n#undef sa_sigaction\n#undef si_addr\n#undef si_addr_lsb\n#undef si_arch\n#undef si_band\n#undef si_call_addr\n#undef si_fd\n#undef si_int\n#undef si_lower\n#undef si_overrun\n#undef si_pid\n#undef si_pkey\n#undef si_ptr\n#undef si_status\n#undef si_stime\n#undef si_syscall\n#undef si_timerid\n#undef si_uid\n#undef si_upper\n#undef si_utime\n#undef si_value\n#undef sigev_notify_attributes\n#undef sigev_notify_function\n#undef strcasecmp\n#undef strncasecmp\n#undef sys_errlist\n#undef sys_nerr\n#undef wcswcs\n#undef wpopen\n");
 static KSPL_UNUSED Writer kspl_ksplc_gen_runtime_write_decls(Writer out) {
   out = ((out).vtable->s((out).obj, kspl_lit_2710));
   if (!kspl_ksplc_base_core_config.is_freestanding) {
@@ -126934,13 +126945,13 @@ static KSPL_UNUSED std_ds_List_Slice_U8_Const kspl_ksplc_gen_runtime_c_names(voi
   std_ds_Map_Slice_U8_Const_Bool seen = kspl_std_ds_Map_Slice_U8_Const_Bool_new(null);
   Sz i = (Sz)0;
   for (; i < s.len;) {
-    U8 b = (*(kspl_Slice_U8_at(&s, i, kspl_lit_2727, (Sz)305)));
-    if (b == 47 && (Sz)((size_t)(i) + (size_t)((Sz)1)) < s.len && (*(kspl_Slice_U8_at(&s, (Sz)((size_t)(i) + (size_t)((Sz)1)), kspl_lit_2727, (Sz)306))) == 42) {
+    U8 b = (*(kspl_Slice_U8_at(&s, i, kspl_lit_2727, (Sz)309)));
+    if (b == 47 && (Sz)((size_t)(i) + (size_t)((Sz)1)) < s.len && (*(kspl_Slice_U8_at(&s, (Sz)((size_t)(i) + (size_t)((Sz)1)), kspl_lit_2727, (Sz)310))) == 42) {
       i = kspl_priv_ksplc_gen_runtime_skip_past(s, (Sz)((size_t)(i) + (size_t)((Sz)2)), kspl_lit_933);
     }
 
     else
-        if (b == 47 && (Sz)((size_t)(i) + (size_t)((Sz)1)) < s.len && (*(kspl_Slice_U8_at(&s, (Sz)((size_t)(i) + (size_t)((Sz)1)), kspl_lit_2727, (Sz)308))) == 47) {
+        if (b == 47 && (Sz)((size_t)(i) + (size_t)((Sz)1)) < s.len && (*(kspl_Slice_U8_at(&s, (Sz)((size_t)(i) + (size_t)((Sz)1)), kspl_lit_2727, (Sz)312))) == 47) {
       i = kspl_priv_ksplc_gen_runtime_skip_past(s, (Sz)((size_t)(i) + (size_t)((Sz)2)), kspl_lit_3);
     }
 
@@ -126952,7 +126963,7 @@ static KSPL_UNUSED std_ds_List_Slice_U8_Const kspl_ksplc_gen_runtime_c_names(voi
     else
         if (kspl_U8_is_alpha(b)) {
       Sz end = (Sz)((size_t)(i) + (size_t)((Sz)1));
-      for (; end < s.len && kspl_U8_is_alnum((*(kspl_Slice_U8_at(&s, end, kspl_lit_2727, (Sz)314))));) {
+      for (; end < s.len && kspl_U8_is_alnum((*(kspl_Slice_U8_at(&s, end, kspl_lit_2727, (Sz)318))));) {
         end = (Sz)((size_t)(end) + (size_t)((Sz)1));
       }
       Slice_U8 word = kspl_Slice_U8_sub(s, i, (Sz)((size_t)(end) - (size_t)(i)));
@@ -126972,7 +126983,7 @@ static KSPL_UNUSED std_ds_List_Slice_U8_Const kspl_ksplc_gen_runtime_c_names(voi
 
     else
         if (kspl_U8_is_digit(b)) {
-      for (; i < s.len && (kspl_U8_is_alnum((*(kspl_Slice_U8_at(&s, i, kspl_lit_2727, (Sz)323)))) || (*(kspl_Slice_U8_at(&s, i, kspl_lit_2727, (Sz)323))) == 46);) {
+      for (; i < s.len && (kspl_U8_is_alnum((*(kspl_Slice_U8_at(&s, i, kspl_lit_2727, (Sz)327)))) || (*(kspl_Slice_U8_at(&s, i, kspl_lit_2727, (Sz)327))) == 46);) {
         i = (Sz)((size_t)(i) + (size_t)((Sz)1));
       }
     }
@@ -127014,11 +127025,11 @@ static KSPL_UNUSED Sz kspl_priv_ksplc_gen_runtime_skip_past(Slice_U8 text, Sz fr
 }
 
 static KSPL_UNUSED Sz kspl_priv_ksplc_gen_runtime_skip_literal(Slice_U8 text, Sz open) {
-  const U8 quote = (*(kspl_Slice_U8_Const_at_ref(&text, open, kspl_lit_2727, (Sz)336)));
+  const U8 quote = (*(kspl_Slice_U8_Const_at_ref(&text, open, kspl_lit_2727, (Sz)340)));
   Sz i = (Sz)((size_t)(open) + (size_t)((Sz)1));
-  for (; i < text.len && (*(kspl_Slice_U8_Const_at_ref(&text, i, kspl_lit_2727, (Sz)338))) != quote && (U8)(*(kspl_Slice_U8_Const_at_ref(&text, i, kspl_lit_2727, (Sz)338))) != 10;) {
+  for (; i < text.len && (*(kspl_Slice_U8_Const_at_ref(&text, i, kspl_lit_2727, (Sz)342))) != quote && (U8)(*(kspl_Slice_U8_Const_at_ref(&text, i, kspl_lit_2727, (Sz)342))) != 10;) {
     KSPL_UNUSED I32 __k_tmp4 = {0};
-    if ((U8)(*(kspl_Slice_U8_Const_at_ref(&text, i, kspl_lit_2727, (Sz)339))) != 92) {
+    if ((U8)(*(kspl_Slice_U8_Const_at_ref(&text, i, kspl_lit_2727, (Sz)343))) != 92) {
       __k_tmp4 = 1;
     }
 
@@ -173074,9 +173085,12 @@ static void kspl_crash_handler(int sig, siginfo_t *info, void *context) {
   const char *p;
   size_t left;
   (void)context;
-  /* **A code of 0 or below is a sender's**: kill (SI_USER), raise and pthread_kill (SI_TKILL),
-   * sigqueue (SI_QUEUE). Its si_addr overlays the sender's pid, which is no address. */
-  if (info->si_code <= 0) {
+  /* **A sender's code is SI_USER (kill, raise) or SI_QUEUE (sigqueue), by name.** Linux numbers
+   * them 0 and below, with raise and pthread_kill's SI_TKILL; the BSDs from 0x10001. Its si_addr
+   * is no address: Linux overlays the sender's pid on it.
+   * Caution: **macOS cannot tell a sent SIGSEGV from a fault.** Its kernel gives both
+   * SEGV_ACCERR and no sender (`sendsig` in XNU), so there the line names a fault. */
+  if (info->si_code <= 0 || info->si_code == SI_USER || info->si_code == SI_QUEUE) {
     kspl_crash_compose(&l, "sent by another process", name, 0, 0);
   } else {
     uintptr_t addr = kspl_fault_addr(info);

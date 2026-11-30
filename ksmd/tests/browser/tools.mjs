@@ -290,6 +290,17 @@ export function tools({ browser, page, media, js, settle, until, press, type, se
       await saves("and Alt+Shift+Right groups them again", table("rows 3, rows 5-6 closed"));
       for (let i = 0; i < 4; i++) await menu("undo");
       await saves("undo takes each step back", table("rows 2-4"));
+      // **Whole lines say what is grouped, as in Excel**: Group rows or Group columns greys out.
+      const both = () => js("['group-rows', 'group-columns'].map((c) => " +
+        "!document.querySelector(`.menubar [data-cmd=\"${c}\"]`).disabled).join(' ')");
+      await click("#doc thead tr:first-child th:nth-child(2)");
+      check(await both() === "false true", "a whole column chosen groups as a column alone", await both());
+      await press("ArrowRight", ALT | SHIFT);
+      await saves("and Alt+Shift+Right groups it so, as Excel's does", table("rows 2-4, columns A"));
+      await click("#doc tbody tr:nth-child(5) th.row-number");
+      check(await both() === "true false", "a whole row chosen groups as a row alone", await both());
+      await click('#doc td[data-r="4"][data-c="0"]');
+      check(await both() === "true true", "and a cell either way", await both());
     },
 
     // Shapes drawn over a chart: a drag with Rectangle draws one in the chart's frame, a press

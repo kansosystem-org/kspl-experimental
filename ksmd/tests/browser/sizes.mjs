@@ -288,6 +288,44 @@ export function sizes({ page, media, js, settle, until, press, type, click, drag
     check(await tall() <= 21, "a row with a height keeps it, and cuts the wrapped lines", String(await tall()));
   },
 
+  // A cell's font, as Excel's: Ctrl+B, Ctrl+I, Ctrl+U and Alt+Shift+5 on chosen cells make the
+  // whole cell bold, italic, underlined or struck through, and pressed again take it away. The
+  // menus tell which is on, and Clear format takes them all.
+  async cellFont() {
+    const t = (look, look2 = "") => `${H}:::table name="t"\n| "a" | "b" |\n| "x"${look} | "y"${look2} |\n:::\n`;
+    const td = (c) => `document.querySelector('#doc td[data-r="0"][data-c="${c}"]')`;
+    const style = (c) => js(`(() => { const s = getComputedStyle(${td(c)}); ` +
+      "return [s.fontWeight, s.fontStyle, s.textDecorationLine].join(' '); })()");
+    await load(t(""));
+    await click('#doc td[data-r="0"][data-c="0"]');
+    await click('#doc td[data-r="0"][data-c="1"]', SHIFT);
+    await press("b", CTRL);
+    await saves("Ctrl+B makes the chosen cells bold", t(' {bold="on"}', ' {bold="on"}'));
+    await press("i", CTRL);
+    await press("u", CTRL);
+    await press("5", ALT | SHIFT);
+    await saves("Ctrl+I, Ctrl+U and Alt+Shift+5 add italic, an underline and a line through",
+      t(' {bold="on" italic="on" underline="on" strike="on"}', ' {bold="on" italic="on" underline="on" strike="on"}'));
+    check(await style(0) === "700 italic underline line-through", "the cell shows all four", await style(0));
+    const ticked = (sel) => js(`[...document.querySelectorAll('${sel}')].map((el) => ` +
+      "el.getAttribute('aria-checked') || el.getAttribute('aria-pressed')).join(' ')");
+    check(await ticked('.quick [data-cmd="strong"], .menubar [data-cmd="underline"]') === "true true true",
+      "the bar presses Strong in, and the Format and Table menus tick Underline",
+      await ticked('.quick [data-cmd="strong"], .menubar [data-cmd="underline"]'));
+    check(await js("!!document.querySelector('.menu.context [data-cmd=\"strike\"]')"),
+      "the right-click menu holds the font too");
+    await click('#doc td[data-r="0"][data-c="0"]');
+    await press("b", CTRL);
+    await saves("pressed again on a bold cell, Ctrl+B takes the bold away",
+      t(' {italic="on" underline="on" strike="on"}', ' {bold="on" italic="on" underline="on" strike="on"}'));
+    await menu("look-clear");
+    await saves("Clear format takes the rest away", t("", ' {bold="on" italic="on" underline="on" strike="on"}'));
+    await menu("undo");
+    await menu("undo");
+    await saves("each is one step of undo", t(' {bold="on" italic="on" underline="on" strike="on"}',
+      ' {bold="on" italic="on" underline="on" strike="on"}'));
+  },
+
   // Centre across columns, as Excel's Center Across Selection: a value shows centred over the
   // empty cells to its right that are centred across too, and stays in its own cell. A value
   // typed into one of them ends the run at once.
@@ -433,6 +471,16 @@ export function sizes({ page, media, js, settle, until, press, type, click, drag
     const number = await js("document.querySelector('#doc th.row-number').getBoundingClientRect().right");
     check(await js("window.scrollX") > 0 && after === number && before !== after,
       "scrolled sideways, the first column stays right of the row numbers", `${before} ${after} ${number}`);
+    // **The menu bar and the quick access bar stay at the window's top left**, however far the
+    // page scrolls. Stuck to the top alone, they went off to the left with the page.
+    const bar = "(() => { const r = document.querySelector('.quick').getBoundingClientRect(); return [r.left, r.top > 0, r.right === document.documentElement.clientWidth].join(' '); })()";
+    check(await js(bar) === "0 true true", "scrolled sideways, the quick access bar stays in the window", await js(bar));
+    await js("window.scrollBy(0, 2000)");
+    const doc = "document.getElementById('doc').getBoundingClientRect().top";
+    check(await js(bar) === "0 true true", "and scrolled down too", await js(bar));
+    await js("window.scrollTo(0, 0)");
+    check(await js(doc) >= await js("document.querySelector('.top').getBoundingClientRect().bottom"),
+      "at the top, the document starts below the header, not under it");
     await js("window.scrollTo(0, 0)");
     const tall = () => js("document.querySelector('#doc tbody tr').getBoundingClientRect().height");
     const wrapped = await tall();

@@ -162,6 +162,9 @@ function ksmdRange(ks) {
     else set(block, 0, from, { row: s.rows - 1, column: to });
     linesChosen = { block, rows };
     focusChosen();
+    // The menus and the bar read the whole lines too (Group rows or columns), and `set` refreshed
+    // them before the lines were known.
+    if (ks.enableTable) ks.enableTable();
   }
 
   // Chooses the whole table, as Word's handle at a table's corner does.
@@ -215,10 +218,12 @@ function ksmdRange(ks) {
   }
 
   // Sets the range: the chosen cell, and the far corner or null.
+  // The whole table or lines chosen before are dropped first, since choosing the cell refreshes
+  // the menus, which read them.
   function set(block, row, column, to) {
-    ks.table.chooseCell({ block, row, column });
     tableChosen = -1;
     linesChosen = null;
+    ks.table.chooseCell({ block, row, column });
     ks.setPlace("cell");
     end = to && (to.row !== row || to.column !== column) ? to : null;
     keep();
@@ -227,11 +232,13 @@ function ksmdRange(ks) {
 
   // The chosen cell alone again; a cell opened or chosen calls it.
   function collapse() {
+    const had = linesChosen;
     end = null;
     tableChosen = -1;
     linesChosen = null;
     keep();
     mark();
+    if (had && ks.enableTable) ks.enableTable();
   }
 
   // Caution: **Put the focus in a text box, never on the cell itself.** A cell that is not open
@@ -428,8 +435,8 @@ function ksmdRange(ks) {
     }
   });
 
-  // The keys on a chosen cell that is not open: the range, Delete, the fills, undo, and opening a
-  // cell.
+  // The keys on a chosen cell that is not open: the range, Delete, the fills, undo, a line through,
+  // and opening a cell.
   ks.root.addEventListener("keydown", (e) => {
     const el = chosenOf(e.target);
     if (!el || !el.matches || !el.matches(".table [data-r]") || el.closest(".include") || !ks.cell) return;
@@ -517,6 +524,13 @@ function ksmdRange(ks) {
       // the browser's own search.
       e.preventDefault();
       ks.command("link");
+    } else if (e.altKey && e.shiftKey && !mod && e.code === "Digit5") {
+      // Alt+Shift+5 draws a line through, as in Google Sheets: the browser keeps Excel's Ctrl+5
+      // for its fifth tab. Read by the key's place, since Shift makes it `%` on most layouts, so
+      // the menus' keys (`menu.js`) miss it. Ctrl+B, Ctrl+I and Ctrl+U are theirs. Only on a cell:
+      // in text a Mac's Option+Shift+5 types a character.
+      e.preventDefault();
+      ks.command("strike");
     } else if (e.altKey && !mod && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       // Alt+Right and Alt+Left resize the column, as in an open cell. Left to the browser, they
       // go back or forward a page, out of the editor.

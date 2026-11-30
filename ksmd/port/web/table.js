@@ -62,19 +62,24 @@ function ksmdTable(ks) {
     return JSON.stringify(rest);
   }
   const every = () => true;
+  const FONT_CLASSES = ["font-b", "font-i", "font-u", "font-s"];
 
   // Gives the cells of a rendered table that `only(row, column)` names what its JSON `b` says of
   // them, each over the one before: their looks and links, their choices' and rules' colours,
   // their notes, why an error stands, typed text that looks like a number, and their own
   // functions. Drawing a table dresses every cell, and a change to some cells those alone.
   function dress(wrap, b, only) {
-    for (const [r, c, color, fill, size, align, wraps, format] of b.looks) {
+    for (const [r, c, color, fill, size, align, wraps, format, font] of b.looks) {
       const el = only(r, c) && cellAt(wrap, r, c);
       if (!el) continue;
       if (color) el.style.color = color;
       if (fill) el.style.backgroundColor = fill;
       if (color || fill) el.classList.add("looked");
       if (size) el.style.fontSize = `${size / 2}pt`;
+      // Bold, italic, underline and a line through, as bits (`font_bits` in `model/look.kspl`).
+      FONT_CLASSES.forEach((name, bit) => {
+        if (font & (1 << bit)) el.classList.add(name);
+      });
       // A value centred across columns is laid out with its run (`spill` in `sizes.js`).
       if (align === "across") el.classList.add("across");
       else if (align) el.style.textAlign = align;

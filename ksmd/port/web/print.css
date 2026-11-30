@@ -55,8 +55,10 @@
     display: none;
   }
 
-  /* The author's fills and the heading's colour print, as the page shows them. */
+  /* The author's fills and the heading's colour print, as the page shows them. The header is
+     not printed, so no room is kept for it. */
   body {
+    padding-top: 0;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -69,7 +71,23 @@
   .table th {
     outline: none;
     box-shadow: none;
+  }
+
+  /* A choice's wavy line goes; a cell's own underline and line through stay. */
+  .table td.off-list {
     text-decoration: none;
+  }
+
+  .table td.off-list.font-u {
+    text-decoration: underline;
+  }
+
+  .table td.off-list.font-s {
+    text-decoration: line-through;
+  }
+
+  .table td.off-list.font-u.font-s {
+    text-decoration: underline line-through;
   }
 
   /* A table keeps its columns' widths on paper, as on the page. One wider than the paper prints

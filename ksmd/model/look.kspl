@@ -1,8 +1,9 @@
 //< The direct formatting a table cell or a paragraph carries
-//< It is written in braces: `{color="#c00000" fill="#fff2cc" size=14 align="right" wrap="on"
-//< format="percent:1"}` gives the text's colour, the background's colour, the font size in points,
-//< the alignment, the wrapping of a cell's text and the cell's own number format. A cell writes it
-//< after its value. A paragraph or a heading takes `align` alone, on a line of its own before it.
+//< It is written in braces: `{color="#c00000" fill="#fff2cc" size=14 bold="on" align="right"
+//< wrap="on" format="percent:1"}` gives the text's colour, the background's colour, the font size
+//< in points, the font's style, the alignment, the wrapping of a cell's text and the cell's own
+//< number format. A cell writes it after its value. A paragraph or a heading takes `align` alone,
+//< on a line of its own before it.
 import "ksmd/base/attribute" { Attribute }
 import "ksmd/base/source" { Diagnostic, Source }
 import "ksmd/model/format" { Number_format, format_of, no_format, same_format, write_format }
@@ -30,6 +31,10 @@ enum Look_part //< one part of a look, which the editor sets or clears
     color
     fill
     size
+    bold //< a cell's text in bold: `on`, or empty for none; so are the three below
+    italic
+    underline
+    strike //< a line through a cell's text
     align
     wrap //< a cell's text broken into lines at its column's width: `on`, or empty for none
     format //< the cell's own number format, as `formats` writes an entry, or `general`
@@ -39,26 +44,56 @@ struct Look
     color: U8[] //< `#rrggbb` in lower case, or empty for the page's colour
     fill: U8[] //< the background's colour, as `color`; empty for none
     size: Sz //< the font size in half points, so 10.5 points is 21; 0 for the page's size
+    font: Font //< a cell's bold, italic, underline and line through, each on or off
     align: Align
     wrap: Bool //<
         //< whether a cell's text breaks into lines at its column's width, as Excel's Wrap Text
     format: Number_format //<
         //< the cell's own number format, over its column's; none takes the column's
 
+struct Font //< the styles of a cell's text, as Excel's Bold, Italic, Underline and Strikethrough
+    bold: Bool
+    italic: Bool
+    underline: Bool
+    strike: Bool
+
+priv const FONT_NAMES: U8[][4] = ::{ "bold", "italic", "underline", "strike" } //<
+    //< the font's parts as the braces write them, in the order they are written
+
 fn plain_look(): Look //< no formatting
-    return Look::{ .color = "", .fill = "", .size = 0, .align = .none, .wrap = false,
-        .format = no_format() }
+    return Look::{ .color = "", .fill = "", .size = 0, .font = no_font(), .align = .none,
+        .wrap = false, .format = no_format() }
+
+fn no_font(): Font //< plain text
+    return Font::{ .bold = false, .italic = false, .underline = false, .strike = false }
+
+fn font_bits(font: Font): Sz //< 1 bold, 2 italic, 4 underline and 8 a line through, added
+    return (1 if font.bold else 0) + (2 if font.italic else 0) + (4 if font.underline else 0) + (8
+        if font.strike else 0)
+
+priv fn with_font_bit(font: Font, bit: Sz, on: Bool): Font //< the font with one part set
+    return Font::{ .bold = on if bit == 0 else font.bold,
+        .italic = on if bit == 1 else font.italic,
+        .underline = on if bit == 2 else font.underline,
+        .strike = on if bit == 3 else font.strike }
+
+priv fn font_name_index(name: U8[]): Sz? //< which part of the font the braces name, if any
+    for i in Range.asc(FONT_NAMES.len)
+        if name.equals(FONT_NAMES[i])
+            return .some(i)
+    return .none
 
 fn is_plain(look: Look): Bool
-    return look.color.len == 0 && look.fill.len == 0 && look.size == 0 && look.align == .none &&
-        !look.wrap && look.format.kind == .none
+    return look.color.len == 0 && look.fill.len == 0 && look.size == 0 &&
+        font_bits(look.font) == 0 && look.align == .none && !look.wrap &&
+        look.format.kind == .none
 
 fn same_look(left: Look, right: Look): Bool
     // A colour's hex digits may be written in either case; the writer writes lower case.
     return left.color.equals_ignore_case(right.color) &&
         left.fill.equals_ignore_case(right.fill) && left.size == right.size &&
-        left.align == right.align && left.wrap == right.wrap &&
-        same_format(left.format, right.format)
+        font_bits(left.font) == font_bits(right.font) && left.align == right.align &&
+        left.wrap == right.wrap && same_format(left.format, right.format)
 
 fn look_of(src: Source@, attributes: List<|Attribute|>@, at: Sz): Look!Diagnostic //<
     //< The look the attributes in one pair of braces give; `at` is where the braces open
@@ -66,6 +101,12 @@ fn look_of(src: Source@, attributes: List<|Attribute|>@, at: Sz): Look!Diagnosti
         throw src.diagnostic(at, "a look in braces holds at least one attribute")
     $l: = plain_look()
     for a in attributes
+        if bit: = font_name_index(a.name)
+            if !a.quoted || !a.value.equals("on")
+                throw src.diagnostic(a.offset,
+                    "bold, italic, underline and strike are \"on\", or leave them out")
+            l.font = with_font_bit(l.font, bit, true)
+            continue
         if a.name.equals("color") || a.name.equals("fill")
             colour: = a.value if a.quoted && is_colour(a.value) else ""
             if colour.len == 0
@@ -97,7 +138,8 @@ fn look_of(src: Source@, attributes: List<|Attribute|>@, at: Sz): Look!Diagnosti
             l.format = f
         else if !a.name.equals("note") && !a.name.equals("link")
             throw src.diagnostic(a.offset,
-                "braces take color, fill, size, align, wrap, format, note and link")
+                "braces take color, fill, size, bold, italic, underline, strike, align, wrap, \
+                    format, note and link")
     return l
 
 fn note_of(src: Source@, attributes: List<|Attribute|>@): U8[]!Diagnostic //<
@@ -137,6 +179,10 @@ fn write_braces(look: Look, note: U8[], link: U8[], out: Str$@) //<
         if look.size % 2 == 1
             out.s(".5")
         first = false
+    for i in Range.asc(FONT_NAMES.len)
+        if (font_bits(look.font) & (1 << i)) != 0
+            out.s("" if first else " ").s(FONT_NAMES[i]).s("=\"on\"")
+            first = false
     if look.align != .none
         out.s("" if first else " ").s("align=\"").s(look.align.name()).c('"')
         first = false
@@ -170,6 +216,12 @@ fn with_part($look: Look, part: Look_part, value: U8[]): Look? //<
         look.size = 0 if value.len == 0 else half_points(value)
         if value.len > 0 && look.size == 0
             return .none
+    case .bold, .italic, .underline, .strike
+        if value.len > 0 && !value.equals("on")
+            return .none
+        bit: Sz =
+            0 if part == .bold else 1 if part == .italic else 2 if part == .underline else 3
+        look.font = with_font_bit(look.font, bit, value.len > 0)
     case .align
         look.align = .none if value.len == 0 else align_of(value)
         if value.len > 0 && look.align == .none

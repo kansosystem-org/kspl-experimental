@@ -704,6 +704,7 @@ It is refused at line 3, column 7.
 | `color` | `"#c00000"` | The text's colour: `#` and six hex digits |
 | `fill` | `"#fff2cc"` | The background's colour |
 | `size` | `14`, `10.5` | The font size in points, from 6 to 72, whole or ending in `.5` |
+| `bold`, `italic`, `underline`, `strike` | `"on"` | A cell's text in bold, in italic, underlined, or with a line through. Left out, it is plain |
 | `align` | `"left"`, `"center"`, `"right"`, `"across"` | A cell's or a paragraph's alignment. `across` is a cell's alone |
 | `wrap` | `"on"` | A cell's text breaks into lines at its column's width. Left out, the text stays on its lines |
 | `format` | `"percent:1"` | A cell's own number format, as "Tables and formulas" below writes an entry |
@@ -725,7 +726,7 @@ It is refused at line 3, column 7.
 
 :::table name="t"
 | "a" |
-| "Site" {link="https://example.org" note="Check with Sam" format="percent:1" wrap="on" align="right" size=10.5 fill="#FFF2CC" color="#C00000"} |
+| "Site" {link="https://example.org" note="Check with Sam" format="percent:1" wrap="on" align="right" bold="on" size=10.5 fill="#FFF2CC" color="#C00000"} |
 | {fill="#fff2cc"} |
 | "x{y" |
 :::
@@ -738,7 +739,7 @@ It saves as:
 
 :::table name="t"
 | "a" |
-| "Site" {color="#c00000" fill="#fff2cc" size=10.5 align="right" wrap="on" format="percent:1" note="Check with Sam" link="https://example.org"} |
+| "Site" {color="#c00000" fill="#fff2cc" size=10.5 bold="on" align="right" wrap="on" format="percent:1" note="Check with Sam" link="https://example.org"} |
 | {fill="#fff2cc"} |
 | "x{y" |
 :::
@@ -807,7 +808,7 @@ It is refused at line 5, column 4.
 
 :::table name="t"
 | "a" |
-| {bold="on"} |
+| {bold="yes"} |
 :::
 ```
 

@@ -182,10 +182,13 @@ const said = (d) => d.js("document.getElementById('status').textContent");
 const noticed = (d) => d.js("(() => { const n = document.getElementById('notice'); " +
   "return n.hidden ? '' : n.querySelector('.notice-text').textContent; })()");
 
-// Presses the notice's button whose label starts with `label`.
+// Presses the notice's button whose label starts with `label`, once it shows: a draft is offered
+// only once the tab that wrote it is gone, which the browser can say a moment after the close.
 async function choose(d, label) {
-  await d.js(`Array.from(document.querySelectorAll('#notice button'))
-    .find((b) => b.textContent.startsWith(${JSON.stringify(label)})).click()`);
+  const button = `Array.from(document.querySelectorAll('#notice button'))
+    .find((b) => !b.closest('[hidden]') && b.textContent.startsWith(${JSON.stringify(label)}))`;
+  await d.until(`!!${button}`, 10000);
+  await d.js(`${button}.click()`);
   await idle(d);
 }
 

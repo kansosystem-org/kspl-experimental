@@ -136,10 +136,14 @@ __attribute__((unused)) static void (*kspl_sigaction_kept(int sig, void (*handle
     return old.sa_handler;
 }
 
+/* Whether sig is at its default, whatever its flags say.
+   Caution: **Read the handler alone.** macOS keeps SA_SIGINFO across exec while it puts the handler
+   back to SIG_DFL. A child of a KSPL program (the test runner, `ksplc run`) then read its SIGSEGV
+   as taken, set no crash handler, and crashed with no line. */
 __attribute__((unused)) static int kspl_signal_at_default(int sig) {
     struct sigaction old;
     if (sigaction(sig, NULL, &old) != 0) return 0;
-    return (old.sa_flags & SA_SIGINFO) == 0 && old.sa_handler == SIG_DFL;
+    return old.sa_handler == SIG_DFL;
 }
 
 /* Puts handler on sig (for hosted_proc.c's groups). */

@@ -84,7 +84,7 @@
 
 **The bar and the menus show what stands where the person works**, as in Word and Excel. The kind of block shows in its list. A tool is pressed in, and its menu item ticked, where its look is on (`STATED` in `ksmd/port/web/commands.js`):
 * **In text**: a mark, a kind of list, a quote, an alignment and the kind of block, where all the selected text has them. At a caret, they show where typed text would take them.
-* **At a chosen cell**: the cell's Wrap text, alignment, Centre across columns, font size and number format. Its column's Colour rows by this column and Merge repeated values.
+* **At a chosen cell**: the cell's bold, italic, underline and line through, Wrap text, alignment, Centre across columns, font size and number format. Its column's Colour rows by this column and Merge repeated values.
   * **The number format is the cell's own, else its column's.** General and the plain date both show the value as calculated, so General alone is ticked for them. So the right-click menu tells whether a cell wraps before it is pressed.
 * **One function reads them all** (`ks.stateNow` in `ksmd/port/web/handlers.js`), from the page as drawn, so the bar and the menus cannot differ. They change as another cell is chosen, and after every command.
 
@@ -92,9 +92,12 @@ A tool that cannot act there is greyed out.
 
 **The choice of tools is this browser's own**, so nothing goes into the file. Reset brings back the tools every page starts with (`QUICK_DEFAULT` in `ksmd/port/web/commands.js`).
 
-* **The font colour acts on the selected text or the chosen cells; fill and size act on cells alone.** With nothing selected, a colour applies to the text typed next; Automatic takes it away.
+* **The font colour acts on the selected text or the chosen cells; fill and size act on cells alone.**
+* **On chosen cells, Strong (`Ctrl`+`B`) and Emphasis (`Ctrl`+`I`) make the whole cell bold or italic, as Excel's do.** Underline (`Ctrl`+`U`) and Strikethrough (`Alt`+`Shift`+`5`) act on cells alone: a mark in the text has no form for them in the file.
+  * **Strikethrough is not `Ctrl`+`5`, Excel's key**: the browser keeps it for its fifth tab. `Alt`+`Shift`+`5` is Google Sheets' key. It acts only on a chosen cell, since a Mac's Option+Shift+5 types a character in text.
+  * **A whole cell takes the font, not part of its text.** A cell's value is what formulas, sort and filter read, so a mark inside it would change the value. With nothing selected, a colour applies to the text typed next; Automatic takes it away.
 * **The colour tools are split**: the face applies the colour shown on it, and the arrow opens a palette.
-* **Clear format takes colours, size, alignment and a cell's own number format away in one step.** In text it takes the colour and the paragraphs' alignment away; the marks stay, as part of what the text says.
+* **Clear format takes colours, size, a cell's font, alignment and a cell's own number format away in one step.** In text it takes the colour and the paragraphs' alignment away; the marks stay, as part of what the text says.
 * **Paragraph (Ctrl+Alt+0) turns every selected block back into a plain paragraph, in one step.** A heading, a list item, a checklist item, a quote and a code block all go. Ctrl+Alt+1 to 6 make headings.
 * **AltGr types its character and runs no Ctrl+Alt key.** Windows reports AltGr as Ctrl+Alt, so AltGr+0 on a German keyboard (`}`) would otherwise make a paragraph and lose the character. Outside a Mac, Ctrl+Alt with a digit is a key only where the press gives that digit. So where a digit key types a sign without Shift (`&` on a French layout), Ctrl+Alt makes no heading. The menu still makes one. A Mac has no AltGr, so there a key runs even where the browser reports AltGraph. Firefox on a Mac can report Option so.
 * **Clear format leaves the kind of block**, as it leaves the marks. A heading and a list say how the text is built, and the contents are made from the headings. A command that cleared both would turn a whole document flat in one press. So clearing the kind is one command and clearing the look another.
@@ -471,6 +474,7 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 **A table's column letters and names stay in sight under the header while the page scrolls through the table** (`position: sticky` on the table's `thead`).
 
 * **A table never scrolls in a box of its own.** A box would take the mouse wheel in the middle of a document, and its heading would hide under the header. A table wider than the page reaches past it, and the page scrolls sideways.
+* **The header (the menu bar and the quick access bar) stands at the window's top left, however far the page scrolls** (`position: fixed` on `.top`). Stuck to the top alone, it went off to the left with a wide table. The page keeps the header's height free above the document, and the contents' width beside it.
 * **The row numbers and the first column stay in sight while the page scrolls sideways** (`position: sticky` on each row's first two cells). So a row of a wide table keeps its name, as a spreadsheet's frozen first column does. `table.js` measures the row numbers' width, so the first column stands just right of them. It measures a table that an include shows too.
   * **They stay only in a table that the page can scroll past sideways** (`pinned`). Elsewhere a cell that stays has no effect, and thousands of them slowed each scrolled frame about threefold. `table.js` checks again when the tables are drawn, and when the window, the zoom or the contents' width changes.
 * **Every table's heading sticks, and no source notation chooses it.** A choice per table would change the file for a way of looking.
@@ -546,6 +550,7 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 * **Each group has a button on the line before it: − while its lines show, + while they are hidden.** A hidden row or column could not hold the button. A line runs beside the lines of a group that shows.
 * **The right-click menu's Group flyout holds Group rows (Alt+Shift+Right), Ungroup rows (Alt+Shift+Left), Hide detail and Show detail.** They act on the chosen cells' rows.
 * **The same flyout holds Group columns, Ungroup columns, Hide column detail and Show column detail.** They act on the chosen cells' columns.
+* **Whole lines say what is grouped, as in Excel.** With whole columns chosen by their letters, Group rows and Ungroup rows are greyed out, and `Alt`+`Shift`+`→` and `←` group and ungroup the columns. Whole rows chosen by their numbers grey out the column commands. A range of cells can be grouped either way.
 * **An item that would find no group to act on is greyed out**, as Show all rows is where no filter stands. Hide detail needs a group that shows at the chosen line, Show detail a hidden one, and Ungroup any group.
 * **A hidden column takes no width, and the arrow keys and Tab pass over it.** Its `col` stays, so each `col` keeps standing over its own cells.
 * **A row shows only when neither a hidden group nor a filter hides it.**
@@ -779,6 +784,7 @@ Served by the local server, the page opens and saves files itself ("The file lif
 * **Text typed in a cell still open is unsaved at once, and its draft holds it** beside the document's source. Taking the cell to hold a draft would close it under the person's typing.
 * **A draft brought back first holds aside the edits made since the document opened**, as a draft of their own. So neither version is lost.
 * **A draft is offered only once the tab that wrote it is gone** (`keep.js`). Each tab holds a Web Lock named by its opening, and the browser lets it go when the tab closes or crashes. A second tab then cannot discard a draft the first still writes, while the first still says it holds one. A browser without Web Locks offers every draft.
+  * **A tab whose draft's tab is still going offers it once that tab is gone**, not only at opening. The browser lets a closed tab's lock go a moment after the close. A document opened again at once found it held, and offered nothing.
 * **The open document's path, its file's digest and its saved text are one record in `ksmd/port/web/file.js`, changed in one place.** The editor, the menu bar, the window's title and the address follow from it, so the address cannot name a document that did not open.
 * **A change time in the same second as the ask cannot rule out a later write**, since the server gives whole seconds. Until an ask comes in a later second, and once after its own save, the page compares the file's bytes too.
 * **Whether a draft is held is the answer of the last write, not whether the browser has storage.** A browser whose storage is full opens its store, but every write fails.

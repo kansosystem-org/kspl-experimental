@@ -758,7 +758,15 @@ function ksmdFiles(ks, api) {
 
   async function offerDraft() {
     const found = await keep.of(root, doc.path, doc.id);
-    if (found.length === 0) return;
+    if (found.length === 0) {
+      // A draft whose tab is still going is offered once that tab is gone, while this tab still
+      // shows the same opening.
+      const id = doc.id;
+      keep.freed(root, doc.path, id).then(() => {
+        if (doc.id === id) offerDraft();
+      });
+      return;
+    }
     const d = found[0];
     const more = found.length > 1 ? ` ${found.length - 1} older drafts are held too.` : "";
     ask(`Unsaved edits to ${d.path || "a new document"} from ${new Date(d.at).toLocaleString()} ` +

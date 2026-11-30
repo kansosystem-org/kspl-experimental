@@ -177,6 +177,7 @@ function ksmdInput(ks) {
       else if (key === "b") name = "strong";
       else if (key === "i") name = "emphasis";
       else if (key === "e") name = "code";
+      else if (key === "u" && !e.shiftKey) name = "underline";
       else if (key === "k") name = "link";
       else if (e.key === ";") name = "date";
       else if (e.key === ":") name = "time";

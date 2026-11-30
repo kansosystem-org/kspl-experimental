@@ -5,6 +5,7 @@
 //< (OpenSSL 1.1.1 or later). `long` crosses as in `../tls.kspl`.
 import "kstls/tls"
 import "kstls/tls_server"
+import "std/chars"
 import "std/fs"
 import "std/mem" { dealloc, Arena }
 import "std/str" { Str } // and `to_cstr`
@@ -63,8 +64,8 @@ pub const VALID_NOW: Validity = ::{ .from_day = -1, .to_day = 1 } //< valid from
 
 fn new_cert( //< a certificate for `key`, which the caller frees
     key: tls.EVP_PKEY$@, //< the key it certifies
-    cn: U8[], //< its subject's CN, the name a client checks where no SAN names a host
-    ip: U8[], //< the IP address its SAN names, as text; "" for no SAN
+    cn: U8[], //< its subject's CN
+    host: U8[], //< the host name or address its SAN names; "" for none, as in a CA's
     serial: Sz, //< its serial number, distinct under one issuer
     issuer: tls.X509$@, //< the certificate of the CA signing it; null for one signed by `key` itself
     signer: tls.EVP_PKEY$@, //< the key that signs it: the issuer's, or `key` itself
@@ -82,10 +83,15 @@ fn new_cert( //< a certificate for `key`, which the caller frees
         X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, Void@::cn.ptr, I32::cn.len, -1, 0) == 1
         && X509_set_issuer_name(x, issuer_name) == 1
     assert(ok, "the certificate should be filled in")
-    if ip.len > 0
-        defer $text: = Str()
-        text.s("IP:").s(ip)
-        value: U8$@ = text.slice().to_cstr() catch
+    // **The name a client checks stands in the SAN**, as in every certificate a CA issues now.
+    // GitHub's Windows OpenSSL stopped reading a CN alone, and every TLS check failed there.
+    if host.len > 0
+        $address: = true
+        for c in host
+            address = address && (c.is_digit() || c == '.' || c == ':')
+        defer $san: = Str()
+        san.s("IP:" if address else "DNS:").s(host)
+        value: U8$@ = san.slice().to_cstr() catch
             panic("an address holds no NUL")
         ex: = X509V3_EXT_conf_nid(null, null, NID_SUBJECT_ALT_NAME, Void@::value)
         dealloc(Void$@::value)
@@ -107,7 +113,7 @@ fn self_signed_ctx(): tls.SSL_CTX$@ //<
     //< A server context holding a fresh key and a certificate it signed itself, for "127.0.0.1"
     //< **No client trusts it**, since no CA in the default store signed it.
     key: = new_key()
-    x: = new_cert(key, "127.0.0.1", "", 1, null, key, VALID_NOW)
+    x: = new_cert(key, "127.0.0.1", "127.0.0.1", 1, null, key, VALID_NOW)
     ctx: = server_ctx(x, key)
     tls_server.X509_free(x)
     tls_server.EVP_PKEY_free(key)
@@ -184,7 +190,7 @@ impl Test_ca
     fn issue_ctx(r: Self, host: U8[]): tls.SSL_CTX$@ //<
         //< A server context answering with a fresh key and a certificate this CA issued for `host`
         key: = new_key()
-        x: = new_cert(key, host, "", 2, r.cert, r.key, VALID_NOW)
+        x: = new_cert(key, host, host, 2, r.cert, r.key, VALID_NOW)
         ctx: = server_ctx(x, key)
         tls_server.X509_free(x)
         tls_server.EVP_PKEY_free(key)
@@ -211,7 +217,7 @@ impl Test_ca
         defer tls_server.EVP_PKEY_free(key)
         other: = new_key()
         defer tls_server.EVP_PKEY_free(other)
-        x: = new_cert(key, host, "", 3, r.cert, r.key, valid)
+        x: = new_cert(key, host, host, 3, r.cert, r.key, valid)
         defer tls_server.X509_free(x)
         $chain: = cert_pem(x, arena)
         if with_ca
@@ -224,7 +230,7 @@ impl Test_ca
         //< A chain in the wrong order: the CA's certificate first, then one it issued for `host`
         key: = new_key()
         defer tls_server.EVP_PKEY_free(key)
-        x: = new_cert(key, host, "", 4, r.cert, r.key, VALID_NOW)
+        x: = new_cert(key, host, host, 4, r.cert, r.key, VALID_NOW)
         defer tls_server.X509_free(x)
         return arena.text().s(cert_pem(r.cert, arena)).s(cert_pem(x, arena)).take()
 
@@ -242,7 +248,7 @@ pub fn self_signed(host: U8[], arena: Arena$@): Test_cert //<
     defer tls_server.EVP_PKEY_free(key)
     other: = new_key()
     defer tls_server.EVP_PKEY_free(other)
-    x: = new_cert(key, host, "", 1, null, key, VALID_NOW)
+    x: = new_cert(key, host, host, 1, null, key, VALID_NOW)
     defer tls_server.X509_free(x)
     return Test_cert::{ .cert_pem = cert_pem(x, arena), .key_pem = key_pem(key, false, arena),
         .locked_key_pem = key_pem(key, true, arena),

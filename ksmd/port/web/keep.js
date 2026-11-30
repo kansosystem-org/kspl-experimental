@@ -65,6 +65,15 @@ function ksmdKeep() {
     }
   }
 
+  // The drafts of one document but the opening `id`, newest first, each marked `shown` where a
+  // tab shows it now.
+  async function mine(root, path, id) {
+    const all = (await run("readonly", (s) => s.getAll())) || [];
+    const shown = await live();
+    return all.filter((d) => d.root === root && d.path === path && d.id !== id)
+      .map((d) => ({ ...d, shown: shown.has(lockOf(d.id)) })).sort((a, b) => b.at - a.at);
+  }
+
   return {
     // Marks the opening `id` as the one this tab shows, and lets the last one go: its draft can
     // then be offered, as when the tab opens another document.
@@ -93,10 +102,16 @@ function ksmdKeep() {
     },
     // The drafts of one document that no tab shows, newest first; the opening `id` is this one.
     async of(root, path, id) {
-      const all = (await run("readonly", (s) => s.getAll())) || [];
-      const shown = await live();
-      return all.filter((d) => d.root === root && d.path === path && d.id !== id &&
-        !shown.has(lockOf(d.id))).sort((a, b) => b.at - a.at);
+      return (await mine(root, path, id)).filter((d) => !d.shown).map(({ shown: _, ...d }) => d);
+    },
+    // Resolves once no tab shows any of the document's other drafts that a tab shows now, or never.
+    // **A tab just closed can still hold its lock for a moment**, so a tab opened at once on the
+    // document found it held, and never offered the draft. Its lock is asked for, and granted
+    // when that tab is gone.
+    async freed(root, path, id) {
+      const held = (await mine(root, path, id)).filter((d) => d.shown);
+      if (held.length === 0 || !navigator.locks) return new Promise(() => {});
+      return Promise.race(held.map((d) => navigator.locks.request(lockOf(d.id), () => null)));
     },
     // Lets go drafts older than 30 days, at start; a draft nobody brought back by then is stale.
     async prune() {

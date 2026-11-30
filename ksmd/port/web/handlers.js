@@ -38,6 +38,10 @@ function ksmdCommands(ks) {
     quote: [4, 0, 0] };
   for (let n = 1; n <= 6; n++) kinds[`h${n}`] = [1, n, 0];
   const marks = { emphasis: 0, strong: 1, code: 2 };
+  // The commands that set a chosen cell's font: the look's part, and the class it draws
+  // (`FONT_CLASSES` in `table.js`).
+  const CELL_FONT = { strong: ["bold", "font-b"], emphasis: ["italic", "font-i"],
+    underline: ["underline", "font-u"], strike: ["strike", "font-s"] };
   const aligns = { "align-left": "left", "align-center": "center", "align-right": "right",
     "align-across": "across" };
 
@@ -236,8 +240,21 @@ function ksmdCommands(ks) {
   // A list or a quote pressed where it stands already turns back into paragraphs, as in Word.
   ks.handle(Object.keys(kinds), synced((name) => ks.act("ksmd_web_kind",
     ...(isOn(name, ks.hereNow()) ? kinds.p : kinds[name]))), { repeat: true });
-  ks.handle(Object.keys(marks), synced((name) => ks.act("ksmd_web_mark", marks[name], 0)),
-    { repeat: true });
+  // On chosen cells, Strong and Emphasis make the whole cell bold or italic, as Excel's do; in
+  // text they mark the selection. Underline and Strikethrough are a cell's alone, since a mark in
+  // the text has no way to write them. Each pressed on a cell that has it takes it away.
+  ks.handle([...new Set([...Object.keys(marks), ...Object.keys(CELL_FONT)])], (name) => {
+    if (name in CELL_FONT && ks.where === "cell" && chosen()) {
+      const [part, cls] = CELL_FONT[name];
+      return ks.applyLook(part, cellHas(cls) ? "" : "on");
+    }
+    if (!(name in marks)) {
+      ks.say("Underline and Strikethrough apply to table cells. Choose cells first.");
+      return null;
+    }
+    ks.sync();
+    return ks.act("ksmd_web_mark", marks[name], 0);
+  }, { repeat: true });
   ks.handle(["indent", "outdent"], synced((name) => ks.act("ksmd_web_indent", name === "indent" ? 1 : 0)),
     { repeat: true });
   ks.handle("divider", synced(() => ks.act("ksmd_web_divider")), { repeat: true });
@@ -299,12 +316,13 @@ function ksmdCommands(ks) {
     return h ? h.a : "";
   };
 
-  // Whether the chosen cell's text wraps.
-  const wrapNow = () => {
+  // Whether the chosen cell is drawn with the class: `wrap` where its text wraps, or a font's.
+  const cellHas = (cls) => {
     const c = ks.where === "cell" && chosen();
     const el = c && ks.view.blocks()[c.block].querySelector(`[data-r="${c.row}"][data-c="${c.column}"]`);
-    return !!el && el.classList.contains("wrap");
+    return !!el && el.classList.contains(cls);
   };
+  const wrapNow = () => cellHas("wrap");
 
   // What is on where the person works, for each command in `STATED` (`commands.js`): the chosen
   // cell's look and its column's, or the look of the text at the caret. Read from the page as
@@ -320,6 +338,7 @@ function ksmdCommands(ks) {
         const align = el.classList.contains("across") ? "across" : el.style.textAlign;
         for (const [name, value] of Object.entries(aligns)) on[name] = align === value;
         on["wrap-text"] = el.classList.contains("wrap");
+        for (const [name, [, cls]] of Object.entries(CELL_FONT)) on[name] = el.classList.contains(cls);
         // The format in use: the cell's own, else its column's. General and the plain date are
         // one state, as calculated, so General alone is ticked for it.
         const format = (el.dataset.format || (wrap.columnFormats || [])[c.column] || "").split(":")[0];
@@ -356,7 +375,8 @@ function ksmdCommands(ks) {
   // Sets one part of a look, or clears it with an empty value: on the chosen cells where a cell
   // was worked in last, or else on the selected text: its colour, or its paragraphs' alignment.
   // A fill, a size and wrapping belong to cells alone, so in text Clear clears the alignment.
-  const parts = { color: 0, fill: 1, size: 2, align: 3, all: 4, wrap: 6 };
+  const parts = { color: 0, fill: 1, size: 2, align: 3, all: 4, wrap: 6, bold: 7, italic: 8,
+    underline: 9, strike: 10 };
   ks.applyLook = (part, value) => {
     const r = runs("look", () => look(part, value));
     if (r && r.ok) repeat = () => ks.applyLook(part, value);
@@ -488,14 +508,14 @@ function ksmdCommands(ks) {
       }
       if (name === "redo") continue;
       if (MARKS.has(name)) {
-        // A mark belongs to text: a cell holds a value, and a code block literal text. A link is
-        // the one a cell takes too, on its text.
-        el.disabled = ks.readOnly || (ks.where === "cell" && name !== "link") ||
-          !!(ks.here && /^(code|other)$/.test(ks.here.k));
+        // A mark belongs to text, and a code block holds literal text. On a cell, Strong and
+        // Emphasis set its font and a link goes on its text; inline code has no cell form.
+        el.disabled = ks.readOnly || (ks.where === "cell" ? name === "code" :
+          !!(ks.here && /^(code|other)$/.test(ks.here.k)));
         continue;
       }
-      if (name === "fill" || name.startsWith("size-")) {
-        // A fill and a size belong to table cells alone.
+      if (name === "fill" || name === "underline" || name === "strike" || name.startsWith("size-")) {
+        // A fill, a size, an underline and a line through belong to table cells alone.
         el.disabled = ks.readOnly || ks.where !== "cell";
         continue;
       }

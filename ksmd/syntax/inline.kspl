@@ -4,7 +4,7 @@
 import "ksmd/base/attribute" { read_attributes }
 import "ksmd/base/marker" { is_punctuation, quoted_end, run_of }
 import "ksmd/base/source" { Diagnostic, Source }
-import "ksmd/model/look" { look_of }
+import "ksmd/model/look" { font_bits, look_of }
 import "ksmd/model/model" { Document, Inline, Inline_kind }
 import "std/chars"
 import "std/mem" { Arena }
@@ -159,8 +159,8 @@ impl Inline_reader
                 throw src.diagnostic(offset + j, "this colour has no closing '}' on its line")
             attributes: = read_attributes(src, text, j + 1, close, offset, arena)!
             look: = look_of(src, attributes@, offset + j)!
-            if look.fill.len > 0 || look.size > 0 || look.align != .none || look.wrap ||
-                look.color.len == 0
+            if look.fill.len > 0 || look.size > 0 || font_bits(look.font) != 0 ||
+                look.align != .none || look.wrap || look.color.len == 0
                 throw src.diagnostic(offset + j,
                     "text in brackets takes a colour alone, as in [text]{color=\"#c00000\"}")
             color = look.color

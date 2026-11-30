@@ -302,12 +302,25 @@ function ksmdStart(root, bar, status, wasmBytes) {
       if (text !== undefined) el.textContent = text;
       return el;
     };
-    // The header's height, under which a table's frozen heading and a heading scrolled to stand.
+    // The header's height: the room the body keeps above the document, under which a table's
+    // frozen heading and a heading scrolled to stand. Measured at once, so the first lines never
+    // stand under the header, and again whenever it grows or shrinks.
+    // Caution: **Measure as soon as the header's content changes, not only at the next frame.** A
+    // bar shown in it (a notice, the question about a document's own functions) grew it at once,
+    // while ResizeObserver answers at the next frame. A press in between landed on the header.
     const top = document.querySelector(".top");
-    if (top && window.ResizeObserver) {
-      new ResizeObserver(() => {
-        document.documentElement.style.setProperty("--top-height", `${top.offsetHeight}px`);
-      }).observe(top);
+    if (top) {
+      let shown = "";
+      const measure = () => {
+        const height = `${top.offsetHeight}px`;
+        if (height === shown) return;
+        shown = height;
+        document.documentElement.style.setProperty("--top-height", height);
+      };
+      measure();
+      if (window.ResizeObserver) new ResizeObserver(measure).observe(top);
+      new MutationObserver(measure).observe(top, { subtree: true, childList: true, characterData: true,
+        attributes: true, attributeFilter: ["hidden", "class"] });
     }
     ksmdHandlers(ks);
     ksmdPanels(ks);

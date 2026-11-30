@@ -322,8 +322,19 @@ priv fn cell_looks()
             {align=\"across\"} |\n:::\n",
         "%ksmd 2\n\n:::table name=\"t\"\n| \"a\" | \"b\" |\n| 2129920 {align=\"across\"} | \
             {align=\"across\"} |\n:::\n")
+    refused("%ksmd 2\n\n:::table name=\"t\"\n| \"a\" {font=1} |\n:::\n",
+        "braces take color, fill, size, bold, italic, underline, strike, align, wrap, format, note \
+            and link", 4, 8)
+    canonical("the font's parts are written after the size, in the fixed order",
+        "%ksmd 2\n\n:::table name=\"t\"\n| \"a\" {strike=\"on\" align=\"right\" italic=\"on\" \
+            size=12 bold=\"on\" underline=\"on\"} |\n:::\n",
+        "%ksmd 2\n\n:::table name=\"t\"\n| \"a\" {size=12 bold=\"on\" italic=\"on\" \
+            underline=\"on\" strike=\"on\" align=\"right\"} |\n:::\n")
     refused("%ksmd 2\n\n:::table name=\"t\"\n| \"a\" {bold=1} |\n:::\n",
-        "braces take color, fill, size, align, wrap, format, note and link", 4, 8)
+        "bold, italic, underline and strike are \"on\", or leave them out", 4, 8)
+    refused("%ksmd 2\n\n{italic=\"on\"}\nText\n",
+        "a paragraph's line of braces holds only align and note. Colour text with [text]{color=...}",
+        3, 1)
     canonical("wrap is written after the alignment, in the fixed order",
         "%ksmd 2\n\n:::table name=\"t\"\n| \"a\" {wrap=\"on\" align=\"right\"} |\n:::\n",
         "%ksmd 2\n\n:::table name=\"t\"\n| \"a\" {align=\"right\" wrap=\"on\"} |\n:::\n")

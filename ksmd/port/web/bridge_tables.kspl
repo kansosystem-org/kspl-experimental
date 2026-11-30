@@ -87,12 +87,15 @@ extern fn ksmd_web_cell_look(block: Sz, from_row: Sz, from_column: Sz, to_row: S
         //< Sets one part of the look of a rectangle of cells: 0 the text's colour, 1 the
         //< background's, 2 the font size in points, 3 the alignment, 4 every part, 5 the cell's own
         //< number format, as `formats` writes an entry or `general`, 6 the wrapping of its text,
-        //< `on`; empty text clears it
+        //< `on`, and 7 to 10 its bold, italic, underline and line through, `on`; empty text clears
+        //< it
     if !begin()
         return full()
     which: Look_part =
         (.color if part == 0 else .fill if part == 1 else .size if part == 2
-        else .align if part == 3 else .format if part == 5 else .wrap if part == 6 else .all)
+        else .align if part == 3 else .format if part == 5 else .wrap if part == 6
+        else .bold if part == 7 else .italic if part == 8 else .underline if part == 9
+        else .strike if part == 10 else .all)
     return done(ed.set_look(block, from_row, from_column, to_row, to_column, which, text_in(len)))
 
 extern fn ksmd_web_cell_places(block: Sz, from_row: Sz, from_column: Sz, to_row: Sz, to_column: Sz,

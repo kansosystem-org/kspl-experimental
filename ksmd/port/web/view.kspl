@@ -23,7 +23,7 @@ import "ksmd/files/assemble" { Assembly, NONE }
 import "ksmd/model/choice" { colours_in, name_of }
 import "ksmd/model/format" { Number_format, show_plain, shows_numbers, write_format }
 import "ksmd/model/group" { depths }
-import "ksmd/model/look" { is_plain }
+import "ksmd/model/look" { font_bits, is_plain }
 import "ksmd/model/model" { Block_kind, Chart, Diagram, Document, Drawing, Table, UNBOUND }
 import "ksmd/model/rule" { no_rule }
 import "ksmd/syntax/chart" { column_at, row_named, split_names }
@@ -409,7 +409,8 @@ priv fn column_names(table: Table@, out: Str$@) //< `"names"`: each column's nam
 
 priv fn looks(table: Table@, out: Str$@) //<
     //< `"looks"`: each cell with a look of its own, as [row, column, colour, fill, size in half
-    //< points, alignment, wrap 1 or 0, its own number format as the file writes it]
+    //< points, alignment, wrap 1 or 0, its own number format as the file writes it, its font as
+    //< `font_bits` adds it]
     out.s(",\"looks\":[")
     $any: = false
     for i in Range.asc(table.cells.len)
@@ -427,7 +428,7 @@ priv fn looks(table: Table@, out: Str$@) //<
         text(l.align.name(), out)
         out.s(",1," if l.wrap else ",0,")
         format_text(l.format, out)
-        out.c(']')
+        out.s(",\{font_bits(l.font)\}]")
     out.c(']')
 
 priv fn column_formats(table: Table@, out: Str$@) //<

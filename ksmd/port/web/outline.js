@@ -134,12 +134,24 @@ function ksmdOutline(ks) {
     const g = around(columns ? wrap.columnGroups : wrap.groups, columns ? r.c1 : Math.max(r.r1, 0));
     return !!g && (closed === null || !!g[2] === closed);
   };
+  // **Whole lines say what is grouped, as in Excel.** With whole columns chosen by their letters,
+  // Group and Ungroup act on columns, and the row commands are greyed out; whole rows chosen by
+  // their numbers, the other way round. Alt+Shift+Right and Left follow the lines chosen too.
+  const linesChosen = () => {
+    const l = ks.range && ks.range.lines(); // the menus are enabled before `range.js` is set up
+    return l ? (l.rows ? "rows" : "columns") : null;
+  };
+  const fits = (columns) => linesChosen() !== (columns ? "rows" : "columns");
   const act = (name) => ks.outline.act(name);
-  ks.handle(["group-rows", "group-columns"], act, { table: true, repeat: true });
+  for (const [name, columns] of [["group-rows", false], ["group-columns", true]]) {
+    ks.handle(name, act, { table: true, repeat: true, when: () => fits(columns) });
+  }
   for (const [name, columns, closed] of [["ungroup-rows", false, null], ["group-hide", false, false],
     ["group-show", false, true], ["ungroup-columns", true, null], ["column-group-hide", true, false],
     ["column-group-show", true, true]]) {
-    ks.handle(name, act, { table: true, repeat: true, when: held(columns, closed) });
+    const own = held(columns, closed);
+    const when = name.startsWith("ungroup-") ? () => fits(columns) && own() : own;
+    ks.handle(name, act, { table: true, repeat: true, when });
   }
 
   ks.outline = {
@@ -152,6 +164,13 @@ function ksmdOutline(ks) {
       if (!ks.cell) {
         ks.say("Choose a cell of the table first.");
         return null;
+      }
+      // A row command's key on whole columns groups them, as Excel's Alt+Shift+Right does.
+      const kind = linesChosen();
+      if (kind === "columns" && (name === "group-rows" || name === "ungroup-rows")) {
+        name = name.replace("-rows", "-columns");
+      } else if (kind === "rows" && (name === "group-columns" || name === "ungroup-columns")) {
+        name = name.replace("-columns", "-rows");
       }
       const r = ks.table.range();
       const columns = name.endsWith("-columns") || name.startsWith("column-group-");
