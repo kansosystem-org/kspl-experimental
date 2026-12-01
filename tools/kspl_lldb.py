@@ -859,16 +859,35 @@ def check_ast_node(rep, root):
 # **LLDB gets no input.** In batch mode, a process that stops for another reason than the commands
 # expect leaves LLDB at its prompt, reading its input; with the caller's input left open it waited
 # until the timeout, and nothing said why. A timeout now shows what LLDB had printed.
+# **A timeout also shows the state of LLDB and the program it runs, taken before they are killed.**
+# Into a pipe, LLDB holds its output back, so a hang in CI showed nothing after `run`, and could not
+# be told from a launch that never ended.
 def run_lldb(rep, what, args):
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True) as proc:
+        try:
+            out, err = proc.communicate(timeout=120)
+        except subprocess.TimeoutExpired:
+            state = process_states()
+            proc.kill()
+            out, err = proc.communicate()
+            rep.check(what + " ends within 120 s", False,
+                      (out + err)[-1500:] + "\nthe processes then:\n" + state)
+            return None
+    return out + err
+
+
+def process_states():
+    """Each LLDB process and each run of the sample: its state and what it waits in, as `ps` says."""
     try:
-        done = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                              timeout=120)
-    except subprocess.TimeoutExpired as e:
-        said = [s.decode("utf-8", "replace") if isinstance(s, bytes) else (s or "")
-                for s in (e.stdout, e.stderr)]
-        rep.check(what + " ends within 120 s", False, "".join(said)[-1500:])
-        return None
-    return done.stdout + done.stderr
+        listed = subprocess.run(["ps", "-eo", "pid,ppid,stat,wchan:24,args"],
+                                capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError) as e:
+        return "ps could not run: %s" % e
+    lines = listed.splitlines()
+    me = str(os.getpid())
+    return "\n".join(lines[:1] + [ln[:200] for ln in lines[1:] if "lldb" in ln and
+                                   ln.split()[0] != me and "ps -eo" not in ln])
 
 
 def check_lldb(rep, exe):

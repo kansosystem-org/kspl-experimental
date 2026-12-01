@@ -157,6 +157,11 @@ impl Str
     #gives_view
     pub fn slice(r: Self$@): U8$[] //< a view of what has been written, valid until the next change
         return U8$[]::{ .ptr = r.ptr, .len = r.len }
+    #gives_view
+    pub fn view(r: Self@): U8[] //< a read-only view of what has been written, as `slice` gives
+        //< For a holder that can only read the `Str`: a method whose receiver is `Self@` cannot
+        //< call `slice`, which needs one it can write through.
+        return U8[]::{ .ptr = r.ptr, .len = r.len }
 
 impl Str: Writer //< so it can be used anywhere a `Writer` is expected
     #ends_views

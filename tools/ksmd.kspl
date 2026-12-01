@@ -6,6 +6,8 @@
 //< `--list`, `--stop=<folder>` and `--stop-all` tend the servers it left. `--check` starts nothing:
 //< it prints what ksmd refuses in the document and what its formulas give (`ksmd/port/check.kspl`).
 //< `--markdown` prints the document as File, Copy as Markdown copies it.
+//< The page opens in a browser window of its own where Chrome or Edge is installed; `--tab` opens
+//< it in a tab instead.
 import "ksmd/port/check"
 import "std/argparse"
 import "std/fs"
@@ -33,6 +35,7 @@ fn main(): I32 //< opens one document in ksmd, starting the server and the brows
     $workspace_said: U8[] = ""
     $today_said: U8[] = ""
     $stop_said: U8[] = ""
+    $tab: = false
     p: = argparse.Parser
         .create(sys.program_name(),
         "open a .ksmd document on a local server, check one, print one as Markdown, or list and \
@@ -48,6 +51,7 @@ fn main(): I32 //< opens one document in ksmd, starting the server and the brows
     p.str_opt("--today", today_said@,
         "with --check or --markdown, the date today() gives, as 2026-10-23 (default: today's in \
             UTC)")
+    p.flag("--tab", tab@, "open the page in a browser tab, not in a window of its own")
     opener.tending_options(p, stop_said@)
     p.parse_or_exit()
     tending: = opener.tending(p)
@@ -55,7 +59,8 @@ fn main(): I32 //< opens one document in ksmd, starting the server and the brows
         return run_check(p, workspace_said, today_said, arena)
     if !tending && p.rest.len != 1
         return misused(p, "name one document")
-    where: = opener.where_from(sys.args().get(0), aim.KSMD, arena)
+    $where: = opener.where_from(sys.args().get(0), aim.KSMD, arena)
+    where.window = !tab
     if where.server.len == 0
         say().s("kssrv not found (`make ksmd` first)\n")
         return 1

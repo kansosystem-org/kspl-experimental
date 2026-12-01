@@ -1598,6 +1598,7 @@ inferred_sparse: I32[_] = ::{[9] = 100 } // inferred as I32[10]
 * **An array's element has no field name**: `I32[2]::{ .len = 5 }` is a compile error.
 * **An index and a field cannot be joined in one step**: `[0].x = 10` cannot be written; write it per step, `[0] = ::{ .x = 10 }`.
 * **A run passed to a slice type is a sequence of elements.** `T[]::{ v1, v2, … }` gives a slice over an array made from those elements (as `T[]::(T[_]::{ v1, v2, … })`). A slice's descriptor (`.ptr` / `.len`) built by hand needs the names written.
+* **Where the place states the slice type, the type name can be left out** ([6.6.2](#662-where-the-type-may-be-omitted)): `const NAMES: U8[][] = ::{ "a", "b" }` is `U8[][]::{ "a", "b" }`. An empty `::{}` there is the empty slice.
 
     ```kspl
     fn keywords(xs: U8[][])
@@ -2481,7 +2482,7 @@ fn main(): I32
 
 **A suite is a struct that conforms to `std/suite`'s `Suite`.** A suite whose tests take nothing can be an enum with one variant. For each such `impl`, the compiler writes the method `run`. The trait is matched by its full name, `std.suite.Suite`, as `std.lang.Move_only` is ([5.4](#54-worked-example-forbidding-copies-with-move_only)).
 
-**A test is a top-level function whose name starts with `test_`.** A method of that name is not a test.
+**A test is a top-level function whose name starts with `test_`.** A method of that name is not a test. Nor is an `extern fn`: C calls it, as a thread's entry is called, so no suite runs it.
 
 **`run` calls the tests the suite's file reaches**: first the suite's own file's, then those of each file it imports. The files go in the order of the import lines, which `ksplc fmt` sorts by path. Each file's tests go in declaration order. A file that an imported file imports is not reached. **A test that must run first is placed first by this order.**
 
@@ -2523,6 +2524,8 @@ fn main(): I32
 **A `Counter_sz` orders nothing.** Its `add` and `load` are whole, so no count is lost or torn, but they order no other access. It suits a count kept to be read, such as steps taken. Use an `Atomic_sz` for a flag or a value that another thread acts on.
 
 **Two threads that touch one place with no such order, at least one of them writing, make a data race.** A data race is undefined ([14.2](#142-undefined---no-answer-is-fixed)), and the type system does not prevent one ([5.4](#54-worked-example-forbidding-copies-with-move_only)). This holds for every type, a plain `Sz` counter included, even where the machine writes it in one step.
+
+**`thread.current_id()` tells threads apart, and orders nothing.** It returns an `Sz` that is never 0, and one thread reads the same number at each call. No two threads read the same number in one run, even where the first ended before the second started.
 
 **A thread can outlive the frame whose address it was given.** The compiler does not follow an address given to `spawn`. The frame that holds the address must not end before the thread stops using it. Join the thread in that frame, or give it memory that outlives the thread.
 

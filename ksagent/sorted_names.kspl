@@ -30,9 +30,8 @@ struct Index //< names in order, each found by halving
 
 fn sorted(items: List<|Keyed|>@, arena: Arena$@): Index //< the names put in order
     //< Equal names keep the order they were given in, so `find` gives the first one given.
-    in_order: = items.order_by(fn(left, right; ) {
-        return compare_counted(left.key, right.key);
-    }, arena)
+    in_order: = items.order_by(fn(left, right; ) { return compare_counted(left.key, right.key) },
+        arena)
     return Index::{ .items = in_order }
 
 impl Index

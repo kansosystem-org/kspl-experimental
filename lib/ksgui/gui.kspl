@@ -1,0 +1,960 @@
+//< A window of labels, buttons and fields, shown as a page in a browser the program starts
+//< **The program holds everything**: the parts, their values, the timers and its own threads. The
+//< page is only the screen. `Window.run` is the loop, on the thread that made the window, and
+//< only that thread touches a part. Another thread hands work over with `Window.post`.
+//< A handler is a function and a pointer to the program's own state; the caller keeps that
+//< state alive as long as the window. The contract is `lib/ksgui/docs/SPEC-api.md`.
+import "ksgui/hub" + { Hub, Msg }
+import "ksgui/serve"
+import "ksgui/wire" + { Kind }
+import "std/channel" { Channel }
+import "std/ds" { List }
+import "std/mem"
+import "std/str" { Str }
+import "std/strfmt" as _strfmt
+import "std/sys"
+import "std/thread"
+
+pub const GRACE_MS: I64 = 3000 //< how long `run` goes on after the last page has gone [ms]
+    //< **A reload closes the page and opens it again**, so the window must not end in between.
+    //< A page that comes back within this time finds every value as it was.
+
+pub const MAX_GRID_COLUMNS: Sz = 32 //< the most columns a grid has
+
+pub enum Run_error //< why `Window.run` could not show the window
+    no_listener //< the loopback gave no port to listen on
+    no_token //< the OS's random source gave no token
+    no_thread //< the OS started no thread for the server
+
+// What changed in a part since the last frame, one bit each.
+priv const D_TEXT: U8 = 1U8 //< its text
+priv const D_VALUE: U8 = 2U8 //< its value: a field's text, a mark, a chosen item, a number
+priv const D_ITEMS: U8 = 4U8 //< a drop-down's items
+priv const D_OFF: U8 = 8U8 //< whether the person can use it
+
+priv struct Handler //< a function and the state it is called with, both without their types
+    //< **The function is never called through another type than its own.** `via` is a function
+    //< made for the state's type (`via_plain` and its like), whose own type is the same for
+    //< every state. It gives `call` and `state` their types back, and calls. A call through a
+    //< pointer of another function type is undefined in C, which the generated code is.
+    via: Void$@ //< null while the part has none
+    call: Void$@
+    state: Void$@
+
+priv fn via_plain<|T|>(call: Void$@, state: Void$@) //< calls a function that takes its state alone
+    ((fn(state: T$@))::call)(T$@::state)
+
+priv fn via_text<|T|>(call: Void$@, state: Void$@, text: U8[]) //< calls a line edit's handler
+    ((fn(state: T$@, text: U8[]))::call)(T$@::state, text)
+
+priv fn via_check<|T|>(call: Void$@, state: Void$@, checked: Bool) //< calls a checkbox's handler
+    ((fn(state: T$@, checked: Bool))::call)(T$@::state, checked)
+
+priv fn via_choose<|T|>(call: Void$@, state: Void$@, index: Sz) //< calls a drop-down's handler
+    ((fn(state: T$@, index: Sz))::call)(T$@::state, index)
+
+priv fn via_number<|T|>(call: Void$@, state: Void$@, value: I64) //< calls a spin box's handler
+    ((fn(state: T$@, value: I64))::call)(T$@::state, value)
+
+priv struct Part //< one part of the window, as the window keeps it
+    kind: Kind
+    parent: Sz //< the part that holds it; 0 for the body
+    name: Str //< the name a test finds it by; empty means its text
+    text: Str //< what it shows: a label's text, a button's, or the label before a field
+    value: Str //< a line edit's text
+    items: List<|U8[]|> //< a drop-down's items, each the part's own (`hub.own`)
+    index: Sz //< the chosen item's place
+    checked: Bool
+    number: I64 //< a spin box's value, and its bounds
+    low: I64
+    high: I64
+    off: Bool //< the person cannot use it
+    stretch: Bool //< it takes the free room along its holder
+    span: Sz //< how many columns of a grid it takes; 1 outside a grid
+    columns: Sz //< a grid's columns
+    wide: U64 //< a grid's columns that take the free width, one bit each
+    dirty: U8 //< the `D_` bits not yet sent
+    on: Handler
+
+priv struct Timer_slot //< one timer, as the window keeps it
+    every_ms: I64
+    due_ms: I64 //< when it next fires; below 0 until a turn of the loop sets it
+    running: Bool
+    on: Handler
+
+pub struct Window //< one window: its parts, its timers, and the loop that runs them
+    //< **Make it once, with `Window(title)`, and free it last**: after every thread that posts
+    //< to it has ended. A part is reached through a small handle that points at the window.
+    priv hub: Hub
+    priv owner: Sz //< the thread that made it (`thread.current_id`)
+    priv title: Str
+    priv parts: List<|Part|> //< the part with the number `id` stands at `id - 1`
+    priv timers: List<|Timer_slot|>
+    priv page: Sz //< the page that shows the window now; 0 while none does
+    priv ever_open: Bool //< whether a page has shown it yet
+    priv gone_at_ms: I64 //< when the last page went
+    priv sent: Sz //< the number of the last frame
+    priv whole: Bool //< the next frame holds every part
+    priv changed: Bool //< a part or the title has something to send
+    priv title_dirty: Bool
+    priv ended: Bool
+    priv refused: Sz //< how many events of a page were not taken
+    priv posts_run: Sz //< how many posted calls have run
+    priv frame: Str //< the frame being written
+
+priv struct Ref //< where a handle points: its window and its part's number
+    win: Window$@
+    id: Sz
+
+// ==========================================
+// The thread rule
+// ==========================================
+
+priv const WRONG_THREAD: U8[] =
+    " was called from another thread than the window's. Only the window's thread touches a part. \
+        Hand the work over with Window.post." //<
+            //< what follows the call's name in the message that stops the program
+
+fn refusal(win: Window@, call: U8[], out: Str$@): Bool //<
+    //< Whether `call` comes from another thread than the window's; `out` then says what to do
+    if thread.current_id() == win.owner
+        return false
+    out.s("ksgui: ").s(call).s(WRONG_THREAD)
+    return true
+
+priv fn require_ui(win: Window@, call: U8[]) //< stops the program on a call from another thread
+    //< **A part has no lock**, so a call from a second thread would break it without a sign.
+    //< Stopping at the call names the mistake where it is made.
+    if thread.current_id() == win.owner
+        return
+    $m: = Panic_msg()
+    panic(m.s("ksgui: ").s(call).s(WRONG_THREAD).slice())
+
+priv fn stop(call: U8[], why: U8[]) //< stops the program on a call that can have no effect
+    $m: = Panic_msg()
+    panic(m.s("ksgui: ").s(call).s(": ").s(why).slice())
+
+// ==========================================
+// The window
+// ==========================================
+
+impl Window
+    pub fn new( //< a window with an empty body, not yet shown
+        //< The thread that calls this is the window's thread from here on.
+        title: U8[], //< what the browser's window shows as its title
+    ): Window$@
+        win: = mem
+            .new(Window::{ .hub = Hub() catch panic("ksgui: the OS gave no lock for the window"),
+            .owner = thread.current_id(), .title = Str(), .parts = List<|Part|>(null),
+            .timers = List<|Timer_slot|>(null), .page = 0, .ever_open = false, .gone_at_ms = 0I64,
+            .sent = 0, .whole = false, .changed = false, .title_dirty = false, .ended = false,
+            .refused = 0, .posts_run = 0, .frame = Str() })
+        win.title.s(title)
+        win.add(.column, 0, "")
+        return win
+
+    pub fn body(r: Self$@): Box //< the column that fills the window, where its parts go
+        require_ui(r, "Window.body")
+        return Box::{ .ref = Ref::{ .win = r, .id = 1 } }
+
+    pub fn set_title(r: Self$@, title: U8[]) //< changes the title the browser's window shows
+        require_ui(r, "Window.set_title")
+        r.title.clear()
+        r.title.s(title)
+        r.title_dirty = true
+        r.changed = true
+
+    pub fn timer<|T|>( //< calls a function every so often, on the window's thread, while `run` runs
+        //< **A tick that comes late is not made up**: after a long handler, the next tick is one
+        //< interval later, and the missed ones are dropped.
+        r: Self$@,
+        every_ms: I64, //< the interval [ms], 1 or more
+        state: T$@, //< what the function is called with; it lives as long as the window
+        call: fn(state: T$@), //< the function
+    ): Timer
+        require_ui(r, "Window.timer")
+        if every_ms < 1I64
+            stop("Window.timer", "the interval must be 1 ms or more")
+        via: fn(call: Void$@, state: Void$@) = via_plain<|T|>
+        r.timers
+            .push(Timer_slot::{ .every_ms = every_ms, .due_ms = -1I64, .running = true,
+            .on = Handler::{ .via = Void$@::via, .call = Void$@::call, .state = Void$@::state } })
+        return Timer::{ .win = r, .at = r.timers.len - 1 }
+
+    pub fn post<|T|>( //< asks the window's thread to call a function; any thread can call this
+        //< **This is the one way in from another thread.** The call runs in a later turn of `run`,
+        //< where it can touch every part. Calls run in the order one thread posted them.
+        //< A full queue makes the caller wait, so a fast worker cannot grow memory.
+        r: Self@,
+        state: T$@, //< what the function is called with; it lives until the call has run
+        call: fn(state: T$@), //< the function
+    ): Bool //< false once the window has ended: the call will never run, and the worker can end
+        via: fn(call: Void$@, state: Void$@) = via_plain<|T|>
+        return r.hub
+            .post(via, Void$@::call, Void$@::state, thread.current_id() != r.owner)
+
+    pub fn close(r: Self$@) //< ends `run` after the turn that is running
+        //< The page then says that the program has ended.
+        require_ui(r, "Window.close")
+        r.ended = true
+
+    pub fn run(r: Self$@): Void!Run_error //< shows the window and runs it until it ends
+        //< **It returns when the last page has been gone for `GRACE_MS`**, or after `close`.
+        //< It starts a browser on the window's page; with `KSGUI_SHOW` set in the environment, it
+        //< prints the page's URL and starts none (`ksgui/serve`). After it returns, `post` answers
+        //< false.
+        require_ui(r, "Window.run")
+        server: = r.start_server()!
+        server.announce(r.title.slice())
+        r.loop_to_end(server)
+
+    fn run_told(r: Self$@, told: Channel<|serve.Where|>@): Void!Run_error //<
+        //< `run` for a test: it starts no browser, and sends where the server answers to `told`
+        require_ui(r, "Window.run")
+        server: = r.start_server()!
+        told.send(server.where()) catch _refused
+            r.ended = true
+        r.loop_to_end(server)
+
+    priv fn start_server(r: Self$@): serve.Server$@!Run_error //< starts the server for `run`
+        return serve.start(r.hub@) catch why
+            r.hub.close()
+            switch why
+            case .no_listener
+                throw .no_listener
+            case .no_token
+                throw .no_token
+            case .no_thread
+                throw .no_thread
+
+    priv fn loop_to_end(r: Self$@, server: serve.Server$@) //<
+        //< the loop of `run`, then the server's end
+        for !r.ended
+            wait: = r.wait_ms(sys.mono_us() / 1000I64)
+            msg: = r.hub.inbox.receive_for(wait) catch _end
+                r.turn(sys.mono_us() / 1000I64)
+                continue
+            r.handle(msg, sys.mono_us() / 1000I64)
+            r.turn(sys.mono_us() / 1000I64)
+        r.hub.close()
+        server.stop()
+
+    // ---- one turn of the loop; `run` and the page of `ksgui/testing` both drive it ----
+
+    fn turn(r: Self$@, now_ms: I64) //< takes the work that waits, fires the timers due, and sends
+        //< **The time is a parameter**, so a test moves it by hand and sleeps for nothing.
+        $left: = r.hub.inbox.len()
+        for left > 0 && !r.ended
+            msg: = r.hub.inbox.receive_for(0) catch _end
+                break
+            r.handle(msg, now_ms)
+            left -= 1
+        r.fire_timers(now_ms)
+        if r.ever_open && r.page == 0 && now_ms - r.gone_at_ms >= GRACE_MS
+            r.ended = true
+        r.flush()
+
+    fn wait_ms(r: Self@, now_ms: I64): I32 //< how long `run` can sleep before a turn is due
+        $wait: I64 = 60000I64
+        for i in Range.asc(r.timers.len)
+            t: = r.timers[i]
+            if !t.running
+                continue
+            left: = 0I64 if t.due_ms < 0I64 else t.due_ms - now_ms
+            if left < wait
+                wait = left
+        if r.ever_open && r.page == 0 && r.gone_at_ms + GRACE_MS - now_ms < wait
+            wait = r.gone_at_ms + GRACE_MS - now_ms
+        return I32::(0I64 if wait < 0I64 else wait)
+
+    fn next_due_ms(r: Self@): I64? //< when the next timer fires, or nothing with none running
+        $due: I64? = .none
+        for i in Range.asc(r.timers.len)
+            t: = r.timers[i]
+            if t.running && t.due_ms >= 0I64 && t.due_ms < due.unwrap_or(t.due_ms + 1I64)
+                due = .some(t.due_ms)
+        return due
+
+    fn hub_of(r: Self$@): Hub$@ //< the queue and the outbox, for the page of `ksgui/testing`
+        return r.hub@
+
+    fn handle_next(r: Self$@, now_ms: I64): Bool //< waits for one piece of work and does it
+        //< False once the window has ended and nothing waits. A test waits here for a worker's
+        //< post: the wait ends on the post itself, not on a time.
+        msg: = r.hub.inbox.receive() catch _end
+            return false
+        r.handle(msg, now_ms)
+        return true
+
+    fn page_now(r: Self@): Sz //< the page that shows the window now; 0 while none does
+        return r.page
+
+    fn has_ended(r: Self@): Bool //< whether `run` would return now
+        return r.ended
+
+    fn events_refused(r: Self@): Sz //< how many events of a page were not taken so far
+        return r.refused
+
+    fn posts_done(r: Self@): Sz //< how many posted calls have run so far
+        return r.posts_run
+
+    priv fn handle(r: Self$@, msg: Msg, now_ms: I64) //< does one piece of queued work
+        switch msg
+        case .event(page, id, change)
+            if page != r.page || !r.apply(id, change)
+                r.refused += 1
+            msg.drop()
+        case .call(via, call, state)
+            via(call, state)
+            r.posts_run += 1
+        case .page_open(page)
+            // An older page's message can arrive after a newer one's; the newest page keeps it.
+            if page > r.page
+                r.page = page
+                r.ever_open = true
+                r.whole = true
+        case .page_gone(page)
+            if page == r.page
+                r.page = 0
+                r.gone_at_ms = now_ms
+
+    priv fn apply(r: Self$@, id: Sz, change: wire.Change): Bool //<
+        //< Takes the person's change into the part and calls its handler; false if it cannot be
+        //< **The page's value is stored and not sent back**: the page already shows it.
+        //< A change the part cannot take is dropped: its kind differs, or it is switched off.
+        if id < 1 || id > r.parts.len
+            return false
+        p: = r.parts[id - 1]@
+        if p.off
+            return false
+        // Caution: **Read the handler before calling it.** A handler can add a part, and the
+        // list then moves; `p` must not be used after the call.
+        on: = p.on
+        switch change
+        case .click
+            if p.kind != .button
+                return false
+            if on.via != null
+                ((fn(call: Void$@, state: Void$@))::on.via)(on.call, on.state)
+        case .text(value)
+            if p.kind != .line_edit
+                return false
+            p.value.clear()
+            p.value.s(value)
+            if on.via != null
+                ((fn(call: Void$@, state: Void$@, text: U8[]))::on.via)(on.call, on.state, value)
+        case .check(checked)
+            if p.kind != .checkbox
+                return false
+            p.checked = checked
+            if on.via != null
+                ((fn(call: Void$@, state: Void$@, checked: Bool))::on.via)(on.call, on.state,
+                    checked)
+        case .choose(index)
+            if p.kind != .dropdown || index >= p.items.len
+                return false
+            p.index = index
+            if on.via != null
+                ((fn(call: Void$@, state: Void$@, index: Sz))::on.via)(on.call, on.state, index)
+        case .number(value)
+            if p.kind != .spin_box || value < p.low || value > p.high
+                return false
+            p.number = value
+            if on.via != null
+                ((fn(call: Void$@, state: Void$@, value: I64))::on.via)(on.call, on.state, value)
+        return true
+
+    priv fn fire_timers(r: Self$@, now_ms: I64) //< calls each running timer that is due
+        for i in Range.asc(r.timers.len)
+            t: = r.timers[i]@
+            if !t.running
+                continue
+            if t.due_ms < 0I64
+                t.due_ms = now_ms + t.every_ms
+                continue
+            if t.due_ms > now_ms
+                continue
+            t.due_ms += t.every_ms
+            if t.due_ms <= now_ms
+                t.due_ms = now_ms + t.every_ms
+            // The handler is read first: it can add a timer, and the list then moves.
+            on: = t.on
+            ((fn(call: Void$@, state: Void$@))::on.via)(on.call, on.state)
+
+    // ---- what goes to the page ----
+
+    priv fn flush(r: Self$@) //< sends what changed to the page that shows the window
+        //< **With no page, nothing is sent and nothing is lost**: the next page starts from the
+        //< whole screen. Frames are numbered one by one, so a page can tell a missing one.
+        if r.page == 0 || !(r.whole || r.changed)
+            return
+        r.sent += 1
+        r.frame.clear()
+        wire.frame_start(r.frame@)
+        r.frame.s("{\"n\":\{r.sent\}")
+        if r.whole
+            r.frame.s(",\"page\":\{r.page\}")
+        if r.whole || r.title_dirty
+            wire.json_text(r.frame@, "title", r.title.slice())
+        r.frame.s(",\"parts\":[" if r.whole else ",\"set\":[")
+        $first: = true
+        for i in Range.asc(r.parts.len)
+            p: = r.parts[i]@
+            if !r.whole && p.dirty == 0U8
+                continue
+            if !first
+                r.frame.c(',')
+            first = false
+            r.frame.s("{\"id\":\{i + 1\}")
+            if r.whole
+                p.write_shape(r.frame@)
+            p.write_values(r.frame@, 0xffU8 if r.whole else p.dirty)
+            r.frame.c('}')
+            p.dirty = 0U8
+        r.frame.s("]}")
+        wire.frame_end(r.frame@)
+        r.hub.show(r.page, r.frame.slice())
+        r.whole = false
+        r.changed = false
+        r.title_dirty = false
+
+    // ---- making and changing parts ----
+
+    priv fn add(r: Self$@, kind: Kind, parent: Sz, text: U8[]): Ref //< adds a part to a holder
+        $p: = Part::{ .kind = kind, .parent = parent, .name = Str(), .text = Str(),
+            .value = Str(), .items = List<|U8[]|>(null), .index = 0, .checked = false,
+            .number = 0I64, .low = 0I64, .high = 0I64, .off = false, .stretch = false, .span = 1,
+            .columns = 0, .wide = 0U64, .dirty = 0U8, .on = ::{} }
+        p.text.s(text)
+        r.parts.push(p)
+        // A part made while a page shows the window sends the whole screen again.
+        r.whole = true
+        return Ref::{ .win = r, .id = r.parts.len }
+
+    priv fn touch(r: Self$@, id: Sz, bits: U8) //< marks what a frame must carry for the part
+        r.parts[id - 1].dirty |= bits
+        r.changed = true
+
+impl Window: Manual_free //< it owns its parts, its queue and itself
+    pub fn free(r: Self$@) //< frees the window; no handle of it can be used after
+        //< Caution: **Join every thread that posts to it first.** A `post` on a freed window
+        //< reads freed memory. Declared with `defer` before the threads, it is freed after them.
+        for i in Range.asc(r.parts.len)
+            p: = r.parts[i]@
+            p.name.free()
+            p.text.free()
+            p.value.free()
+            p.clear_items()
+            p.items.free()
+        r.parts.free()
+        r.timers.free()
+        r.title.free()
+        r.frame.free()
+        r.hub.free()
+        mem.dealloc(Void$@::r)
+
+impl Part
+    priv fn clear_items(r: Self$@) //< frees a drop-down's items
+        for item in r.items.slice()
+            hub.disown(item)
+        r.items.clear()
+
+    priv fn shown_name(r: Self@): U8[] //< the name a test finds it by: its own, or else its text
+        return r.name.view() if r.name.len > 0 else r.text.view()
+
+    priv fn write_shape(r: Self@, out: Str$@) //< writes what a part keeps for good: kind and place
+        out.s(",\"kind\":\"").s(r.kind.name()).s("\",\"in\":\{r.parent\}")
+        wire.json_text(out, "name", r.shown_name())
+        if r.stretch
+            wire.json_bool(out, "stretch", true)
+        if r.span > 1
+            wire.json_number(out, "span", r.span)
+        if r.kind == .grid
+            wire.json_number(out, "columns", r.columns)
+            out.s(",\"wide\":[")
+            $first: = true
+            for c in Range.asc(r.columns)
+                if (r.wide & (1U64 << U64::c)) == 0U64
+                    continue
+                if !first
+                    out.c(',')
+                first = false
+                out.s("\{c\}")
+            out.c(']')
+        if r.kind == .spin_box
+            wire.json_number(out, "low", r.low)
+            wire.json_number(out, "high", r.high)
+
+    priv fn write_values(r: Self@, out: Str$@, bits: U8) //< writes what `bits` names of its values
+        if (bits & D_TEXT) != 0U8 && !r.kind.holds_parts()
+            wire.json_text(out, "text", r.text.view())
+        if (bits & D_OFF) != 0U8 && !r.kind.holds_parts() && r.kind != .label
+            wire.json_bool(out, "off", r.off)
+        if (bits & D_ITEMS) != 0U8 && r.kind == .dropdown
+            out.s(",\"items\":[")
+            for i in Range.asc(r.items.len)
+                if i > 0
+                    out.c(',')
+                out.c('"').escape_and_append(r.items[i]).c('"')
+            out.c(']')
+        if (bits & D_VALUE) == 0U8
+            return
+        switch r.kind
+        case .line_edit
+            wire.json_text(out, "value", r.value.view())
+        case .checkbox
+            wire.json_bool(out, "checked", r.checked)
+        case .dropdown
+            wire.json_number(out, "index", r.index)
+        case .spin_box
+            wire.json_number(out, "number", r.number)
+        default
+            return
+
+// ==========================================
+// What every part can do
+// ==========================================
+
+// **Every handle has the same three calls to place and name its part**: `stretch`, `span` and
+// `named`. Each returns the handle, so they follow the call that made the part.
+priv fn held_in(at: Ref, kind: Kind): Bool //< whether the box that holds the part is of `kind`
+    parent: = at.win.parts[at.id - 1].parent
+    return parent != 0 && at.win.parts[parent - 1].kind == kind
+
+priv fn stretch_at(at: Ref) //< lets a part take the free room along its holder
+    //< A grid's cell does not stretch: `Box.stretch_column` sets which column takes the free
+    //< width. The body already fills the window. So both stop the program here.
+    require_ui(at.win, "stretch")
+    if !held_in(at, .column) && !held_in(at, .row)
+        stop("stretch",
+            "only a part of a column or a row stretches; a grid gives a column the free width with \
+                Box.stretch_column")
+    at.win.parts[at.id - 1].stretch = true
+    at.win.whole = true
+
+priv fn span_at(at: Ref, columns: Sz) //< lets a part take several columns of its grid
+    //< Outside a grid a span means nothing, so this stops the program there.
+    require_ui(at.win, "span")
+    if !held_in(at, .grid) || columns < 1 ||
+        columns > at.win.parts[at.win.parts[at.id - 1].parent - 1].columns
+        stop("span", "a span is 1 or more columns of the grid that holds the part")
+    at.win.parts[at.id - 1].span = columns
+    at.win.whole = true
+
+priv fn name_at(at: Ref, name: U8[]) //< gives a part the name a test finds it by
+    require_ui(at.win, "named")
+    p: = at.win.parts[at.id - 1]@
+    p.name.clear()
+    p.name.s(name)
+    at.win.whole = true
+
+priv fn enable(at: Ref, on: Bool, call: U8[]) //< switches a control on or off for the person
+    require_ui(at.win, call)
+    at.win.parts[at.id - 1].off = !on
+    at.win.touch(at.id, D_OFF)
+
+priv fn set_text_of(at: Ref, text: U8[], call: U8[]) //< changes the text a part shows
+    require_ui(at.win, call)
+    p: = at.win.parts[at.id - 1]@
+    p.text.clear()
+    p.text.s(text)
+    at.win.touch(at.id, D_TEXT)
+
+priv fn handle_with(at: Ref, via: Void$@, call: Void$@, state: Void$@, name: U8[]) //<
+    //< sets a part's handler
+    require_ui(at.win, name)
+    at.win.parts[at.id - 1].on = Handler::{ .via = via, .call = call, .state = state }
+
+// ==========================================
+// A holder: a column, a row or a grid
+// ==========================================
+
+pub struct Box //< a part that holds parts: a column, a row or a grid
+    //< **A column** puts its parts top to bottom, each as wide as the column. **A row** puts them
+    //< left to right, each as wide as its content, on one text line. **A grid** fills its cells
+    //< row by row; a column of it is as wide as its widest cell. A part made from a box goes at
+    //< the box's end.
+    priv ref: Ref
+
+impl Box
+    pub fn stretch(r: Self): Box //< lets it take the free room along its holder
+        //< That is the free width in a row and the free height in a column; parts that stretch
+        //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
+        stretch_at(r.ref)
+        return r
+
+    pub fn span(r: Self, columns: Sz): Box //< lets it take `columns` columns of its grid
+        //< A field's label keeps its one cell, and the field takes `columns`. Outside a grid
+        //< this stops the program.
+        span_at(r.ref, columns)
+        return r
+
+    pub fn named(r: Self, name: U8[]): Box //< gives it the name a test finds it by
+        //< **Without it, the name is its text**: a button's, a checkbox's, or a field's label.
+        //< Name a part whose text another part shares, or whose text changes.
+        name_at(r.ref, name)
+        return r
+
+    priv fn make(r: Self, kind: Kind, text: U8[], call: U8[]): Ref //< adds a part at the box's end
+        require_ui(r.ref.win, call)
+        return r.ref.win.add(kind, r.ref.id, text)
+
+    priv fn field(r: Self, kind: Kind, label: U8[], call: U8[]): Ref //< adds a part with a label
+        if label.len == 0
+            stop(call, "a field needs a label; the page names the field by it for a screen reader")
+        return r.make(kind, label, call)
+
+    pub fn column(r: Self): Box //< adds a column: its parts go top to bottom
+        return Box::{ .ref = r.make(.column, "", "Box.column") }
+
+    pub fn row(r: Self): Box //< adds a row: its parts go left to right
+        return Box::{ .ref = r.make(.row, "", "Box.row") }
+
+    pub fn grid(r: Self, columns: Sz): Box //< adds a grid of `columns` columns, filled row by row
+        //< A field takes two cells, its label's and its own. So a grid of two columns lines up a
+        //< form: the labels in the first column, the fields in the second.
+        if columns < 1 || columns > MAX_GRID_COLUMNS
+            stop("Box.grid", "a grid has 1 to 32 columns")
+        made: = r.make(.grid, "", "Box.grid")
+        made.win.parts[made.id - 1].columns = columns
+        return Box::{ .ref = made }
+
+    pub fn stretch_column(r: Self, column: Sz): Box //<
+        //< lets one column of a grid take the free width
+        //< Columns are counted from 0. Several such columns share the width evenly. On a column
+        //< or a row this stops the program: only a grid has columns.
+        require_ui(r.ref.win, "Box.stretch_column")
+        p: = r.ref.win.parts[r.ref.id - 1]@
+        if p.kind != .grid || column >= p.columns
+            stop("Box.stretch_column", "the box is not a grid, or the grid has no such column")
+        p.wide |= 1U64 << U64::column
+        r.ref.win.whole = true
+        return r
+
+    pub fn label(r: Self, text: U8[]): Label //< adds a text
+        return Label::{ .ref = r.make(.label, text, "Box.label") }
+
+    pub fn button(r: Self, text: U8[]): Button //< adds a button that shows `text`
+        return Button::{ .ref = r.make(.button, text, "Box.button") }
+
+    pub fn checkbox(r: Self, text: U8[]): Checkbox //< adds a checkbox with `text` beside it
+        return Checkbox::{ .ref = r.make(.checkbox, text, "Box.checkbox") }
+
+    pub fn dropdown(r: Self, label: U8[], items: U8[][]): Dropdown //<
+        //< Adds a drop-down, with its label before it; the first item is chosen
+        made: = Dropdown::{ .ref = r.field(.dropdown, label, "Box.dropdown") }
+        made.set_items(items)
+        return made
+
+    pub fn line_edit(r: Self, label: U8[]): Line_edit //< adds a line of text, its label before it
+        return Line_edit::{ .ref = r.field(.line_edit, label, "Box.line_edit") }
+
+    pub fn spin_box(r: Self, label: U8[], low: I64, high: I64): Spin_box //<
+        //< Adds a field for a whole number from `low` to `high`, both included; it starts at `low`
+        if low > high
+            stop("Box.spin_box", "the lower bound is above the upper bound")
+        made: = r.field(.spin_box, label, "Box.spin_box")
+        p: = made.win.parts[made.id - 1]@
+        p.low = low
+        p.high = high
+        p.number = low
+        return Spin_box::{ .ref = made }
+
+// ==========================================
+// The controls
+// ==========================================
+
+pub struct Label //< a text the program shows
+    priv ref: Ref
+
+impl Label
+    pub fn stretch(r: Self): Label //< lets it take the free room along its holder
+        //< That is the free width in a row and the free height in a column; parts that stretch
+        //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
+        stretch_at(r.ref)
+        return r
+
+    pub fn span(r: Self, columns: Sz): Label //< lets it take `columns` columns of its grid
+        //< A field's label keeps its one cell, and the field takes `columns`. Outside a grid
+        //< this stops the program.
+        span_at(r.ref, columns)
+        return r
+
+    pub fn named(r: Self, name: U8[]): Label //< gives it the name a test finds it by
+        //< **Without it, the name is its text**: a button's, a checkbox's, or a field's label.
+        //< Name a part whose text another part shares, or whose text changes.
+        name_at(r.ref, name)
+        return r
+
+    pub fn set_text(r: Self, text: U8[]) //< changes the text
+        set_text_of(r.ref, text, "Label.set_text")
+
+    pub fn text(r: Self): U8[] //< the text it shows, as a view that the next `set_text` ends
+        require_ui(r.ref.win, "Label.text")
+        return r.ref.win.parts[r.ref.id - 1].text.view()
+
+pub struct Button //< a button the person presses
+    priv ref: Ref
+
+impl Button
+    pub fn stretch(r: Self): Button //< lets it take the free room along its holder
+        //< That is the free width in a row and the free height in a column; parts that stretch
+        //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
+        stretch_at(r.ref)
+        return r
+
+    pub fn span(r: Self, columns: Sz): Button //< lets it take `columns` columns of its grid
+        //< A field's label keeps its one cell, and the field takes `columns`. Outside a grid
+        //< this stops the program.
+        span_at(r.ref, columns)
+        return r
+
+    pub fn named(r: Self, name: U8[]): Button //< gives it the name a test finds it by
+        //< **Without it, the name is its text**: a button's, a checkbox's, or a field's label.
+        //< Name a part whose text another part shares, or whose text changes.
+        name_at(r.ref, name)
+        return r
+
+    pub fn on_click<|T|>( //< sets the function called when the person presses the button
+        //< A second call replaces the first: a button has one handler.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        call: fn(state: T$@), //< the function, called on the window's thread
+    ): Button
+        via: fn(call: Void$@, state: Void$@) = via_plain<|T|>
+        handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Button.on_click")
+        return r
+
+    pub fn set_text(r: Self, text: U8[]) //< changes the text the button shows
+        set_text_of(r.ref, text, "Button.set_text")
+
+    pub fn set_enabled(r: Self, on: Bool) //< lets the person press it, or not
+        enable(r.ref, on, "Button.set_enabled")
+
+pub struct Checkbox //< a mark the person sets or clears
+    priv ref: Ref
+
+impl Checkbox
+    pub fn stretch(r: Self): Checkbox //< lets it take the free room along its holder
+        //< That is the free width in a row and the free height in a column; parts that stretch
+        //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
+        stretch_at(r.ref)
+        return r
+
+    pub fn span(r: Self, columns: Sz): Checkbox //< lets it take `columns` columns of its grid
+        //< A field's label keeps its one cell, and the field takes `columns`. Outside a grid
+        //< this stops the program.
+        span_at(r.ref, columns)
+        return r
+
+    pub fn named(r: Self, name: U8[]): Checkbox //< gives it the name a test finds it by
+        //< **Without it, the name is its text**: a button's, a checkbox's, or a field's label.
+        //< Name a part whose text another part shares, or whose text changes.
+        name_at(r.ref, name)
+        return r
+
+    pub fn on_change<|T|>( //< sets the function called when the person sets or clears the mark
+        //< **Only the person's change calls it**; `set_checked` does not.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        call: fn(state: T$@, checked: Bool), //< the function, given the new mark
+    ): Checkbox
+        via: fn(call: Void$@, state: Void$@, checked: Bool) = via_check<|T|>
+        handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Checkbox.on_change")
+        return r
+
+    pub fn checked(r: Self): Bool //< whether the mark is set
+        require_ui(r.ref.win, "Checkbox.checked")
+        return r.ref.win.parts[r.ref.id - 1].checked
+
+    pub fn set_checked(r: Self, checked: Bool) //< sets or clears the mark
+        require_ui(r.ref.win, "Checkbox.set_checked")
+        r.ref.win.parts[r.ref.id - 1].checked = checked
+        r.ref.win.touch(r.ref.id, D_VALUE)
+
+    pub fn set_enabled(r: Self, on: Bool) //< lets the person change it, or not
+        enable(r.ref, on, "Checkbox.set_enabled")
+
+pub struct Dropdown //< one item chosen from several
+    priv ref: Ref
+
+impl Dropdown
+    pub fn stretch(r: Self): Dropdown //< lets it take the free room along its holder
+        //< That is the free width in a row and the free height in a column; parts that stretch
+        //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
+        stretch_at(r.ref)
+        return r
+
+    pub fn span(r: Self, columns: Sz): Dropdown //< lets it take `columns` columns of its grid
+        //< A field's label keeps its one cell, and the field takes `columns`. Outside a grid
+        //< this stops the program.
+        span_at(r.ref, columns)
+        return r
+
+    pub fn named(r: Self, name: U8[]): Dropdown //< gives it the name a test finds it by
+        //< **Without it, the name is its text**: a button's, a checkbox's, or a field's label.
+        //< Name a part whose text another part shares, or whose text changes.
+        name_at(r.ref, name)
+        return r
+
+    pub fn on_change<|T|>( //< sets the function called when the person chooses an item
+        //< **Only the person's choice calls it**; `set_index` and `set_items` do not.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        call: fn(state: T$@, index: Sz), //< the function, given the chosen item's place
+    ): Dropdown
+        via: fn(call: Void$@, state: Void$@, index: Sz) = via_choose<|T|>
+        handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Dropdown.on_change")
+        return r
+
+    pub fn index(r: Self): Sz //< the chosen item's place, counted from 0
+        require_ui(r.ref.win, "Dropdown.index")
+        return r.ref.win.parts[r.ref.id - 1].index
+
+    pub fn item(r: Self): U8[] //< the chosen item's text; empty where there is no item
+        require_ui(r.ref.win, "Dropdown.item")
+        p: = r.ref.win.parts[r.ref.id - 1]@
+        return p.items[p.index] if p.index < p.items.len else ""
+
+    pub fn set_index(r: Self, index: Sz) //< chooses the item at `index`
+        require_ui(r.ref.win, "Dropdown.set_index")
+        p: = r.ref.win.parts[r.ref.id - 1]@
+        if index >= p.items.len
+            stop("Dropdown.set_index", "the drop-down has no item at that place")
+        p.index = index
+        r.ref.win.touch(r.ref.id, D_VALUE)
+
+    pub fn set_items(r: Self, items: U8[][]) //< replaces the items; the first is then chosen
+        //< The texts are copied, so the caller's can go.
+        require_ui(r.ref.win, "Dropdown.set_items")
+        p: = r.ref.win.parts[r.ref.id - 1]@
+        p.clear_items()
+        for item in items
+            p.items.push(hub.own(item))
+        p.index = 0
+        r.ref.win.touch(r.ref.id, D_ITEMS | D_VALUE)
+
+    pub fn set_enabled(r: Self, on: Bool) //< lets the person choose, or not
+        enable(r.ref, on, "Dropdown.set_enabled")
+
+pub struct Line_edit //< one line of text the person writes
+    //< **The page owns the text while the person writes in it.** It sends the text after a
+    //< short pause, and once an input method has finished its composition. The window keeps the
+    //< last text sent, so `text` answers at once and a reload shows it again.
+    priv ref: Ref
+
+impl Line_edit
+    pub fn stretch(r: Self): Line_edit //< lets it take the free room along its holder
+        //< That is the free width in a row and the free height in a column; parts that stretch
+        //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
+        stretch_at(r.ref)
+        return r
+
+    pub fn span(r: Self, columns: Sz): Line_edit //< lets it take `columns` columns of its grid
+        //< A field's label keeps its one cell, and the field takes `columns`. Outside a grid
+        //< this stops the program.
+        span_at(r.ref, columns)
+        return r
+
+    pub fn named(r: Self, name: U8[]): Line_edit //< gives it the name a test finds it by
+        //< **Without it, the name is its text**: a button's, a checkbox's, or a field's label.
+        //< Name a part whose text another part shares, or whose text changes.
+        name_at(r.ref, name)
+        return r
+
+    pub fn on_change<|T|>( //< sets the function called with the text the person left
+        //< **Only the person's writing calls it**; `set_text` does not. The text is a view that
+        //< ends when the function returns: copy what is kept.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        call: fn(state: T$@, text: U8[]), //< the function, given the new text
+    ): Line_edit
+        via: fn(call: Void$@, state: Void$@, text: U8[]) = via_text<|T|>
+        handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Line_edit.on_change")
+        return r
+
+    pub fn text(r: Self): U8[] //< the last text the page sent, or `set_text` set
+        //< A view that the next change of the text ends. It does not ask the page: text the
+        //< person is still writing arrives after the pause.
+        require_ui(r.ref.win, "Line_edit.text")
+        return r.ref.win.parts[r.ref.id - 1].value.view()
+
+    pub fn set_text(r: Self, text: U8[]) //< replaces the text
+        //< **While the person writes in the field, the page keeps their text** and shows this
+        //< one when they leave the field, unless they wrote more in between.
+        require_ui(r.ref.win, "Line_edit.set_text")
+        p: = r.ref.win.parts[r.ref.id - 1]@
+        p.value.clear()
+        p.value.s(text)
+        r.ref.win.touch(r.ref.id, D_VALUE)
+
+    pub fn set_enabled(r: Self, on: Bool) //< lets the person write in it, or not
+        enable(r.ref, on, "Line_edit.set_enabled")
+
+pub struct Spin_box //< a whole number the person sets, between two bounds
+    //< The page owns the number while the person writes it, as a `Line_edit` owns its text.
+    priv ref: Ref
+
+impl Spin_box
+    pub fn stretch(r: Self): Spin_box //< lets it take the free room along its holder
+        //< That is the free width in a row and the free height in a column; parts that stretch
+        //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
+        stretch_at(r.ref)
+        return r
+
+    pub fn span(r: Self, columns: Sz): Spin_box //< lets it take `columns` columns of its grid
+        //< A field's label keeps its one cell, and the field takes `columns`. Outside a grid
+        //< this stops the program.
+        span_at(r.ref, columns)
+        return r
+
+    pub fn named(r: Self, name: U8[]): Spin_box //< gives it the name a test finds it by
+        //< **Without it, the name is its text**: a button's, a checkbox's, or a field's label.
+        //< Name a part whose text another part shares, or whose text changes.
+        name_at(r.ref, name)
+        return r
+
+    pub fn on_change<|T|>( //< sets the function called with the number the person left
+        //< **Only the person's change calls it**; `set_value` does not. A number outside the
+        //< bounds never arrives: the page does not send one, and the window drops one.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        call: fn(state: T$@, value: I64), //< the function, given the new number
+    ): Spin_box
+        via: fn(call: Void$@, state: Void$@, value: I64) = via_number<|T|>
+        handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Spin_box.on_change")
+        return r
+
+    pub fn value(r: Self): I64 //< the last number the page sent, or `set_value` set
+        require_ui(r.ref.win, "Spin_box.value")
+        return r.ref.win.parts[r.ref.id - 1].number
+
+    pub fn set_value(r: Self, value: I64) //< replaces the number; one outside the bounds stops
+        require_ui(r.ref.win, "Spin_box.set_value")
+        p: = r.ref.win.parts[r.ref.id - 1]@
+        if value < p.low || value > p.high
+            stop("Spin_box.set_value", "the number is outside the spin box's bounds")
+        p.number = value
+        r.ref.win.touch(r.ref.id, D_VALUE)
+
+    pub fn set_enabled(r: Self, on: Bool) //< lets the person change it, or not
+        enable(r.ref, on, "Spin_box.set_enabled")
+
+// ==========================================
+// A timer
+// ==========================================
+
+pub struct Timer //< a timer of a window, running from the moment `Window.timer` made it
+    priv win: Window$@
+    priv at: Sz
+
+impl Timer
+    pub fn stop(r: Self) //< stops the ticks; a stopped timer stays stopped until `start`
+        require_ui(r.win, "Timer.stop")
+        r.win.timers[r.at].running = false
+
+    pub fn start(r: Self) //< starts the ticks again; the first comes one interval later
+        require_ui(r.win, "Timer.start")
+        t: = r.win.timers[r.at]@
+        t.running = true
+        t.due_ms = -1I64

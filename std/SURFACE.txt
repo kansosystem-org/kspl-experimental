@@ -13,6 +13,7 @@ std/argparse	Argument_error.not_for_command	not_for_command(name: U8[], command:
 std/argparse	Argument_error.repeated	repeated(name: U8[])
 std/argparse	Argument_error.unexpected_arg	unexpected_arg(name: U8[])
 std/argparse	Argument_error.unexpected_value	unexpected_value(name: U8[])
+std/argparse	Argument_error.unknown_command	unknown_command(name: U8[])
 std/argparse	Argument_error.unknown_option	unknown_option(name: U8[])
 std/argparse	Argument_error:Formattable	impl Argument_error: Formattable
 std/argparse	Parser	pub struct Parser
@@ -21,16 +22,20 @@ std/argparse	Parser.append_names	pub fn append_names(r: Self@, out: List<|U8[]|>
 std/argparse	Parser.command	pub command: U8[]?
 std/argparse	Parser.command_flag	pub fn command_flag(r: Self$@, name: U8[], help: U8[])
 std/argparse	Parser.command_form	pub fn command_form(r: Self$@, name: U8[], form: U8[], file: U8[] = caller_file, line: Sz = caller_line)
+std/argparse	Parser.command_positional	pub fn command_positional(r: Self$@, name: U8[], usage: U8[], file: U8[] = caller_file, line: Sz = caller_line)
 std/argparse	Parser.create	pub fn create(prog: U8[], about: U8[], arena: Arena$@): Parser$@
 std/argparse	Parser.default_command	pub fn default_command(r: Self$@, name: U8[], file: U8[] = caller_file, line: Sz = caller_line)
 std/argparse	Parser.flag	pub fn flag(r: Self$@, name: U8[], out: Bool$@, help: U8[])
 std/argparse	Parser.free	pub fn free(r: Self$@)
+std/argparse	Parser.help_for	pub help_for: U8[]?
+std/argparse	Parser.help_text	pub help_text: U8[]
 std/argparse	Parser.int_opt	pub fn int_opt(r: Self$@, name: U8[], out: I64$@, help: U8[])
 std/argparse	Parser.only_for	pub fn only_for(r: Self$@, name: U8[], commands: U8[], file: U8[] = caller_file, line: Sz = caller_line)
 std/argparse	Parser.parse	pub fn parse(r: Self$@): Void!Argument_error
 std/argparse	Parser.parse_list	pub fn parse_list(r: Self$@, argv: List<|U8[]|>@): Void!Argument_error
 std/argparse	Parser.parse_or_exit	pub fn parse_or_exit(r: Self$@)
 std/argparse	Parser.positional	pub fn positional(r: Self$@, usage: U8[])
+std/argparse	Parser.print_command_help	pub fn print_command_help(r: Self$@, name: U8[], out: Writer, file: U8[] = caller_file, line: Sz = caller_line)
 std/argparse	Parser.print_command_usage	pub fn print_command_usage(r: Self$@, name: U8[], out: Writer, file: U8[] = caller_file, line: Sz = caller_line)
 std/argparse	Parser.print_options	pub fn print_options(r: Self$@, out: Writer)
 std/argparse	Parser.print_usage	pub fn print_usage(r: Self$@, out: Writer)
@@ -122,6 +127,7 @@ std/chars	U8.is_lower	pub fn is_lower(r: Self): Bool
 std/chars	U8.is_space	pub fn is_space(r: Self): Bool
 std/chars	U8.is_upper	pub fn is_upper(r: Self): Bool
 std/chars	U8.to_lower	pub fn to_lower(r: Self): U8
+std/chars	U8.to_upper	pub fn to_upper(r: Self): U8
 std/chars	U8[].compare	pub fn compare(r: U8[], other: U8[]): I32
 std/chars	U8[].contains_nul	pub fn contains_nul(r: U8[]): Bool
 std/chars	U8[].count_codepoints	pub fn count_codepoints(r: U8[]): Sz
@@ -519,6 +525,7 @@ std/io	out	pub fn out(): Writer
 std/io	read_file	pub fn read_file(path: U8[], arena: Arena$@): U8[]!Io_error
 std/io	read_file_capped	pub fn read_file_capped(path: U8[], cap: Sz, arena: Arena$@): U8[]!Io_error
 std/io	read_stdin	pub fn read_stdin(arena: Arena$@, max: Sz = 268435456): U8[]!Io_error
+std/io	read_stdin_for	pub fn read_stdin_for(buf: U8$[], timeout_ms: I32): Sz?!Io_error
 std/io	set_line_buffered	pub fn set_line_buffered(): Void
 std/io	write_file	pub fn write_file(path: U8[], data: U8[]): Void!Io_error
 std/json	Array	pub struct Array
@@ -798,6 +805,7 @@ std/net	Tcp_listener.set_nonblocking	pub fn set_nonblocking(r: Self@): Void!Net_
 std/net	Tcp_listener:Manual_free	impl Tcp_listener: Manual_free
 std/net	Tcp_stream	pub struct Tcp_stream
 std/net	Tcp_stream.connect	pub fn connect(host: U8[], port: I32): Tcp_stream$@!Net_error
+std/net	Tcp_stream.connect_for	pub fn connect_for(host: U8[], port: I32, wait_ms: I32): Tcp_stream$@!Net_error
 std/net	Tcp_stream.free	pub fn free(r: Self$@)
 std/net	Tcp_stream.peer	pub fn peer(r: Self@, host_out: U8$[]): Peer_addr!Net_error
 std/net	Tcp_stream.raw_fd	pub fn raw_fd(r: Self@): I32
@@ -961,6 +969,7 @@ std/str	Str.ptr	pub ptr: U8$@
 std/str	Str.reserve #ends_views	pub fn reserve(r: Self$@, new_cap: Sz)
 std/str	Str.s #ends_views #inline	pub fn s(r: Self$@, text: U8[]): Self$@
 std/str	Str.slice #gives_view	pub fn slice(r: Self$@): U8$[]
+std/str	Str.view #gives_view	pub fn view(r: Self@): U8[]
 std/str	Str:Formattable	impl Str: Formattable
 std/str	Str:Manual_free	impl Str: Manual_free
 std/str	Str:Writer	impl Str: Writer
@@ -1219,6 +1228,20 @@ std/thread	Thread_error	pub enum Thread_error
 std/thread	Thread_error.cond_create_failed	cond_create_failed
 std/thread	Thread_error.mutex_create_failed	mutex_create_failed
 std/thread	Thread_error.spawn_failed	spawn_failed
+std/thread	current_id	pub fn current_id(): Sz
+std/time	Civil	pub struct Civil
+std/time	Civil.day	pub day: I32
+std/time	Civil.fmt	pub fn fmt(r: Self, writer: Writer): Writer
+std/time	Civil.hour	pub hour: I32
+std/time	Civil.minute	pub minute: I32
+std/time	Civil.month	pub month: I32
+std/time	Civil.offset_s	pub offset_s: I32
+std/time	Civil.second	pub second: I32
+std/time	Civil.year	pub year: I64
+std/time	Civil:Formattable	impl Civil: Formattable
+std/time	civil_local #cfg(!freestanding)	pub fn civil_local(seconds: I64): Civil?
+std/time	civil_utc	pub fn civil_utc(seconds: I64): Civil
+std/time	seconds_of	pub fn seconds_of(date: Civil): I64
 std/url	Query	pub struct Query
 std/url	Query.each	pub fn each(r: Self@): Query_seq
 std/url	Query.find	pub fn find(r: Self@, name: U8[]): U8[]?

@@ -518,6 +518,7 @@ function ksmdView(ks) {
     // A table in place shows its new JSON in the cells that changed; any other block, or a table
     // whose rows, columns or settings changed, is drawn anew.
     const show = (old, b, json = JSON.stringify(b)) => {
+      if (b.k !== ks.BLOCK.TABLE && old.drawnFrom === json) return;
       if (b.k === ks.BLOCK.TABLE && old.classList.contains("table") && (old.drawnFrom === json || ks.table.update(old, b))) {
         old.drawnFrom = json;
         kept.push(old);
@@ -534,9 +535,26 @@ function ksmdView(ks) {
       if (end - r.from === r.blocks.length) {
         r.blocks.forEach((b, k) => show(all[r.from + k], b));
       } else {
-        for (let i = r.from; i < end; i++) all[i].remove();
-        for (const b of r.blocks) ks.root.insertBefore(drawn(b), next);
-        fresh = true;
+        // **A block drawn from the same JSON is kept and moved into place**, so a file read
+        // again shows only what changed in it, at the same scroll (`load` with `late`).
+        const spare = new Map();
+        for (let i = r.from; i < end; i++) {
+          const key = all[i].drawnFrom;
+          if (!spare.has(key)) spare.set(key, []);
+          spare.get(key).push(all[i]);
+        }
+        for (const b of r.blocks) {
+          const json = JSON.stringify(b);
+          const same = spare.has(json) ? spare.get(json).shift() : undefined;
+          if (same && same.parentNode) {
+            ks.root.insertBefore(same, next);
+            if (b.k === ks.BLOCK.TABLE) kept.push(same);
+          } else {
+            ks.root.insertBefore(drawn(b, json), next);
+            fresh = true;
+          }
+        }
+        for (const list of spare.values()) for (const el of list) el.remove();
       }
       for (const [i, b] of r.tables) {
         const old = blocks()[i];

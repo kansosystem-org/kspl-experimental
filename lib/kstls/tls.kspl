@@ -30,6 +30,8 @@ extern struct X509_NAME
 extern struct EVP_PKEY
 extern struct ASN1_TIME
 extern struct X509_VERIFY_PARAM
+extern struct SSL_SESSION
+extern struct SSL_CIPHER
 
 // Caution: **Keep C's `long` as `Sz` going in and `I32` coming out** (the two `ctrl` functions and
 // `SSL_get_verify_result`). Written as `I64`, a result breaks on Windows ("What cannot be written
@@ -65,10 +67,30 @@ extern fn SSL_get_error(ssl: SSL@, ret: I32): I32
 extern fn ERR_clear_error()
 extern fn SSL_write(ssl: SSL$@, buf: Void@, num: I32): I32
 extern fn SSL_shutdown(ssl: SSL$@): I32
+extern fn SSL_get_session(ssl: SSL@): SSL_SESSION$@
+extern fn SSL_CTX_use_certificate_chain_file(ctx: SSL_CTX$@, file: Void@): I32
+extern fn SSL_CTX_use_PrivateKey_file(ctx: SSL_CTX$@, file: Void@, kind: I32): I32
+extern fn SSL_CTX_check_private_key(ctx: SSL_CTX$@): I32
+extern fn SSL_CTX_set_default_passwd_cb(ctx: SSL_CTX$@, cb: Pem_password_cb)
+extern fn SSL_CTX_set_default_passwd_cb_userdata(ctx: SSL_CTX$@, user_data: Void$@)
+
+typedef Pem_password_cb =
+    fn(buf: U8$@, size: I32, rwflag: I32, user_data: Void$@): I32 //<
+        //< what OpenSSL calls for a key's passphrase (`pem_password_cb`)
+
+extern fn kstls_refuse_passphrase(_buf: U8$@, _size: I32, _rwflag: I32, _user_data: Void$@): I32 //<
+    //< Answers a passphrase request with none, and marks that one was asked for
+    //< Caution: **Never leave the callback null.** OpenSSL's own then prompts on the terminal, and
+    //< a program started unattended waits there for good. `_user_data` points at a `Bool`.
+    asked: = Bool$@::_user_data
+    asked$ = true
+    return -1
 
 // The numbers behind the macros; each is the same in OpenSSL 1.1.0, 1.1.1 and 3.x. The ones
 // unmarked are shared with the server half (`lib/kstls/tls_server.kspl`).
-priv const SSL_VERIFY_PEER: I32 = 1 //< SSL_VERIFY_PEER
+const SSL_VERIFY_PEER: I32 = 1 //< SSL_VERIFY_PEER
+const SSL_VERIFY_FAIL_IF_NO_PEER_CERT: I32 = 2 //< SSL_VERIFY_FAIL_IF_NO_PEER_CERT
+priv const SSL_FILETYPE_PEM: I32 = 1 //< SSL_FILETYPE_PEM
 const SSL_CTRL_SET_MIN_PROTO_VERSION: I32 = 123 //< SSL_CTRL_SET_MIN_PROTO_VERSION
 const TLS1_2_VERSION: Sz = 0x0303 //< TLS1_2_VERSION
 priv const SSL_CTRL_SET_TLSEXT_HOSTNAME: I32 = 55 //< SSL_CTRL_SET_TLSEXT_HOSTNAME
@@ -108,6 +130,9 @@ pub enum Tls_error //< why a secure connection could not be opened or used
     cert_verify_failed //<
         //< the certificate did not verify for another reason, such as having expired
     io_failed //< a send or receive failed, or the connection ended without the peer's close_notify
+    own_cert_unusable //<
+        //< the client's own certificate or key cannot be read, the key is under a passphrase, or
+        //< they do not belong together
 
 pub struct Tls_stream //< a TCP connection with TLS on top, which owns its resources
     priv tcp: net.Tcp_stream$@
@@ -116,6 +141,27 @@ pub struct Tls_stream //< a TCP connection with TLS on top, which owns its resou
 
 // `client_ctx`, `client_ssl` and `go_on` are unmarked, so `lib/kstls/tests/records.kspl` can drive
 // a client that holds its records back.
+priv fn use_own_cert(ctx: SSL_CTX$@, cert_file: U8[], key_file: U8[]): Bool //<
+    //< Gives the context the client's own certificate chain and key, for a server that asks
+    //< False where either cannot be read, the key is under a passphrase, or they do not match.
+    c_cert: U8$@ = cert_file.to_cstr() catch
+        return false
+    defer dealloc(Void$@::c_cert)
+    c_key: U8$@ = key_file.to_cstr() catch
+        return false
+    defer dealloc(Void$@::c_key)
+    $asked: = false
+    SSL_CTX_set_default_passwd_cb(ctx, kstls_refuse_passphrase)
+    SSL_CTX_set_default_passwd_cb_userdata(ctx, Void$@::asked@)
+    ok: =
+        SSL_CTX_use_certificate_chain_file(ctx, Void@::c_cert) == 1 &&
+        SSL_CTX_use_PrivateKey_file(ctx, Void@::c_key, SSL_FILETYPE_PEM) == 1 &&
+        SSL_CTX_check_private_key(ctx) == 1
+    // The callback's flag lives only for this call.
+    SSL_CTX_set_default_passwd_cb_userdata(ctx, null)
+    ERR_clear_error()
+    return ok && !asked
+
 fn client_ctx(ca_file: U8[] = ""): SSL_CTX$@!Tls_error //<
     //< A client context that verifies the peer at TLS 1.2 or above
     //< It trusts the default CA store, or only the CAs in `ca_file` where one is given.
@@ -276,12 +322,21 @@ impl Tls_stream
         port: I32, //< the port on that host
         handshake_ms: I32 = 10000, //< positive budget; non-positive expires immediately
         ca_file: U8[] = "", //< a PEM file of the only CAs to trust; empty trusts the default store
+        own_cert_file: U8[] = "", //<
+            //< a PEM file of the client's own certificate, then each that issued the one before,
+            //< for a server that asks for one; empty sends none
+        own_key_file: U8[] = "", //< the PEM file of that certificate's key, unencrypted
     ): Tls_stream$@!Tls_error
         tcp: = net.Tcp_stream.connect(host, port) catch
             throw .connect_failed
         ctx: = client_ctx(ca_file) catch e
             tcp.free()
             throw e
+        if (own_cert_file.len > 0 || own_key_file.len > 0) &&
+            !use_own_cert(ctx, own_cert_file, own_key_file)
+            SSL_CTX_free(ctx)
+            tcp.free()
+            throw .own_cert_unusable
         ssl: = client_ssl(ctx, host) catch e
             SSL_CTX_free(ctx)
             tcp.free()

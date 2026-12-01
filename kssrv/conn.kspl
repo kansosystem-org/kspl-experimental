@@ -3,6 +3,7 @@
 //< **The code here only builds responses**; the accept loop in `kssrv/main.kspl` sends them.
 //< **`Rc<|Conn|>` manages only the memory's lifetime.** `conn_close` frees the socket, the arena
 //< and the two buffers explicitly.
+import "kslocal/guard"
 import "kstls/tls_server" { Tls_session }
 import "std/chars"
 import "std/ds"
@@ -145,7 +146,8 @@ struct Conn
     tls: Tls_session$@
     tls_closed: Bool //< whether its close_notify is queued (`https.close_notify`)
     accepted_us: I64 //< when it was accepted, on the monotonic clock; the handshake counts from it
-    local: Bool //< whether the server is for local use (`--local`), which adds headers (`guarded`)
+    local: Bool //<
+        //< whether the server is for local use (`--local`), which adds headers (`guard.guarded`)
 
 struct Conn_table //< the connection table
     //< Caution: **Put the array in a struct's field.** `@` on an array makes a pointer to the first
@@ -349,9 +351,12 @@ priv fn answer_head(connection: Conn$@, ctype: U8[], keep: Bool, allow: U8[], mo
         //< The headers every answer carries, then `more`; the length is the builder's to add
         //< `allow` non-empty adds `Allow`, which a 405 must carry (RFC 9110 §15.5.6): without it
         //< the client cannot tell which method would have been taken.
-    $b: = guarded(connection,
-        dated(connection, http.headers(connection.arena)).add("Content-Type", ctype)).add("Connection",
-        "keep-alive" if keep else "close")
+    // What `guard.guarded` adds, and why an outward answer gets `nosniff` alone, is "Headers on
+    // every answer" in `kssrv/docs/SPEC-api.md`.
+    $b: = guard
+        .guarded(connection.local,
+        dated(connection, http.headers(connection.arena)).add("Content-Type", ctype))
+        .add("Connection", "keep-alive" if keep else "close")
     if allow.len > 0
         b = b.add("Allow", allow)
     for h in more.each()
@@ -364,24 +369,6 @@ priv fn dated(connection: Conn$@, headers: http.Header_builder): http.Header_bui
     //< reads the age of what it keeps from it, and `Last-Modified` is judged against it.
     now: = connection.arena.text().s("\{http.Http_date::{ .unix_s = sys.wall_seconds() }\}").take()
     return headers.add("Date", now)
-
-// **Every answer says that its type is the one named**, so a browser never runs a file as a type it
-// guessed. Caution: **Facing outward, add nothing more**: framing and the referrer are a public
-// site's own choice ("Headers on every answer" in `kssrv/docs/SPEC-api.md`).
-priv const NOSNIFF: U8[] = "nosniff"
-
-// **A local answer also refuses every frame and sends no referrer.** The page holds the token and
-// writes files, so another site must not frame it and lure a press. No script policy is sent:
-// only the page knows what it runs, so a page sets one in a `<meta>`.
-priv const FRAMES: U8[] = "frame-ancestors 'none'"
-
-priv fn guarded(connection: Conn@, headers: http.Header_builder): http.Header_builder //<
-    //< `headers` with the headers that guard the answer: `NOSNIFF` always, and `FRAMES` with no referrer
-    //< for local use
-    $out: = headers.add("X-Content-Type-Options", NOSNIFF)
-    if connection.local
-        out = out.add("Content-Security-Policy", FRAMES).add("Referrer-Policy", "no-referrer")
-    return out
 
 priv fn unbuilt(connection: Conn$@) //<
     //< gives up an answer the builder refused, closing without sending
@@ -397,7 +384,7 @@ fn queue_stream_head(connection: Conn$@) //<
     //< where the response ends.
     typed: = dated(connection, http.headers(connection.arena)).add("Content-Type",
         "application/octet-stream")
-    head: = guarded(connection, typed).add("Connection", "close").build()
+    head: = guard.guarded(connection.local, typed).add("Connection", "close").build()
     // **Do not write it with the function that sets a length.** `format_response` fills in
     // `Content-Length: 0`, and a client that follows the protocol then reads not one byte of the
     // body.

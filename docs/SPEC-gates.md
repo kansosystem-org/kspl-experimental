@@ -4,11 +4,11 @@ This file says what CI runs, what every gate promises, and what the checks count
 
 ## How CI runs
 
-CI runs the gates in one job for each of Linux, macOS and Windows (`.github/workflows/ci.yml`). "What each platform runs" below says which job runs which check, and `make test-conventions` refuses a gate or suite it does not name.
+CI runs the gates in one job for each of Linux and Windows (`.github/workflows/ci.yml`). **No job runs macOS, and no release ships for it**: nobody maintains it now. `make ci-macos` stays, so a person on a Mac can run its set by hand, and the macOS column below says what that set holds. "What each platform runs" below says which job runs which check, and `make test-conventions` refuses a gate or suite it does not name.
 
 **CI runs only once a week, on Saturday evening in UTC (`cron` in `.github/workflows/ci.yml`), and when someone launches it by hand from the Actions screen.** So "CI is green" does not mean a given commit is green. After 60 days with no activity, GitHub stops the scheduled run; re-enable it from the Actions screen.
 
-**Each job names its runner by the image's version** (`ubuntu-24.04`, `macos-26`, `windows-2025`), never by a `-latest` label. GitHub moves a `-latest` label on its own schedule, so a round could turn red with no commit behind it. `make test-conventions` refuses `-latest` in a workflow (`tests/support/conventions_ci.kspl`). Dependabot does not propose the next image: edit both workflows by hand, and start `ci.yml` on that branch.
+**Each job names its runner by the image's version** (`ubuntu-24.04`, `windows-2025`), never by a `-latest` label. GitHub moves a `-latest` label on its own schedule, so a round could turn red with no commit behind it. `make test-conventions` refuses `-latest` in a workflow (`tests/support/conventions_ci.kspl`). Dependabot does not propose the next image: edit both workflows by hand, and start `ci.yml` on that branch.
 
 **Each outside action is named by its 40-hex commit, and the Linux image's base by its `@sha256:` digest.** Whoever holds an action's repository can move a tag to other code, and the next round would run it with the round's token. A comment after the hash names the release (`@<hash> # v7.0.1`). A local action (`./`) comes with the commit, so it needs none. `make test-conventions` refuses an action or a base image named any other way (`tests/support/conventions_ci.kspl`). Dependabot proposes the next hash.
 
@@ -23,11 +23,10 @@ CI runs the gates in one job for each of Linux, macOS and Windows (`.github/work
 | :-- | :-- | :-- |
 | `linux` | Linux | ×1 |
 | `windows-ucrt64` | Windows, in MSYS2's UCRT64 environment | ×2 |
-| `macos` | macOS | ×10 |
 
 A green run with a job unticked covers only the jobs that ran. A scheduled run runs every job (`inputs` is empty).
 
-**Every job in `.github/workflows/ci.yml` and `.github/workflows/release.yml` states `timeout-minutes:`.** Without one, GitHub waits 360 minutes, so one hung test bills six hours of the runner (sixty on macOS). Each value is about three times the job's longest recent run, so a slow runner or the image's rebuild still fits. Raise it when a job's runs grow toward it. **Each value in `ci.yml` also stays above a gate's own cap (below) by about the time the job's other gates take.** So a hung gate is stopped and named before the job is cancelled. On macOS, where a minute costs ten times, the job passes a smaller cap rather than taking a larger value.
+**Every job in `.github/workflows/ci.yml` and `.github/workflows/release.yml` states `timeout-minutes:`.** Without one, GitHub waits 360 minutes, so one hung test bills six hours of the runner. Each value is about three times the job's longest recent run, so a slow runner or the image's rebuild still fits. Raise it when a job's runs grow toward it. **Each value in `ci.yml` also stays above a gate's own cap (below) by about the time the job's other gates take.** So a hung gate is stopped and named before the job is cancelled.
 
 Caution: **When adding a job, give it `timeout-minutes:` too.** One left out falls back to the 360 minutes silently.
 
@@ -57,11 +56,11 @@ Caution: **When adding a gate, make it print one line in this notation.** A nota
 | `OUTPUT:` | The path of a built file |
 | `NOTE:` | A refusal along the way, or a child that took three quarters of its time cap |
 
-**One gate's full log is in the run's Artifacts**, since the screen's log merges a whole job. `tools/ci.kspl` writes each gate's log to `out/log/ci/<name>.log`. The workflow uploads it as `log-<job>-<section>` (`log-macos` for the macOS job, which has one section), on a failing run too (`if:always()`).
+**One gate's full log is in the run's Artifacts**, since the screen's log merges a whole job. `tools/ci.kspl` writes each gate's log to `out/log/ci/<name>.log`. The workflow uploads it as `log-<job>-<section>`, on a failing run too (`if:always()`).
 
 **The log's tail lists the gates that ran and the seconds each took** (`gate seconds:` is the total), read from `out/log/ci/` itself. A gate that passed on an expected SKIP stays `PASS`, with the count of its `SKIP` lines beside it. Examples are `test-ksos-link` off Linux, and `test-ship`'s run under Wine on Linux.
 
-**A browser gate's log lists its sections' seconds before its verdict.** `test-ksmd-browser` and both halves of `test-ksagent-chat` print their fifteen slowest sections, then a total (`sectionTimes` in `ksmd/tests/browser/times.mjs`):
+**A browser gate's log lists its sections' seconds before its verdict.** `test-ksmd-browser`, both halves of `test-ksagent-chat` and `test-ksgui-browser` print their fifteen slowest sections, then a total (`sectionTimes` in `ksmd/tests/browser/times.mjs`):
 
 ```
 # section seconds, slowest first (the 15 slowest of 187; tabs, wait and quiet are parts of a section's seconds, and rest is what is left):
@@ -78,7 +77,7 @@ Caution: **When adding a gate, make it print one line in this notation.** A nota
 | `rest` | What is left: the other calls to the page, the work in Node, and a wait a section wrote by hand |
 
 * **Each line starts with `#`**, so no reader takes one for a verdict.
-* **Every section is in a file under `out/log/suite/`**, beside the suites' times: `ksmd-browser-sections.times`, `ksagent-chat-launch-sections.times` and `ksagent-chat-page-sections.times`. The workflow uploads them with the gates' logs.
+* **Every section is in a file under `out/log/suite/`**, beside the suites' times: `ksmd-browser-sections.times`, `ksagent-chat-launch-sections.times`, `ksagent-chat-page-sections.times` and `ksgui-browser-sections.times`. The workflow uploads them with the gates' logs.
 * **The seconds decide nothing.** They are recorded so that a section's cost is judged on a number ("No fixed time bound in a test").
 
 **A round with a fallen gate ends with `# why it failed:`**: each cause on a line opening with the gate's name, then the path of its log. The causes come from the gate's log (`causes` in `tools/ci_gates.kspl`), in this order, each once, up to `CAUSES_SHOWN`:
@@ -119,7 +118,7 @@ A gate that did not run is never shown as `PASS`, and the round returns failure.
 | `ci-shard-a`, `ci-shard-b` | The two shared sections the Linux and Windows jobs run. A gate marked `linux_only` runs only in the Linux job of its section |
 | `ci-shard-linux` | Most of the gates that only Linux runs, `test-sanitize` among them; it refuses to run elsewhere |
 | `ci-shard-linux-race` | `test-race`, and the rest of the gates that only Linux runs; it refuses to run elsewhere |
-| `ci-macos` | The macOS job's set: what differs on macOS, kept small because its minutes cost the most |
+| `ci-macos` | The macOS set, run by hand on a Mac: what differs on macOS. No CI job runs it |
 
 The workflow only calls the targets, so **to change which gates run, fix the table**, not ci.yml.
 
@@ -144,17 +143,15 @@ The chart shows one run, from the workflow down to the logs.
 flowchart TD
     W["ci.yml<br/>one job per platform"] --> LX["linux: four sections in parallel<br/>ci-shard-a<br/>ci-shard-b<br/>ci-shard-linux<br/>ci-shard-linux-race"]
     W --> WN["windows-ucrt64: two sections in parallel<br/>ci-shard-a<br/>ci-shard-b"]
-    W --> MC["macos: ci-macos"]
     LX --> T["the seed reads the table<br/>gates in tools/ci_gates.kspl"]
     WN --> T
-    MC --> T
     T --> G["the gates run one after another;<br/>each ends with one RESULT line"]
     G --> O["each gate's log, out/log/ci/name.log,<br/>uploaded to the run's Artifacts"]
 ```
 
 **The gates that only Linux runs are dealt over the four Linux jobs**, so the four end at about the same time. Most stand in `ci-shard-linux`. **`test-race` stands in `ci-shard-linux-race`, apart from `test-sanitize`.** Each of the two sanitizer gates fills a two-core runner alone. In one job they took up to 15 minutes together, and that job ended long after the others. `test-sanitize` takes longer, so the other long gates of Linux alone stand with `test-race`. A few stand in a shared section instead, marked `linux_only` in the table (`Gate.linux_only` in `tools/ci_gates.kspl`), and the Windows job of that section leaves them out. Why a move between the Linux jobs costs nothing is "Where CI's time goes, and what shrinks it" in [`DESIGN-repository.md`](DESIGN-repository.md).
 
-**The common gates run as two sections, in parallel, as separate jobs.** The two hold no difference in importance; their gates are dealt so they take about as long. `ci-shard-a` runs C self-hosting, one share of the regression suites and `test-ksagent-chat`. `ci-shard-b` runs LLVM self-hosting, LLVM tests, the other share and `test-ksmd-browser`. `SUITES_B` in `mk/test.mk` assigns the root suites. The compiler's extraction checks deal its suite list between the jobs, longest first, in opposite directions for successive pairs. They use separate copies and scratch folders, and `make test-extract-ksplc` runs both shares. std's copy (`extract-std`) runs in job b, and every other package's copy (`extract-rest`) in job a. The number of sections is set by the job start-ups that can be paid for.
+**The common gates run as two sections, in parallel, as separate jobs.** The two hold no difference in importance; their gates are dealt so they take about as long. `ci-shard-a` runs C self-hosting, one share of the regression suites and `test-ksagent-chat`. `ci-shard-b` runs LLVM self-hosting, LLVM tests, the other share, `test-ksmd-browser` and `test-ksgui-browser`. `SUITES_B` in `mk/test.mk` assigns the root suites. The compiler's extraction checks deal its suite list between the jobs, longest first, in opposite directions for successive pairs. They use separate copies and scratch folders, and `make test-extract-ksplc` runs both shares. std's copy (`extract-std`) runs in job b, and every other package's copy (`extract-rest`) in job a. The number of sections is set by the job start-ups that can be paid for.
 
 **Always measure the usage time before adding a section**; choosing which jobs run is cheaper.
 
@@ -182,9 +179,9 @@ The last catches a demo whose checks were never reached, such as a kernel bug th
 
 ## What each platform runs
 
-**The table says what CI runs, not what passed**: ✅ runs, ➖ does not, and a note number points at the note below. The Linux job runs in an image built from `.devcontainer/Dockerfile`, cached at `ghcr.io/<owner>/<repository>/devcontainer` (`imageName` in `.github/workflows/ci.yml`). Only a run on main writes the cache. The first run after the Dockerfile changes rebuilds it, several minutes longer.
+**The macOS column says what `make ci-macos` runs on a Mac.** **The other columns say what CI runs, not what passed**: ✅ runs, ➖ does not, and a note number points at the note below. The Linux job runs in an image built from `.devcontainer/Dockerfile`, cached at `ghcr.io/<owner>/<repository>/devcontainer` (`imageName` in `.github/workflows/ci.yml`). Only a run on main writes the cache. The first run after the Dockerfile changes rebuilds it, several minutes longer.
 
-| Check | Linux (`make ci`) | macOS workflow (`make ci-macos`) | Windows workflow (ucrt64, shared sections) |
+| Check | Linux (`make ci`) | macOS, by hand (`make ci-macos`) | Windows workflow (ucrt64, shared sections) |
 |---|:---:|:---:|:---:|
 | self-host (the C backend) | ✅ | ✅ | ✅ |
 | test-seed-sum (the seed was re-baked after the last compiler change, by the record `make commit-seed` keeps in `ksplc/seed.sum`) | ✅ | ➖(note 26) | ➖(note 26) |
@@ -213,6 +210,7 @@ The last catches a demo whose checks were never reached, such as a kernel bug th
 | test-ksmd-desktop (the `.desktop` entry `make ksmd` writes is valid, starts its program from a folder with a space, and installs) | ✅ | ➖(note 23) | ➖(note 23) |
 | test-ksmd-open (the ksmd launcher) | ✅ | ➖(note 32) | ➖(note 32) |
 | test-ksagent-chat (the launcher's model server, then ksagent's chat page in a browser, through kssrv and `ksagent watch`; axe-core run on it) | ✅ | ➖(note 33) | ✅(note 33) |
+| test-ksgui-browser (ksgui's example panel run as a program, and used through its page in a browser; axe-core run on it) | ✅ | ➖(note 37) | ✅(note 37) |
 | test-debug-line (the debug position points at the `.kspl`) | ✅ | ➖(note 2) | ✅(note 10) |
 | test-split (split compilation builds the same thing as a single TU) | ✅ | ➖(note 2) | ✅(note 11) |
 | test-layout-targets (every size ksplc folds is the target machine's, for each machine it knows) | ✅(note 24) | ➖(note 2) | ✅(note 24) |
@@ -232,6 +230,7 @@ The last catches a demo whose checks were never reached, such as a kernel bug th
 | debug tests (the LLVM backend) | ➖(note 28) | ✅ | ✅ |
 | test-blas (ksai's unit tests with `BLAS=1`) | ✅ | ➖(note 15) | ➖(note 15) |
 | kstls's own tests (the OpenSSL binding, from a copy by `test-extract`) | ✅ | ➖(note 2) | ✅(note 18) |
+| kspng's own tests (PNG written with zlib, from a copy by `test-extract`) | ✅ | ➖(note 27) | ✅ |
 | perf-log (peak memory, the tree types' sizes, and counted instructions of the compiler, a program, kssrv and the language server, judged by `perf_guard`) | ✅ | ➖(note 16) | ➖(note 16) |
 | test-race (no data race that the tests reach, under ThreadSanitizer) | ✅ | ➖(note 2) | ➖(note 17) |
 | test-sanitize (the packages' tests are clean under the memory and undefined-behaviour sanitizers) | ✅ | ➖(note 29) | ➖(note 29) |
@@ -248,7 +247,7 @@ The last catches a demo whose checks were never reached, such as a kernel bug th
 | Gate | What it needs | Required on Linux by | Without it, unchecked |
 | :-- | :-- | :-- | :-- |
 | `test-ksos-link` (note 6) | The `arm-none-eabi` toolchain | `KSOS_REQUIRE_ARM` | That ksos's bare-metal demos link (on Linux, the RP2040 ones), and that each window function sits in RAM. It prints `SKIPPED (no ARM toolchain)`, as on ucrt64 |
-| `test-ksmd-browser` (note 31) and `test-ksagent-chat` (note 33) | A Chromium: the image's pinned amd64 build, or one on `PATH` that is not a snap. Windows takes Chrome from its usual folders. Both take the one `ksmd/Makefile` finds | `KSMD_REQUIRE_BROWSER`, for either gate run alone too. CI's Windows job sets it as well | ksmd's editing page in a browser, served by `kssrv --local`, and ksagent's chat page. Each prints `SKIPPED (no browser - see docs/SPEC-gates.md)` |
+| `test-ksmd-browser` (note 31), `test-ksagent-chat` (note 33) and `test-ksgui-browser` (note 37) | A Chromium: the image's pinned amd64 build, or one on `PATH` that is not a snap. Windows takes Chrome from its usual folders. All three take the one `ksmd/Makefile` finds | `KSMD_REQUIRE_BROWSER`, for each gate run alone too. CI's Windows job sets it as well | ksmd's editing page in a browser, served by `kssrv --local`, ksagent's chat page, and a ksgui program's window. Each prints `SKIPPED (no browser - see docs/SPEC-gates.md)` |
 | `test-race` (note 17) and `test-holes` (note 34) | Clang's ThreadSanitizer runtime | `KANSO_REQUIRE_TSAN` | Data races that the tests of the programs that start threads reach. Windows has no ThreadSanitizer, so ucrt64 does not run it |
 | `test-sanitize` (note 29) and `test-holes` (note 34) | Clang's address, leak and undefined-behaviour sanitizer runtimes (`libclang-rt-<version>-dev`) | `KANSO_REQUIRE_ASAN` | Memory errors and undefined behaviour in the packages' tests. ucrt64's clang holds no address sanitizer |
 | The fuzzers of std, kssrv, ksai, ksos, ksmd, kspeg, ksdb and kstls, in `test-extract` (note 21) | Clang's address sanitizer runtime | `KANSO_REQUIRE_ASAN` | A read past the end, since the fuzzing runs on a plain build, as on ucrt64 |
@@ -320,7 +319,7 @@ The suite a note names says what it checks in its opening comment; a note adds w
 * **note 25**: Linux and Windows run the same check through `test-extract`, where ksai's own `make test` trains `llama_engine` (`lib/ksai/tests/examples_main.kspl`). macOS runs `make run` instead.
 * **note 26**: these read the tree's text, or the C it translates to, so the answer cannot differ by platform, and a Windows minute costs double. So they run on Linux alone: in `ci-shard-linux` (`Shard.linux` in `tools/ci_gates.kspl`), in job b's Linux run (`Gate.linux_only`), or, for the suites among them (`SUITES_TEXT` in `mk/test.mk`), in `ci-shard-linux-race`. Windows keeps building, linking and running, `lsp-tree` and `c-warnings`.
   * **`lint` and `test-seed-sum` leave macOS too.** The tree holds no `#cfg` branch for an operating system, and `.gitattributes` keeps every text file's line ends LF.
-* **note 27**: `make debug` runs the tests of every package but kssrv, kstls and ksagent in one program. Those three link OpenSSL, so they run only as their package's own `make test`. Linux and Windows run every package's own `make test` from a copy (`test-extract`), which also proves it stands alone. So there `make debug-tools` runs only `tools/`, which has no `Makefile`. macOS runs `make debug` instead, leaving kssrv's, kstls's and ksagent's tests unrun.
+* **note 27**: `make debug` runs the tests of every package but kssrv, kstls, kspng and ksagent in one program. Three of them link OpenSSL, and kspng links zlib, so they run only as their package's own `make test`. Linux and Windows run every package's own `make test` from a copy (`test-extract`), which also proves it stands alone. So there `make debug-tools` runs only `tools/`, which has no `Makefile`. macOS runs `make debug` instead, leaving kssrv's, kstls's, kspng's and ksagent's tests unrun.
   * **Windows leaves `debug-tools` out**: `make LLVM=1 debug` runs the same tests of `tools/` there, against the same Windows calls. Only the backend differs, and the C backend is checked on Windows on every package's copy. Linux runs `debug-tools` alone (note 28).
 * **note 28**: **Linux leaves `make LLVM=1 debug` out.** There `test-sanitize` builds every package's tests through LLVM, kssrv's, kstls's and ksagent's included (note 29). Only `tools/` is left, whose tests `debug-tools` runs on the C backend. `make ci` on Linux leaves it out too.
 * **note 29**: `test-sanitize` builds the tests of every package in `PKG_TESTS` (`tests/suite/sanitize_test.kspl`) with clang's address, leak and undefined-behaviour sanitizers. kssrv's tests start a server built the same way. In this build, std frees or marks the memory that a container or an arena leaves. A test that reads through a stale view is then reported. ucrt64's clang holds no address sanitizer. macOS's runtime has no leak sanitizer on Apple silicon, and refuses to start when asked for one. So the suite says `SKIP` on both.
@@ -340,6 +339,10 @@ The suite a note names says what it checks in its opening comment; a note adds w
 * **note 33**: `test-ksagent-chat` checks the launcher's model server with no browser (`tools/tests/chat_launch.mjs`), then drives ksagent's chat page in a headless Chromium (`tools/tests/chat_page.mjs`). Without a browser, only the second half is skipped. **Linux and Windows run the gate**, in the browser of note 31; macOS does not.
   * axe-core runs on the chat page as on ksmd's (note 31): with its planted failure first, then empty, then with a checked answer and its source.
   * **On Windows, the launcher's cases that start a model server say `SKIP`**: their stand-in is a shell script, which Windows does not start as a program. A real `llama-server` checks them by hand.
+* **note 37**: `test-ksgui-browser` builds ksgui's example panel, runs it as a program, and uses its window in a headless Chromium (`tools/tests/ksgui_page.mjs`). The program prints its URL and starts no browser of its own (`KSGUI_SHOW`). **Linux and Windows run the gate**, in the browser of note 31; macOS does not.
+  * **Every part is used by the browser's own presses and keys.** An input method's composition is made through the DevTools protocol, since no real input method runs there.
+  * axe-core runs on the window's page as on ksmd's (note 31), with its planted failure first.
+  * **It waits once for the grace time**: the program must end by itself once its last page has gone.
 * **note 36**: `test-server-claims` builds kssrv and starts the run `claims` of kssrv's tests (`kssrv/tests/claims.kspl`) on `docs/SPEC-local-server.md`, then on kssrv's own specification ("kssrv — what a client can ask for").
   * **That run reads the specification's tables and sentences**, so neither side keeps a copy of the other. The specification also says which mode its rows start from: for local use, or facing outward. The run goes only with `--spec=`, since a copy of kssrv's folder alone does not hold the local server's specification (note 27).
   * **Its failure case is a copy of each specification with one answer changed**, on which the run must fail and name that line.

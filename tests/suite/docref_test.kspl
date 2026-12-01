@@ -29,24 +29,27 @@ priv const MAX_SHOWN: Sz = 20 //< the cap on how many are listed in the report
 // What may be referred to **Packages follow only the import direction.** `ksplc` and `ksos` use
 // `std` but not the reverse, and between `ksplc` and `ksos` there is no dependency.
 // `ksos` points at `ksdb` for its append-only record, and `ksmd` and `ksagent` at `kssrv` for its
-// browser client. `ksagent` points at `kstls` for its TLS client.
+// browser client. `ksagent` points at `kstls` for its TLS client, and `kssrv` and `ksgui` at
+// `kslocal` for the guard of a local server.
 // ==========================================
 priv const LAYER_FROM: U8[][_] = ::{ "docs", "root", "ksplc", "std", "ksai", "kspeg", "ksos",
-    "kssrv", "ksdb", "kstls", "ksmd", "ksagent", "tests", "tools" }
+    "kssrv", "ksdb", "kstls", "kspng", "kslocal", "ksgui", "ksmd", "ksagent", "tests", "tools" }
 
 // Caution: **A leaf's row must be "everything upward".** What the table says to a leaf is "upward
 // only", and it does not sort the destinations ("Reference direction between documents" in
 // `docs/SPEC-documents.md`).
 // `make test-conventions` matches only the implementations' directions against each other, so it
 // does not catch this.
-priv const LAYER_TO: U8[][_] = ::{ "docs root ksplc std ksai kspeg ksos kssrv ksdb kstls ksmd \
-    ksagent tests tools",
-    "root docs ksplc std ksai kspeg ksos kssrv ksdb kstls ksmd ksagent tests tools",
-    "ksplc docs std kspeg root", "std docs root", "ksai docs std root", "kspeg docs std root",
-    "ksos docs std ksai ksdb root", "kssrv docs std ksai kstls root", "ksdb docs std root",
-    "kstls docs std root", "ksmd docs std kssrv root", "ksagent docs std kssrv kstls root",
-    "tests docs ksplc std ksai kspeg ksos kssrv ksdb kstls ksmd ksagent tools root",
-    "tools docs ksplc std ksai kspeg ksos kssrv ksdb kstls ksmd ksagent root" }
+priv const LAYER_TO: U8[][_] = ::{ "docs root ksplc std ksai kspeg ksos kssrv ksdb kstls kspng \
+    kslocal ksgui ksmd ksagent tests tools",
+    "root docs ksplc std ksai kspeg ksos kssrv ksdb kstls kspng kslocal ksgui ksmd ksagent tests \
+        tools", "ksplc docs std kspeg root", "std docs root", "ksai docs std root",
+    "kspeg docs std root", "ksos docs std ksai ksdb root", "kssrv docs std ksai kstls kslocal root",
+    "ksdb docs std root", "kstls docs std root", "kspng docs std root", "kslocal docs std root",
+    "ksgui docs std kslocal root", "ksmd docs std kssrv root", "ksagent docs std kssrv kstls root",
+    "tests docs ksplc std ksai kspeg ksos kssrv ksdb kstls kspng kslocal ksgui ksmd ksagent tools \
+        root",
+    "tools docs ksplc std ksai kspeg ksos kssrv ksdb kstls kspng kslocal ksgui ksmd ksagent root" }
 
 priv const LIB_DIR: U8[] = "lib" //< the folder that holds the libraries, one package each
     //< A path under it is in the group of its second step: `lib/ksai/tensor.kspl` is `ksai`'s,

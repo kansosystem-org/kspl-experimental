@@ -114,7 +114,7 @@ It ends with `# installed ->` lines, then says **which `ksplc` your PATH starts*
 | Your system | Use |
 | :-- | :-- |
 | Linux | `.devcontainer/` (Docker) as it is |
-| macOS | `make` natively with Xcode's clang: built in CI but not confirmed ("Where it is supported" in the root [`README.md`](../README.md#where-it-is-supported)). `make kssrv`, `make ksmd` and `make ksagent` also need Homebrew's `openssl@3` ("Run it" in [kssrv](../kssrv/README.md)) |
+| macOS | `make` natively with Xcode's clang: untested, with no CI job ("Where it is supported" in the root [`README.md`](../README.md#where-it-is-supported)). `make ci-macos` runs its gates by hand. `make kssrv`, `make ksmd` and `make ksagent` also need Homebrew's `openssl@3` ("Run it" in [kssrv](../kssrv/README.md)) |
 | Windows, to run the complete Linux checks | The `.devcontainer/` on WSL2, where all Linux gates run |
 | Windows, to confirm native behavior on real hardware | [MSYS2](https://www.msys2.org/), in the three steps below |
 
@@ -172,7 +172,7 @@ Caution: **Do not install `mingw-w64-ucrt-x86_64-make`.** UCRT64's PATH would pi
 | `make BLAS=1` | OpenBLAS (`-openblas`) |
 | Kanso OS for bare metal (`ksos-cm*` / `ksos-rp*`), for a real microcontroller | `llvm-objcopy` and `llvm-objdump` (`-llvm`), and `arm-none-eabi-gcc` for libgcc's soft-float and 64-bit division (`-arm-none-eabi-gcc`), with `ld.lld` (`-lld`) from the first list; QEMU runs the demos. **`clang`'s package holds none of these.** Without them the build reaches the link and stops with `command not found`, or with `ARM_TOOLCHAIN_HINT`'s guidance |
 
-**ksmd's page (`make ksmd-web`) needs only the first list**: `wasm-ld` (`-lld`) and clang's wasm32 builtins (`-wasi-compiler-rt`). Its browser checks (`make test-ksmd-browser`, `make test-ksagent-chat`) also need `node` (`-nodejs`), from the same list, and Google Chrome, installed as any Windows program.
+**ksmd's page (`make ksmd-web`) needs only the first list**: `wasm-ld` (`-lld`) and clang's wasm32 builtins (`-wasi-compiler-rt`). The browser checks (`make test-ksmd-browser`, `make test-ksagent-chat`, `make test-ksgui-browser`) also need `node` (`-nodejs`), from the same list, and Google Chrome, installed as any Windows program.
 
 **The `-wasi-compiler-rt` package supplies the arithmetic helpers clang emits for wasm32**; the page stays freestanding, with no WASI system calls. Keep it at clang's version with `pacman -Syu`. Check that the file this prints exists, using the clang from `/ucrt64/bin` (`type -a clang`):
 

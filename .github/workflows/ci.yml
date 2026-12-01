@@ -1,7 +1,8 @@
 name: CI
 
 # The complete `make ci` on hand is the primary barrier; this
-# confirms once a week what cannot be run on hand (macOS, Windows).
+# confirms once a week what cannot be run on hand (Windows). **No job runs macOS**: no one
+# maintains it, so `make ci-macos` stays for a person on a Mac to run by hand.
 # **A scheduled run runs only the default branch's**; run a working branch from "Run
 # workflow". Sixty days with no movement stop the schedule until it is enabled again by hand.
 on:
@@ -16,10 +17,6 @@ on:
     inputs:
       linux:
         description: "linux: every Linux gate (the shared share + what can be run on Linux only)"
-        type: boolean
-        default: true
-      macos:
-        description: "macos: the gates on real macOS hardware (the highest billing per minute)"
         type: boolean
         default: true
       windows-ucrt64:
@@ -38,8 +35,8 @@ permissions:
   contents: read
 
 # Which check runs in which job is "What each platform runs" in docs/SPEC-gates.md; the gates and
-# their order are `tools/ci_gates.kspl`'s table, run by a make target (`ci`, `ci-macos`,
-# `ci-shard-*`), so the same target runs locally.
+# their order are `tools/ci_gates.kspl`'s table, run by a make target (`ci`, `ci-shard-*`), so
+# the same target runs locally.
 # **Each runner is named by its image's version, never `-latest`**, which GitHub moves on its own
 # day; Dependabot does not propose the next one, so it is a bump by hand ("How CI runs" in
 # docs/SPEC-gates.md).
@@ -106,30 +103,6 @@ jobs:
         with:
           title: linux ${{ matrix.target }}
           name: log-linux-${{ matrix.target }}
-
-  # --- macOS: every gate runnable on real hardware (Xcode's clang/make) ---
-  # What runs and what is excluded has its one origin in `tools/ci_gates.kspl`'s table. Its
-  # minute costs ten times Linux's ("Where CI's time goes" in docs/DESIGN-repository.md).
-  macos:
-    if: github.event_name != 'workflow_dispatch' || inputs['macos']
-    runs-on: macos-26
-    # **A gate's cap here is 10 minutes, not mk/ci.mk's 20**: the job's 25 minutes then leave 15
-    # for its other gates, which take about 5. So a gate that hangs is stopped and named before the
-    # job is. A smaller cap, not a larger limit, since a macOS minute costs ten times.
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The token stays out of .git/config, where any later step could read it.
-          persist-credentials: false
-      - name: make ci-macos
-        run: make ci-macos CI_GATE_CAP=600
-      - name: Report each gate
-        uses: ./.github/actions/gate-report
-        if: always()
-        with:
-          title: macos
-          name: log-macos
 
   # --- Windows (MSYS2 UCRT64 / mingw): both native shared sections ---
   windows-ucrt64:

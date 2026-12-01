@@ -26,6 +26,33 @@ fn test_kept(n: I32)
 fn main()
   $t: = Tests::{ .n = 2 }
   t.run()
+// ==== case extern_fn_named_like_a_test
+//< A function C calls is no test, even named `test_…`: a thread's entry takes what no suite holds
+//< Neither the warning nor a suite's call of it, with an argument it has no field for, comes.
+// EXPECT-NOT: [W0214]
+// EXPECT-NOT: error:
+import "std/suite"
+
+priv struct Tests
+  n: I32
+
+impl Tests: suite.Suite {}
+
+priv struct Job
+  n: I32
+
+extern fn test_tool_worker(job: Job$@): Void$@
+  job.n += 1
+  return null
+
+fn test_kept(n: I32)
+  assert(n == 2, "n")
+
+fn main()
+  $t: = Tests::{ .n = 2 }
+  t.run()
+  $job: = Job::{ .n = 1 }
+  _done: = test_tool_worker(job@)
 // ==== case test_without_main_is_quiet
 //< A file with no `main` is not a program: the suite that runs its tests is elsewhere
 // EXPECT-NOT: [W0214]

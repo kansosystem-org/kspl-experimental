@@ -77,7 +77,7 @@ jobs:
             if get "$api/runs/$id/jobs?per_page=100" | jq -e '
                 (.jobs | length > 0) and (.jobs | all(.conclusion == "success"))
                 and ([.jobs[].name | split(" ")[0]] as $ran
-                  | ["linux", "macos", "windows-ucrt64"] | all(. as $j | $ran | any(. == $j)))' \
+                  | ["linux", "windows-ucrt64"] | all(. as $j | $ran | any(. == $j)))' \
                 >/dev/null; then
               echo "ci.yml's run $id passed every job on $GITHUB_SHA"
               exit 0
@@ -86,7 +86,7 @@ jobs:
           echo "::error::no ci.yml run passed every job on $GITHUB_SHA, and this workflow runs no gate of its own. Start CI by hand (Actions, CI, Run workflow) on the branch whose head is this commit, with every job ticked; once it passes, press Re-run all jobs on this run"
           exit 1
 
-  # The distributed files for three platforms, in one matrix: only the runner, the artifact's name,
+  # The distributed files for two platforms, in one matrix: only the runner, the artifact's name,
   # the shell, and Windows's MSYS2 setup and zip making differ.
   #
   # Caution: Do not write the flags or libraries here. The Makefile's SHIP_CFLAGS and LDLIBS hold
@@ -99,7 +99,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-24.04, slug: linux-x64, exe: ksplc, shell: bash }
-          - { os: macos-26, slug: macos-arm64, exe: ksplc, shell: bash }
           # **Windows builds on MSYS2 UCRT64**, the toolchain Windows is developed on (why:
           # "The Windows executable is built on UCRT64" in docs/DESIGN-repository.md).
           - { os: windows-2025, slug: windows-x64, exe: ksplc.exe, shell: "msys2 {0}" }
@@ -233,10 +232,8 @@ jobs:
             unzip -p "$zip/$zip" "$2" > ".vscode/extensions/kspl/bin/$3/ksplc_server.exe"
           }
           embed linux-x64 ksplc linux-x64
-          embed macos-arm64 ksplc darwin-arm64
           embed windows-x64 ksplc.exe win32-x64
           chmod +x .vscode/extensions/kspl/bin/linux-x64/ksplc_server.exe
-          chmod +x .vscode/extensions/kspl/bin/darwin-arm64/ksplc_server.exe
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           # vsce 4 needs Node 22 or later.

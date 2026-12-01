@@ -11,8 +11,9 @@ kstls/tls	Tls_error.ctx_failed	ctx_failed
 kstls/tls	Tls_error.handshake_failed	handshake_failed
 kstls/tls	Tls_error.handshake_timed_out	handshake_timed_out
 kstls/tls	Tls_error.io_failed	io_failed
+kstls/tls	Tls_error.own_cert_unusable	own_cert_unusable
 kstls/tls	Tls_stream	pub struct Tls_stream
-kstls/tls	Tls_stream.connect	pub fn connect(host: U8[], port: I32, handshake_ms: I32 = 10000, ca_file: U8[] = ""): Tls_stream$@!Tls_error
+kstls/tls	Tls_stream.connect	pub fn connect(host: U8[], port: I32, handshake_ms: I32 = 10000, ca_file: U8[] = "", own_cert_file: U8[] = "", own_key_file: U8[] = ""): Tls_stream$@!Tls_error
 kstls/tls	Tls_stream.free	pub fn free(r: Self$@)
 kstls/tls	Tls_stream.read	pub fn read(r: Self$@, buf: U8$[]): Sz!Tls_error
 kstls/tls	Tls_stream.read_for	pub fn read_for(r: Self$@, buf: U8$[], timeout_ms: I32): Sz!net.Net_error
@@ -25,16 +26,20 @@ kstls/tls_server	Tls_server.chain_len	pub chain_len: Sz
 kstls/tls_server	Tls_server.expires_at	pub expires_at: I64
 kstls/tls_server	Tls_server.expiry	pub expiry: U8[]
 kstls/tls_server	Tls_server.free	pub fn free(r: Self$@)
+kstls/tls_server	Tls_server.limit_to_tls12	pub fn limit_to_tls12(r: Self$@): Void!Tls_setup_error
 kstls/tls_server	Tls_server.load	pub fn load(cert_pem: U8[], key_pem: U8[], arena: Arena$@): Tls_server$@!Tls_setup_error
 kstls/tls_server	Tls_server.lone_leaf	pub lone_leaf: Bool
+kstls/tls_server	Tls_server.require_client_cert	pub fn require_client_cert(r: Self$@, ca_pem: U8[]): Void!Tls_setup_error
 kstls/tls_server	Tls_server.starts_at	pub starts_at: I64
 kstls/tls_server	Tls_server.subject	pub subject: U8[]
+kstls/tls_server	Tls_server.use_tls12_ciphers	pub fn use_tls12_ciphers(r: Self$@, names: U8[]): Void!Tls_setup_error
 kstls/tls_server	Tls_server:Manual_free	impl Tls_server: Manual_free
 kstls/tls_server	Tls_session	pub struct Tls_session
 kstls/tls_server	Tls_session.buffered	pub fn buffered(r: Self@): Bool
 kstls/tls_server	Tls_session.close	pub fn close(r: Self$@, tcp: net.Tcp_stream$@)
 kstls/tls_server	Tls_session.flush	pub fn flush(r: Self$@, tcp: net.Tcp_stream@): Void!Tls_session_error
 kstls/tls_server	Tls_session.free	pub fn free(r: Self$@)
+kstls/tls_server	Tls_session.peer_subject	pub fn peer_subject(r: Self@, arena: Arena$@): U8[]?
 kstls/tls_server	Tls_session.pending	pub fn pending(r: Self@): Bool
 kstls/tls_server	Tls_session.read	pub fn read(r: Self$@, tcp: net.Tcp_stream$@, buf: U8$[]): Sz!Tls_session_error
 kstls/tls_server	Tls_session.ready	pub fn ready(r: Self@): Bool
@@ -49,8 +54,10 @@ kstls/tls_server	Tls_session_error.would_block	would_block
 kstls/tls_server	Tls_setup_error	pub enum Tls_setup_error
 kstls/tls_server	Tls_setup_error.certificate_refused	certificate_refused
 kstls/tls_server	Tls_setup_error.chain_out_of_order	chain_out_of_order
+kstls/tls_server	Tls_setup_error.cipher_refused	cipher_refused
 kstls/tls_server	Tls_setup_error.ctx_failed	ctx_failed
 kstls/tls_server	Tls_setup_error.key_encrypted	key_encrypted
 kstls/tls_server	Tls_setup_error.key_mismatch	key_mismatch
 kstls/tls_server	Tls_setup_error.no_certificate	no_certificate
+kstls/tls_server	Tls_setup_error.no_client_ca	no_client_ca
 kstls/tls_server	Tls_setup_error.no_key	no_key

@@ -18,6 +18,7 @@ RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
 #   BLAS=1: libopenblas-dev · test-ksos-qemu: qemu-system-arm · bare metal: gcc-arm-none-eabi
 #   kstls's own test (test-extract) and kssrv, which links OpenSSL for HTTPS (make kssrv,
 #   test-ksmd-browser, test-ksmd-open, test-ksagent-chat): libssl-dev
+#   kspng's own test (test-extract), which links zlib for PNG's compression: zlib1g-dev
 #   test-ksmd-browser: nodejs
 #   test-pytools: python3-numpy (without it, the Linux round fails)
 #   test-ksmd-desktop: desktop-file-utils, shared-mime-info, libglib2.0-bin (gio)
@@ -36,6 +37,7 @@ RUN apt-get update && apt-get install -y \
     build-essential \
     libopenblas-dev \
     libssl-dev \
+    zlib1g-dev \
     qemu-system-arm \
     gcc-arm-none-eabi \
     desktop-file-utils \

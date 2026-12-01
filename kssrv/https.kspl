@@ -78,6 +78,8 @@ priv fn say_refused(error: Tls_setup_error, cert: U8[], key: U8[], lg: Log$@) //
                 private with chmod 600")
     case .key_mismatch
         ln.s("the key in \{key\} does not belong to the certificate in \{cert\}")
+    case .no_client_ca, .cipher_refused
+        ln.s("OpenSSL refused the TLS setup") // kssrv asks for no client CA and names no suite
     case .ctx_failed
         ln.s("OpenSSL could not be set up for TLS")
 

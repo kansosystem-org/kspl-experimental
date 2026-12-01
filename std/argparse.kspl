@@ -24,6 +24,10 @@ pub enum Argument_error //< why the arguments could not be read as declared
     unexpected_value(name: U8[]) //< a flag carried `=value`
     multiple_commands(name: U8[]) //< two commands were named at once
     unexpected_arg(name: U8[]) //< a positional argument was given to a CLI that takes none
+    unknown_command(name: U8[]) //<
+        //< A word stood where only a command can, and no command has that name
+        //< Only a CLI whose commands take the positional arguments (`command_positional`) knows
+        //< the word is no file's name. The usage after it lists the commands.
     before_command(name: U8[], command: U8[]) //<
         //< A positional argument stood before a command that takes one target and passes on the rest
         //< `ksplc b.kspl run x.kspl` would otherwise run `b.kspl` with `x.kspl` as its argument.
@@ -70,6 +74,7 @@ priv struct Cmd //< a command selected by a positional argument's name (`fmt` / 
     hidden: Bool //< left out of the usage: a command another program calls, never a person
     is_default: Bool //< chosen when no command is named; its name is never typed
     form: U8[] //< what follows its name in its usage line (`<input.kspl>...`); empty: nothing
+    takes_positional: Bool //< whether it takes positional arguments (`command_positional`)
 
 priv fn store_value(opt: Opt@, val: U8[], again: Bool): Void!Argument_error //<
     //< Interprets the value by opt's kind and stores it in the destination
@@ -119,6 +124,17 @@ priv fn has_word(words: U8[], word: U8[]): Bool //< whether word is one whole wo
 priv const HELP_COLUMN: Sz = 26 //< the column where the description starts
     //< Each byte counts as one display column (ASCII).
 
+priv fn suffix_of(option: Opt@): U8[] //<
+    //< what follows an option's name in the usage: its value's kind
+    //< Only ASCII before the column (see `HELP_COLUMN`).
+    switch option.kind
+    case .int_val
+        return "=<int>"
+    case .str_val, .str_list
+        return "=<str>" // a list's description says that it repeats
+    default
+        return "" // a flag and a command take no value
+
 priv fn help_name(out: Writer, name: U8[], suffix: U8[])
     out.s("  ").s(name).s(suffix)
     for $i: Sz = 2 + name.len + suffix.len; i < HELP_COLUMN; i += 1
@@ -128,6 +144,7 @@ priv fn help_name(out: Writer, name: U8[], suffix: U8[])
 pub struct Parser //< the declarations, and where the parsed values go
     pub prog: U8[] //< the program's name, used in the usage and in every error
     pub about: U8[] //< one line saying what the program is, shown above the options
+    pub help_text: U8[] //< what the usage says of `--help`; set it to write it in another language
     priv opts: List<|Opt|>$@
     priv cmds: List<|Cmd|>$@
     pub rest: List<|U8[]|>$@ //< the positional arguments, in the order they appeared
@@ -138,6 +155,7 @@ pub struct Parser //< the declarations, and where the parsed values go
     priv takes_positional: Bool
     pub command: U8[]? //< the chosen command, or none
         //< Where no command is named, it is the one `default_command` declared, or none.
+    pub help_for: U8[]? //< the command named before `--help`, whose usage alone was asked for
     priv own: Own_arena //< the arena it lives in, when `create` was given null
 
 impl Parser
@@ -152,9 +170,9 @@ impl Parser
         opts: = List<|Opt|>.create(at)
         cmds: = List<|Cmd|>.create(at)
         rest: = List<|U8[]|>.create(at)
-        p: = Parser::{ .prog = prog, .about = about, .opts = opts, .cmds = cmds, .rest = rest,
-            .positional_help = "", .takes_positional = false, .command = .none,
-            .own = work.keep() }
+        p: = Parser::{ .prog = prog, .about = about, .help_text = "show this usage", .opts = opts,
+            .cmds = cmds, .rest = rest, .positional_help = "", .takes_positional = false,
+            .command = .none, .help_for = .none, .own = work.keep() }
         return at.create(p)
 
     pub fn positional( //< declares that this CLI takes positional arguments
@@ -226,6 +244,7 @@ impl Parser
             .hidden = hidden,
             .is_default = is_default,
             .form = "",
+            .takes_positional = false,
         })
 
     pub fn command_form( //< what follows a command's name in its usage line
@@ -240,6 +259,21 @@ impl Parser
     )
         c: = r.declared_cmd(name, "command_form", file, line)
         c.form = form
+
+    pub fn command_positional( //< declares that one command takes positional arguments
+        //< **Only that command takes them**, as `tool btn OK` does and `tool live` does not. Where
+        //< every command that takes any declares them so, and no `positional` is declared, a word
+        //< in the command's place that names no command is `unknown_command`, not a file's name.
+        //< `usage` becomes the command's form in the usage, as `command_form` sets it.
+        r: Self$@,
+        name: U8[], //< the command's declared name, the default's included
+        usage: U8[], //< how its usage line writes them (`<button>`); kept as a copy
+        file: U8[] = caller_file, //< where it was called, for the stop
+        line: Sz = caller_line, //< where it was called, for the stop
+    )
+        c: = r.declared_cmd(name, "command_positional", file, line)
+        c.takes_positional = true
+        c.form = r.opts.arena.dup_str(usage)
 
     pub fn only_for( //< limits an option to the commands it takes effect on
         //< **Given with any other command, parsing refuses it** (`not_for_command`). Accepted, it
@@ -404,6 +438,24 @@ impl Parser
         // Reports **the argument as given**, so the user finds what they typed.
         throw .unknown_option(arg)
 
+    priv fn chosen_takes_positional(r: Self$@): Bool //<
+        //< Whether the command chosen so far, or else the default, takes positional arguments
+        $c: Cmd$@? = .none
+        if name: = r.command
+            c = r.find_any_cmd(name)
+        else
+            c = r.find_default()
+        if got: = c
+            return got.takes_positional
+        return false
+
+    priv fn lists_commands(r: Self$@): Bool //< whether the usage lists a command to type
+        for i in Range.asc(r.cmds.len)
+            c: = r.cmds.at(i)
+            if !c.hidden && !c.is_default
+                return true
+        return false
+
     priv fn set_command(r: Self$@, name: U8[]): Void!Argument_error //< selects a command
         //< A second one throws multiple_commands.
         if r.command.is_some()
@@ -444,6 +496,8 @@ impl Parser
                 operands_only = true
                 continue
             if !operands_only && arg.equals("--help")
+                if named
+                    r.help_for = r.command
                 throw .help_requested
             // A misspelling with a single `-` (`-out=X`) is refused too, not passed on to rest. A
             // lone `-` is positional and means "standard input". After `--`, not even a command's
@@ -452,7 +506,8 @@ impl Parser
                 // **After a command's name, a name is an operand where one is due**: `ksplc run
                 // fmt` runs a script named `fmt`, and `ksplc fmt lint` formats a file named
                 // `lint`. Where none is due, a second name is still refused as a second command.
-                operand_due: = named && (trail != null || r.takes_positional)
+                current: = r.chosen_takes_positional()
+                operand_due: = named && (trail != null || r.takes_positional || current)
                 if !operands_only && !operand_due
                     if c: = r.find_cmd(arg)
                         if c.trailing != null && r.rest.len > 0
@@ -464,7 +519,11 @@ impl Parser
                         continue
                 // subcommand_trailing's target is accepted whether declared or not (trail takes the
                 // rest).
-                if !r.takes_positional && trail == null
+                if !r.takes_positional && trail == null && !current
+                    // **A word in a command's place is a misspelt command** where none is named
+                    // and nothing else takes it: `tool strat` for `tool start`.
+                    if !named && !operands_only && r.lists_commands()
+                        throw .unknown_command(arg)
                     throw .unexpected_arg(arg)
                 r.rest.push(arg)
                 target_seen = trail != null
@@ -566,6 +625,38 @@ impl Parser
         r.print_form(c, out)
         out.c('\n')
 
+    pub fn print_command_help( //< writes one command's usage: its line, its help, its options
+        //< For `tool live --help` (`help_for`). The options are those that take effect on it.
+        //< A name declared nowhere stops the program, as at `saw`.
+        r: Self$@,
+        name: U8[], //< the command's declared name, the default's included
+        out: Writer, //< `io.out()`, as `--help` was asked for
+        file: U8[] = caller_file, //< where it was called, for the stop
+        line: Sz = caller_line, //< where it was called, for the stop
+    )
+        c: = r.declared_cmd(name, "print_command_help", file, line)
+        out.s("usage: ")
+        r.print_form(c, out)
+        out.c('\n')
+        if c.help.len > 0
+            out.s("\n").s(c.help).s("\n")
+        out.s("\nOptions:\n")
+        for i in Range.asc(r.opts.len)
+            o: = r.opts.at(i)
+            switch o.kind
+            case .command
+                continue // a command of its own, which goes with no subcommand
+            default {}
+            if o.scope.len > 0 && !has_word(o.scope, c.name)
+                continue
+            help_name(out, o.name, suffix_of(o))
+            out.s(o.help)
+            if o.required
+                out.s(" (required)")
+            out.c('\n')
+        help_name(out, "--help", "")
+        out.s(r.help_text).c('\n')
+
     priv fn print_scopes(r: Self$@, out: Writer) //< the options each command takes, a line each
         //< Written only where some option is limited (`only_for`). Otherwise every option takes
         //< effect everywhere, and the list would say nothing.
@@ -618,23 +709,13 @@ impl Parser
         out.s("\nOptions:\n")
         for i in Range.asc(r.opts.len)
             o: = r.opts.at(i)
-            $suffix: U8[] = ""
-            // Only ASCII before the column (see `HELP_COLUMN`).
-            switch o.kind
-            case .int_val
-                suffix = "=<int>"
-            case .str_val
-                suffix = "=<str>"
-            case .str_list
-                suffix = "=<str>" // the description says that it repeats
-            default {} // a flag and a command take no value
-            help_name(out, o.name, suffix)
+            help_name(out, o.name, suffix_of(o))
             out.s(o.help)
             if o.required
                 out.s(" (required)")
             out.c('\n')
         help_name(out, "--help", "")
-        out.s("show this usage\n")
+        out.s(r.help_text).c('\n')
 
     pub fn parse_or_exit( //< reads the arguments, or prints why and ends the process
         //< **It returns only on success.** `--help` prints the usage on standard output and exits
@@ -645,7 +726,10 @@ impl Parser
         r.parse() catch e
             switch e
             case .help_requested
-                r.print_usage(io.out())
+                if name: = r.help_for
+                    r.print_command_help(name, io.out())
+                else
+                    r.print_usage(io.out())
                 sys.exit(0)
             default
                 io.err().s("\{r.prog\}: \{e\}\n")
@@ -681,6 +765,8 @@ impl Argument_error: Formattable //< so a failure can be written straight into a
             return out.s("cannot combine '").s(n).s("' with another command")
         case .unexpected_arg(n)
             return out.s("unexpected argument '").s(n).s("'")
+        case .unknown_command(n)
+            return out.s("unknown command '").s(n).s("'")
         case .before_command(n, c)
             return out.s("'").s(n).s("' stands before '").s(c).s("'. '").s(c)
                 .s("' takes the argument after it and passes on the rest, so write '").s(c).s(" ")

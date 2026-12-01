@@ -59,6 +59,24 @@ static void kspl_thread_held_check(void) {
     }
 }
 
+/* The calling thread's number (for std/thread.kspl's current_id): never 0, and never given to
+ * two threads in one run. **Not pthread_self() or GetCurrentThreadId()**: the OS gives a thread
+ * that ended's value to a later thread. A thread takes its number the first time it asks, so a
+ * thread a C library started has one too. The count orders nothing, so it is relaxed (core.c's
+ * relaxed forms say why). A count that came round to 0 would repeat numbers, so it stops. */
+static KSPL_PER_THREAD Sz kspl_thread_number;
+static Sz kspl_thread_numbers_given;
+
+KSPL_LINK Sz kspl_thread_current_id(void) {
+    if (kspl_thread_number == 0) {
+        kspl_thread_number = __atomic_add_fetch(&kspl_thread_numbers_given, 1, __ATOMIC_RELAXED);
+        if (kspl_thread_number == 0) {
+            kspl_lock_misuse("thread.current_id: no thread number is left");
+        }
+    }
+    return kspl_thread_number;
+}
+
 #ifndef _WIN32
 #include <pthread.h>
 

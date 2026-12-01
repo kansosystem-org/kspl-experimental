@@ -5,6 +5,7 @@
 //< the reuse of a running server, a taken port, two documents opened at once, the refusals, a
 //< note of servers it cannot read, and what `--check` prints and ends with.
 //< **Every server it started is stopped at the end** (`--stop-all`), whatever the checks found.
+import "kslocal/window" as own_window
 import "std/chars"
 import "std/ds" { List }
 import "std/fs"
@@ -18,6 +19,7 @@ import "std/strfmt" as _strfmt
 import "std/subproc"
 import "std/sys"
 import "std/tests/scratch"
+import "std/url" { decode_component }
 import "std/verdict"
 import "tools/opener" + { PORT_TRIES }
 import "tools/opener_aim" as aim
@@ -239,22 +241,47 @@ priv fn check_links(launcher: U8[], ws: U8[], arena: Arena$@) //<
 priv fn check_quiet(launcher: U8[], ws: U8[], token: U8[], work: U8[], arena: Arena$@) //<
     //< Without `--show`, the run puts out no token, and the browser gets it inside a page
     //< **A double-click sends the output where others can read it** (the journal on Linux). A
-    //< stand-in browser, first on the PATH, notes the page it was handed.
-    //< Caution: **The stand-in is a shell script named as the opener's first tool**
-    //< (`opener.openers`); the rest of the PATH stays after it, for `uname`. Windows starts the
-    //< browser another way, so there the launcher would open a real one: the check skips.
+    //< stand-in browser, first on the PATH, notes the page it was handed, in a tab or a window.
+    //< Caution: **The stand-in is a shell script named as the opener's first tool**; the rest of
+    //< the PATH stays after it, for `uname`. Windows starts its browsers another way, so there the
+    //< launcher would open a real one: the check skips.
     name: = "a run without --show puts out no token"
     if sys.is_windows()
         verdict.skip_check(name, "Windows starts a browser without `xdg-open`, the stand-in")
         verdict.skip_check("the browser is handed a page that holds the token",
             "Windows starts a browser without `xdg-open`, the stand-in")
+        verdict.skip_check("without --tab, the page opens in a window of its own",
+            "Windows starts its browsers from fixed folders, not the PATH")
         return
     if token.len == 0
         verdict.check(name, false, "the first run put out no token to look for")
         return
+    tab: =
+        handed_to(launcher, ws, work,
+        own_window.tabs_for(false, own_window.on_mac(arena))[0], "--tab", name, token, arena)
+    held: = io.read_file(tab, null) catch ""
+    verdict.check("the browser is handed a page that holds the token",
+        held.find_str(token).is_some(),
+        arena.text().s("the stand-in browser was handed: ").s(tab).take())
+    // **The window takes the page as a `file:` URL**, and the token still stays inside the page.
+    window: =
+        handed_to(launcher, ws, work, own_window.windows_for(false, false, arena)[0], "", name,
+        token, arena)
+    prefix: = "--app=file://"
+    page: = decode_component(window.sub_from(prefix.len), arena) catch ""
+    in_page: = io.read_file(page, null) catch ""
+    verdict.check("without --tab, the page opens in a window of its own",
+        window.starts_with(prefix) && in_page.find_str(token).is_some(),
+        arena.text().s("the stand-in browser was handed: ").s(window).take())
+
+priv fn handed_to(launcher: U8[], ws: U8[], work: U8[], tool_name: U8[], extra: U8[], name: U8[],
+    token: U8[], arena: Arena$@): U8[] //<
+        //< Opens the document with a stand-in browser named `tool_name` first on the PATH, checks
+        //< that the run put out no token, and returns the first argument the stand-in was handed
     bin: = fs.join(work, "fakebin", arena)
     noted: = fs.join(work, "handed.txt", arena)
-    tool: = fs.join(bin, opener.openers(arena)[0], arena)
+    fs.remove_path(noted) catch {}
+    tool: = fs.join(bin, tool_name, arena)
     script: = arena.text().s("#!/bin/sh\nprintf '%s\\n' \"$1\" > '").s(noted).s("'\n").take()
     fs.mkdir_all(bin) catch {}
     io.write_file(tool, script) catch panic("the stand-in browser must be writable")
@@ -263,13 +290,18 @@ priv fn check_quiet(launcher: U8[], ws: U8[], token: U8[], work: U8[], arena: Ar
         catch panic("chmod must start")
     if !made.exited_with(0)
         verdict.check(name, false, "the stand-in browser cannot be made runnable")
-        return
+        return ""
     path: = arena.dup_str(sys.get_env("PATH").unwrap_or("/usr/bin:/bin"))
     sys.set_env("PATH", arena.text().s(bin).s(":").s(path).take()) catch
         panic("PATH must be settable")
+    $argv: = List<|U8[]|>(arena)
+    argv.push(launcher)
+    argv.push(fs.join(ws, "top.ksmd", arena))
+    if extra.len > 0
+        argv.push(extra)
     got: =
-        subproc.run_capture(U8[][]::{ launcher, fs.join(ws, "top.ksmd", arena) }, "", TOOL_WAIT_MS,
-        64 * 1024, arena) catch panic("the launcher must start")
+        subproc.run_capture(argv.slice(), "", TOOL_WAIT_MS, 64 * 1024, arena) catch
+            panic("the launcher must start")
     sys.set_env("PATH", path) catch panic("PATH must be settable")
     said: = got.text(arena)
     verdict.check(name,
@@ -282,11 +314,9 @@ priv fn check_quiet(launcher: U8[], ws: U8[], token: U8[], work: U8[], arena: Ar
         if handed.find_char('\n').is_some()
             break
         sys.sleep_ms(100)
-    page: = handed.sub(0, handed.find_char('\n').unwrap_or(handed.len))
-    held: = io.read_file(page, null) catch ""
-    verdict.check("the browser is handed a page that holds the token",
-        held.find_str(token).is_some(),
-        arena.text().s("the stand-in browser was handed: ").s(handed).take())
+    // **Only once it has written**: the shell reads the script after it starts.
+    fs.remove_path(tool) catch {}
+    return handed.sub(0, handed.find_char('\n').unwrap_or(handed.len))
 
 // A document whose include climbs to the marked folder, with formulas, one of them an error.
 priv const SUM: U8[] =

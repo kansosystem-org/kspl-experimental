@@ -1,0 +1,177 @@
+//< The messages between a window and its page: what the page sends, and how a frame is cut
+//< **Each function here is a rule over text**, with no socket and no window. The server reads a
+//< page's event with `decode_event`. The page of `ksgui/testing` writes the same text with
+//< `encode_event`, so a test with no browser goes through the same reader.
+//< The messages themselves are set in `lib/ksgui/docs/SPEC-page.md`.
+import "std/chars"
+import "std/ds"
+import "std/json"
+import "std/mem" { Arena }
+import "std/str" { Str }
+import "std/strfmt" as _strfmt
+
+enum Kind //< what a part of the window is
+    column //< holds parts, top to bottom
+    row //< holds parts, left to right
+    grid //< holds parts in cells, row by row
+    label //< a text
+    button
+    checkbox
+    dropdown //< one of several items
+    line_edit //< one line of text
+    spin_box //< a whole number between two bounds
+
+impl Kind
+    fn name(r: Self): U8[] //< the word the page reads for this kind
+        switch r
+        case .column
+            return "column"
+        case .row
+            return "row"
+        case .grid
+            return "grid"
+        case .label
+            return "label"
+        case .button
+            return "button"
+        case .checkbox
+            return "checkbox"
+        case .dropdown
+            return "dropdown"
+        case .line_edit
+            return "line_edit"
+        case .spin_box
+            return "spin_box"
+
+    fn holds_parts(r: Self): Bool //< whether it is a column, a row or a grid
+        return r == .column || r == .row || r == .grid
+
+const MAX_EVENT_BYTES: Sz = 64 * 1024 //< the longest event a page can send, its text included
+    //< **A line edit's text is the only part that grows**, and one line of 64 KiB is past any use.
+    //< The server refuses a longer body with 413 before it reads it.
+
+enum Change //< what the person did to a part
+    click //< pressed a button
+    text(value: U8[]) //< left this text in a line edit
+    check(on: Bool) //< set or cleared a checkbox
+    choose(index: Sz) //< chose the item at this place in a drop-down
+    number(value: I64) //< left this number in a spin box
+
+struct Event //< one thing the person did, as the page reports it
+    page: Sz //< the page that reports it, by the number its stream was given
+    id: Sz //< the part it happened to
+    change: Change
+
+enum Event_error //< why a page's event was not taken
+    not_json //< the body is not one JSON object
+    no_page //< `page` is missing, or is not a number above 0
+    no_id //< `id` is missing, or is not a number above 0
+    unknown_kind //< `kind` is missing, or names none of the five changes
+    bad_value //< `value` is missing, or is of another type than the kind needs
+
+priv const CLICK: U8[] = "click"
+priv const TEXT: U8[] = "text"
+priv const CHECK: U8[] = "check"
+priv const CHOOSE: U8[] = "choose"
+priv const NUMBER: U8[] = "number"
+
+priv fn above_zero(found: json.Value?): Sz? //< the member as a count above 0, or nothing
+    if value: = found
+        if n: = value.as_int64()
+            if n > 0I64
+                return .some(Sz::n)
+    return .none
+
+fn decode_event(body: U8[], arena: Arena$@): Event!Event_error //<
+    //< The event a page's request body spells
+    //< **A text's bytes live in `arena`**, so the caller copies what it keeps.
+    doc: = json.parse(body, arena) catch _e
+        throw .not_json
+    page: = above_zero(doc.val.find("page")) catch
+        throw .no_page
+    id: = above_zero(doc.val.find("id")) catch
+        throw .no_id
+    kind: = doc.val.get("kind").as_str() catch
+        throw .unknown_kind
+    value: = doc.val.get("value")
+    if kind.equals(CLICK)
+        return Event::{ .page = page, .id = id, .change = .click }
+    if kind.equals(TEXT)
+        text: = value.as_str() catch
+            throw .bad_value
+        return Event::{ .page = page, .id = id, .change = .text(text) }
+    if kind.equals(CHECK)
+        on: = value.as_bool() catch
+            throw .bad_value
+        return Event::{ .page = page, .id = id, .change = .check(on) }
+    if kind.equals(CHOOSE)
+        index: = value.as_int64() catch
+            throw .bad_value
+        if index < 0I64
+            throw .bad_value
+        return Event::{ .page = page, .id = id, .change = .choose(Sz::index) }
+    if kind.equals(NUMBER)
+        number: = value.as_int64() catch
+            throw .bad_value
+        return Event::{ .page = page, .id = id, .change = .number(number) }
+    throw .unknown_kind
+
+fn encode_event(out: Str$@, event: Event) //< writes the request body a page sends for the event
+    out.s("{\"page\":\{event.page\},\"id\":\{event.id\},\"kind\":\"")
+    switch event.change
+    case .click
+        out.s(CLICK).s("\"}")
+    case .text(value)
+        out.s(TEXT).s("\",\"value\":\"").escape_and_append(value).s("\"}")
+    case .check(on)
+        out.s(CHECK).s("\",\"value\":").s("true" if on else "false").s("}")
+    case .choose(index)
+        out.s(CHOOSE).s("\",\"value\":\{index\}}")
+    case .number(value)
+        out.s(NUMBER).s("\",\"value\":\{value\}}")
+
+// ==========================================
+// A frame: one message of the stream, as server-sent events write it
+// ==========================================
+
+priv const FRAME_START: U8[] = "data: "
+priv const FRAME_END: U8[] = "\n\n"
+
+fn frame_start(out: Str$@) //< opens a frame; the message's JSON follows
+    out.s(FRAME_START)
+
+fn frame_end(out: Str$@) //< closes the frame
+    //< **The JSON holds no line break**: `Str.escape_and_append` writes one as `\n`. So the empty
+    //< line that ends a frame cannot stand inside one.
+    out.s(FRAME_END)
+
+const MOVED_FRAME: U8[] = "data: {\"moved\":true}\n\n" //<
+    //< the last frame of a stream whose page lost the window to a newer page
+const CLOSED_FRAME: U8[] = "data: {\"closed\":true}\n\n" //<
+    //< the last frame of a stream whose program ended its window
+
+struct Frames //< walks the messages in a piece of a stream, one frame at a time
+    rest: U8[]
+
+fn frames(text: U8[]): Frames //< the frames `text` holds, each read whole
+    return Frames::{ .rest = text }
+
+impl Frames: Iter<|U8[]|> //< so a `for` drives it
+    fn next(r: Self$@): U8[]? //< the next frame's JSON, or nothing after the last whole frame
+        for
+            end: = r.rest.find_str(FRAME_END) catch
+                return .none
+            frame: = r.rest.sub(0, end)
+            r.rest = r.rest.sub_from(end + FRAME_END.len)
+            // A line that starts with `:` is a comment, which a reader of the format skips.
+            if frame.starts_with(FRAME_START)
+                return .some(frame.sub_from(FRAME_START.len))
+
+fn json_text(out: Str$@, key: U8[], value: U8[]) //< writes `,"key":"value"`, the value escaped
+    out.s(",\"").s(key).s("\":\"").escape_and_append(value).s("\"")
+
+fn json_bool(out: Str$@, key: U8[], value: Bool) //< writes `,"key":true` or `,"key":false`
+    out.s(",\"").s(key).s("\":").s("true" if value else "false")
+
+fn json_number(out: Str$@, key: U8[], value: I64) //< writes `,"key":<value>`
+    out.s(",\"").s(key).s("\":\{value\}")

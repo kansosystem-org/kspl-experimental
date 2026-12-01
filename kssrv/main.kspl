@@ -14,6 +14,7 @@
 // `--local` needs `--page`. `--builder` needs `--local` and `--allowed`; it answers `/api/allow`
 // and `POST /api/build`. A port of 0 lets the system choose a free one; "listening on" names it.
 // ==========================================
+import "kslocal/guard"
 import "kssrv/api"
 import "kssrv/conn"
 import "kssrv/https"
@@ -28,9 +29,7 @@ import "std/log" { Log }
 import "std/math"
 import "std/mem" { Arena }
 import "std/net"
-import "std/rand"
 import "std/reactor"
-import "std/strfmt"
 import "std/strnum" // `to_i64` / `to_f64` / `parse_size`
 import "std/sys"
 import "std/url"
@@ -140,9 +139,9 @@ priv fn accept_head(connection: conn.Conn$@, req: http.Request$@, ctx: conn.Ctx@
     target: = conn.split_target(req.target)
     is_api: = target.path.starts_with(api.API_PREFIX)
     $status: I32 = 0
-    if !static.names_this_server(req, target)
+    if !guard.names_this_server(req, target.authority)
         status = 403
-    else if !api.authorized(req, ctx.token)
+    else if !guard.authorized(req, ctx.token)
         decoded: = url.decode_component(target.path, connection.arena) catch target.path
         page: =
             !is_api && (req.method.equals("GET") || req.method.equals("HEAD")) &&
@@ -630,30 +629,9 @@ priv fn sweep_done(table: conn.Conn_table$@, ctx: conn.Ctx$@) //<
             continue
         conn.table_drop(table, i, ctx.lg)
 
-// ==========================================
-// The token
-// ==========================================
-
 priv const ANY_HOST: U8[] = "0.0.0.0" //< the address listened on
     //< **Local use listens on the loopback only.** It is built so that it cannot be reached from
     //< outside ("Where it listens" in `docs/SPEC-local-server.md`).
-
-priv const TOKEN_BYTES: Sz = 24 //< the token's byte count
-    //< Caution: **Make it long enough that brute force cannot find it**: it is what makes knowing
-    //< the address alone not enough to make requests.
-
-priv fn make_token(out: U8$[]): Bool //< makes one token and fills `out`
-    //< `out` needs `TOKEN_BYTES * 2` bytes.
-    //< Caution: **Do not take it as a parameter.** The command line is visible through `ps` to
-    //< anyone on the same machine, so a token passed in has already leaked. **Use a
-    //< cryptographically secure random source** (`std/rand` reads the OS's).
-    $raw: U8[TOKEN_BYTES] = ::{}
-    rand.fill(U8$[]::raw) catch _e
-        return false
-    for i in Range.asc(TOKEN_BYTES)
-        out[i * 2] = (raw[i] >> 4U8).to_hex_lower()
-        out[i * 2 + 1] = (raw[i] & 0x0fU8).to_hex_lower()
-    return true
 
 priv struct Options //< the command line, read and checked
     port: I32
@@ -827,13 +805,13 @@ fn main(): I32
         return failed
 
     // **The token lives in main's memory**, not in an arena that is rewound per request.
-    $token_buf: U8[TOKEN_BYTES*2] = ::{}
+    $token_buf: U8[guard.TOKEN_BYTES*2] = ::{}
     $token: U8[] = ""
     if o.local
-        if !make_token(U8$[]::token_buf)
+        if !guard.make_token(U8$[]::token_buf)
             lg.say(.error, "cannot generate a token from the OS random source")
             return 1
-        token = U8[]::{ .ptr = token_buf@, .len = TOKEN_BYTES * 2 }
+        token = U8[]::{ .ptr = token_buf@, .len = guard.TOKEN_BYTES * 2 }
 
     // **The certificate is checked before the port is taken**, so a refusal leaves nothing bound.
     $tls: https.Https = ::{}
@@ -846,7 +824,7 @@ fn main(): I32
         if h != null
             h.server.free()
 
-    host: = static.LOCAL_HOST if o.local else ANY_HOST
+    host: = guard.LOCAL_HOST if o.local else ANY_HOST
     defer listener: = listen(host, o.port, lg@) catch
         return 1
     // **Ask the listener for its port**: for a 0, only it knows the one the system chose.

@@ -50,12 +50,11 @@ Put the C compiler `clang` on your PATH before starting. `ksplc` passes its gene
   | Your system | The zip |
   | :-- | :-- |
   | Linux x64 | `ksplc-<version>-linux-x64.zip` |
-  | macOS on Apple Silicon | `ksplc-<version>-macos-arm64.zip`. Continuous integration (CI) builds it, but nobody confirms it ([Where it is supported](#where-it-is-supported)) |
   | Windows x64 | `ksplc-<version>-windows-x64.zip` |
 
   **Check the download first**, against the `SHA256SUMS` file beside the zips ("Checking a downloaded zip" in [`docs/HOWTO-set-up-a-project.md`](docs/HOWTO-set-up-a-project.md)).
 
-  Unpack the zip, which places `ksplc` beside the standard library, `std/`. On Linux and macOS, run `chmod +x ksplc`. To run it from anywhere, read "Working in another folder" in [`docs/HOWTO-set-up-a-project.md`](docs/HOWTO-set-up-a-project.md).
+  Unpack the zip, which places `ksplc` beside the standard library, `std/`. On Linux, run `chmod +x ksplc`. macOS has no release; build it from the source ([Where it is supported](#where-it-is-supported)). To run it from anywhere, read "Working in another folder" in [`docs/HOWTO-set-up-a-project.md`](docs/HOWTO-set-up-a-project.md).
 
 2. **Write your first program**
 
@@ -100,7 +99,7 @@ A row counts only what actually ran.
 
 | Target | What it can do | How far it is confirmed |
 | :-- | :-- | :-- |
-| **The compiler** (`ksplc/`) | Writes C99, with generics, `T!E` and `defer`. Includes a formatter, a linter, and a Language Server for editors. | **Self-hosting produces identical output** from the compiler the seed builds and the one it builds. CI builds on Linux, macOS and Windows ([below](#where-it-is-supported)). Language Server tests cover VS Code only. |
+| **The compiler** (`ksplc/`) | Writes C99, with generics, `T!E` and `defer`. Includes a formatter, a linter, and a Language Server for editors. | **Self-hosting produces identical output** from the compiler the seed builds and the one it builds. CI builds on Linux and Windows ([below](#where-it-is-supported)). Language Server tests cover VS Code only. |
 | **The LLVM IR backend** (LLVM’s intermediate representation, an output format besides C) | The language features pass | **Not shipped.** Why it exists is "The backends (Genc / Genllvm) and the runtime ABI" in [`ksplc/docs/DESIGN-backends.md`](ksplc/docs/DESIGN-backends.md). |
 | **The standard library** (`std/`) | Files, time, environment variables, signals, hashing and randomness, thread synchronization, TCP, HTTP/1.1, asynchronous I/O, JSON, URLs, regular expressions, collection operations | No dependencies: it builds wherever the toolchain does |
 | **The bindings** (`lib/kstls/`) | TLS over OpenSSL: a client, and the server half kssrv uses | **Run on Linux** in CI. The Windows job runs the tests too; no run there has confirmed them yet |
@@ -122,8 +121,7 @@ A row counts only what actually ran.
 | Level | What stands behind it | Environments |
 | :-- | :-- | :-- |
 | **Supported** | CI runs the gates: checks that can fail the build. Daily development also exposes problems that gates do not check. | Linux x86-64 (glibc) with clang, configured by [`.devcontainer/`](.devcontainer/). Windows x64 with MSYS2 UCRT64’s clang, which builds the released Windows `ksplc.exe`. |
-| **Built in CI, not confirmed** | CI builds the compiler and runs some gates. Nobody develops there, so problems outside those checks remain unconfirmed. | macOS arm64 with Xcode’s clang |
-| **Untested** | No tests run there. C99 output makes these environments possible, but none is confirmed. | GCC. Windows x64 with LLVM’s clang targeting MSVC. MSVC’s `cl.exe` and `clang-cl`. Clang older than version 22, the one the Linux image holds. Linux on arm64, on musl, or outside the image above. Intel Macs. Windows on Arm. 32-bit hosts. The BSDs. |
+| **Untested** | No tests run there. C99 output makes these environments possible, but none is confirmed. | macOS arm64 with Xcode’s clang: its code stays, and `make ci-macos` runs its gates by hand. No CI job runs it, and no release ships it. GCC. Windows x64 with LLVM’s clang targeting MSVC. MSVC’s `cl.exe` and `clang-cl`. Clang older than version 22, the one the Linux image holds. Linux on arm64, on musl, or outside the image above. Intel Macs. Windows on Arm. 32-bit hosts. The BSDs. |
 
 **A supported environment does not carry every package**: each package's row in [the table above](#-what-works-and-how-far) says how far it is confirmed. Which gate runs where is "What each platform runs" in [`docs/SPEC-gates.md`](docs/SPEC-gates.md).
 
@@ -143,6 +141,9 @@ A package is a folder built and shipped as one unit, and its row links to its `R
 | **`lib/kspeg/`** | A parser that directly executes a parsing expression grammar (PEG), KSPL’s grammar `ksplc/kspl.kspeg` included ([introduction](lib/kspeg/README.md) / [notation](lib/kspeg/docs/SPEC-notation.md)). |
 | **`lib/ksdb/`** | Kanso DataBase, a device database with no dependencies: an append-only record on flash that survives power loss ([introduction](lib/ksdb/README.md) / [design](lib/ksdb/docs/DESIGN-storage.md)). |
 | **`lib/kstls/`** | TLS over OpenSSL, a binding to an external C library, kept outside `std` so that `std` needs no other installation ([introduction](lib/kstls/README.md) / [design](lib/kstls/docs/DESIGN-bindings.md)). |
+| **`lib/kspng/`** | PNG images written from a program's pixels, compressed with zlib, kept outside `std` as kstls is ([introduction](lib/kspng/README.md) / [design](lib/kspng/docs/DESIGN-png.md)). |
+| **`lib/kslocal/`** | What a program needs to serve its own page on this machine: the guard of a local server, and a browser window for the page. kssrv and the launchers use it too ([introduction](lib/kslocal/README.md) / [design](lib/kslocal/docs/DESIGN-local.md)). |
+| **`lib/ksgui/`** | A window for a native program, shown as a page in a browser that the program starts. It holds labels, buttons, fields and timers, and a test drives it with no browser ([introduction](lib/ksgui/README.md) / [design](lib/ksgui/docs/DESIGN-gui.md)). |
 | **`lib/ksos/`** | Kanso OS, a lightweight real-time OS: one kernel on bare-metal microcontrollers and on Linux hosts ([introduction](lib/ksos/README.md) / [design](lib/ksos/docs/DESIGN-rtos.md)). |
 | **`data/`** | The large files that Git ignores and `make clean` keeps: the downloaded models, and the weights made here that take long to make again ([entry point](data/README.md)). |
 | **`docs/`** | Documents that cover the whole project, such as the [design rationale](docs/DESIGN-principles.md), [document rules](docs/SPEC-documents.md) and [remaining work](docs/PLAN.md). [`docs/README.md`](docs/README.md) lists their readers. |

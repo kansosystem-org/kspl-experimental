@@ -26,3 +26,5 @@ mingw-w64-ucrt-x86_64-nodejs  # `node`, which runs the browser checks' scripts
 # The library kssrv and ksagent link for HTTPS, through kstls. `make kssrv` and `make ksmd` build
 # kssrv, `make ksagent` builds ksagent, and test-extract runs the three packages' tests with it.
 mingw-w64-ucrt-x86_64-openssl
+# The library kspng links for PNG's compression; test-extract runs its tests with it.
+mingw-w64-ucrt-x86_64-zlib

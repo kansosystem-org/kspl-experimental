@@ -1,0 +1,106 @@
+# The record of the API this package publishes, written by ksplc doc --emit-surface.
+# Caution: Do not fix it by hand. Change the API, remake it with `make surface`, and commit the diff.
+# The columns are tab-separated: the file's logical name / the key / the text. Rows are by key, ascending.
+ksgui/gui	Box	pub struct Box
+ksgui/gui	Box.button	pub fn button(r: Self, text: U8[]): Button
+ksgui/gui	Box.checkbox	pub fn checkbox(r: Self, text: U8[]): Checkbox
+ksgui/gui	Box.column	pub fn column(r: Self): Box
+ksgui/gui	Box.dropdown	pub fn dropdown(r: Self, label: U8[], items: U8[][]): Dropdown
+ksgui/gui	Box.grid	pub fn grid(r: Self, columns: Sz): Box
+ksgui/gui	Box.label	pub fn label(r: Self, text: U8[]): Label
+ksgui/gui	Box.line_edit	pub fn line_edit(r: Self, label: U8[]): Line_edit
+ksgui/gui	Box.named	pub fn named(r: Self, name: U8[]): Box
+ksgui/gui	Box.row	pub fn row(r: Self): Box
+ksgui/gui	Box.span	pub fn span(r: Self, columns: Sz): Box
+ksgui/gui	Box.spin_box	pub fn spin_box(r: Self, label: U8[], low: I64, high: I64): Spin_box
+ksgui/gui	Box.stretch	pub fn stretch(r: Self): Box
+ksgui/gui	Box.stretch_column	pub fn stretch_column(r: Self, column: Sz): Box
+ksgui/gui	Button	pub struct Button
+ksgui/gui	Button.named	pub fn named(r: Self, name: U8[]): Button
+ksgui/gui	Button.on_click	pub fn on_click<|T|>(r: Self, state: T$@, call: fn(state: T$@)): Button
+ksgui/gui	Button.set_enabled	pub fn set_enabled(r: Self, on: Bool)
+ksgui/gui	Button.set_text	pub fn set_text(r: Self, text: U8[])
+ksgui/gui	Button.span	pub fn span(r: Self, columns: Sz): Button
+ksgui/gui	Button.stretch	pub fn stretch(r: Self): Button
+ksgui/gui	Checkbox	pub struct Checkbox
+ksgui/gui	Checkbox.checked	pub fn checked(r: Self): Bool
+ksgui/gui	Checkbox.named	pub fn named(r: Self, name: U8[]): Checkbox
+ksgui/gui	Checkbox.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, checked: Bool)): Checkbox
+ksgui/gui	Checkbox.set_checked	pub fn set_checked(r: Self, checked: Bool)
+ksgui/gui	Checkbox.set_enabled	pub fn set_enabled(r: Self, on: Bool)
+ksgui/gui	Checkbox.span	pub fn span(r: Self, columns: Sz): Checkbox
+ksgui/gui	Checkbox.stretch	pub fn stretch(r: Self): Checkbox
+ksgui/gui	Dropdown	pub struct Dropdown
+ksgui/gui	Dropdown.index	pub fn index(r: Self): Sz
+ksgui/gui	Dropdown.item	pub fn item(r: Self): U8[]
+ksgui/gui	Dropdown.named	pub fn named(r: Self, name: U8[]): Dropdown
+ksgui/gui	Dropdown.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, index: Sz)): Dropdown
+ksgui/gui	Dropdown.set_enabled	pub fn set_enabled(r: Self, on: Bool)
+ksgui/gui	Dropdown.set_index	pub fn set_index(r: Self, index: Sz)
+ksgui/gui	Dropdown.set_items	pub fn set_items(r: Self, items: U8[][])
+ksgui/gui	Dropdown.span	pub fn span(r: Self, columns: Sz): Dropdown
+ksgui/gui	Dropdown.stretch	pub fn stretch(r: Self): Dropdown
+ksgui/gui	GRACE_MS	pub const GRACE_MS: I64 = 3000
+ksgui/gui	Label	pub struct Label
+ksgui/gui	Label.named	pub fn named(r: Self, name: U8[]): Label
+ksgui/gui	Label.set_text	pub fn set_text(r: Self, text: U8[])
+ksgui/gui	Label.span	pub fn span(r: Self, columns: Sz): Label
+ksgui/gui	Label.stretch	pub fn stretch(r: Self): Label
+ksgui/gui	Label.text	pub fn text(r: Self): U8[]
+ksgui/gui	Line_edit	pub struct Line_edit
+ksgui/gui	Line_edit.named	pub fn named(r: Self, name: U8[]): Line_edit
+ksgui/gui	Line_edit.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, text: U8[])): Line_edit
+ksgui/gui	Line_edit.set_enabled	pub fn set_enabled(r: Self, on: Bool)
+ksgui/gui	Line_edit.set_text	pub fn set_text(r: Self, text: U8[])
+ksgui/gui	Line_edit.span	pub fn span(r: Self, columns: Sz): Line_edit
+ksgui/gui	Line_edit.stretch	pub fn stretch(r: Self): Line_edit
+ksgui/gui	Line_edit.text	pub fn text(r: Self): U8[]
+ksgui/gui	MAX_GRID_COLUMNS	pub const MAX_GRID_COLUMNS: Sz = 32
+ksgui/gui	Run_error	pub enum Run_error
+ksgui/gui	Run_error.no_listener	no_listener
+ksgui/gui	Run_error.no_thread	no_thread
+ksgui/gui	Run_error.no_token	no_token
+ksgui/gui	Spin_box	pub struct Spin_box
+ksgui/gui	Spin_box.named	pub fn named(r: Self, name: U8[]): Spin_box
+ksgui/gui	Spin_box.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, value: I64)): Spin_box
+ksgui/gui	Spin_box.set_enabled	pub fn set_enabled(r: Self, on: Bool)
+ksgui/gui	Spin_box.set_value	pub fn set_value(r: Self, value: I64)
+ksgui/gui	Spin_box.span	pub fn span(r: Self, columns: Sz): Spin_box
+ksgui/gui	Spin_box.stretch	pub fn stretch(r: Self): Spin_box
+ksgui/gui	Spin_box.value	pub fn value(r: Self): I64
+ksgui/gui	Timer	pub struct Timer
+ksgui/gui	Timer.start	pub fn start(r: Self)
+ksgui/gui	Timer.stop	pub fn stop(r: Self)
+ksgui/gui	Window	pub struct Window
+ksgui/gui	Window.body	pub fn body(r: Self$@): Box
+ksgui/gui	Window.close	pub fn close(r: Self$@)
+ksgui/gui	Window.free	pub fn free(r: Self$@)
+ksgui/gui	Window.new	pub fn new(title: U8[]): Window$@
+ksgui/gui	Window.post	pub fn post<|T|>(r: Self@, state: T$@, call: fn(state: T$@)): Bool
+ksgui/gui	Window.run	pub fn run(r: Self$@): Void!Run_error
+ksgui/gui	Window.set_title	pub fn set_title(r: Self$@, title: U8[])
+ksgui/gui	Window.timer	pub fn timer<|T|>(r: Self$@, every_ms: I64, state: T$@, call: fn(state: T$@)): Timer
+ksgui/gui	Window:Manual_free	impl Window: Manual_free
+ksgui/hub	Hub:Manual_free	impl Hub: Manual_free
+ksgui/testing	Page	pub struct Page
+ksgui/testing	Page.advance	pub fn advance(r: Self$@, ms: I64)
+ksgui/testing	Page.await_post	pub fn await_post(r: Self$@)
+ksgui/testing	Page.check	pub fn check(r: Self$@, name: U8[], on: Bool)
+ksgui/testing	Page.checked	pub fn checked(r: Self$@, name: U8[]): Bool
+ksgui/testing	Page.choose	pub fn choose(r: Self$@, name: U8[], item: U8[])
+ksgui/testing	Page.click	pub fn click(r: Self$@, name: U8[])
+ksgui/testing	Page.close	pub fn close(r: Self$@)
+ksgui/testing	Page.enabled	pub fn enabled(r: Self$@, name: U8[]): Bool
+ksgui/testing	Page.ended	pub fn ended(r: Self@): Bool
+ksgui/testing	Page.free	pub fn free(r: Self$@)
+ksgui/testing	Page.has	pub fn has(r: Self@, name: U8[]): Bool
+ksgui/testing	Page.moved	pub fn moved(r: Self@): Bool
+ksgui/testing	Page.new	pub fn new(win: Window$@): Page
+ksgui/testing	Page.number	pub fn number(r: Self$@, name: U8[]): I64
+ksgui/testing	Page.reload	pub fn reload(r: Self$@)
+ksgui/testing	Page.set_number	pub fn set_number(r: Self$@, name: U8[], value: I64)
+ksgui/testing	Page.text	pub fn text(r: Self$@, name: U8[]): U8[]
+ksgui/testing	Page.title	pub fn title(r: Self@): U8[]
+ksgui/testing	Page.type	pub fn type(r: Self$@, name: U8[], text: U8[])
+ksgui/testing	Page:Manual_free	impl Page: Manual_free
+ksgui/wire	Frames:Iter<|U8[]|>	impl Frames: Iter<|U8[]|>

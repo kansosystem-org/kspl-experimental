@@ -276,6 +276,9 @@ impl U8
     pub fn to_lower(r: Self): U8 //< the lower-case letter, or the byte unchanged
         //< ASCII only.
         return U8::(r + 32) if r.is_upper() else r
+    pub fn to_upper(r: Self): U8 //< the upper-case letter, or the byte unchanged
+        //< ASCII only.
+        return U8::(r - 32) if r.is_lower() else r
 
     pub fn hex_val(r: Self): I32? //< the value of one hex digit, or none if it is not one
         if r.is_digit()

@@ -53,6 +53,10 @@ Caution: **Anything that starts with `-` and that no declaration knows is an err
 
 **Each subcommand can carry its usage line** (`command_form`), and the usage lists the options each takes. `print_command_usage` writes one subcommand's line, for the refusal of its arguments. All of it comes from the declarations, so no copy kept by hand drifts.
 
+**A command can take the positional arguments alone** (`command_positional`), as `tool btn OK` names a button and `tool live` takes nothing. Without a `positional` for every command, a word in the command's place that names none is `unknown_command`. `tool strat` is a misspelt `start`, not a file's name. With `positional` declared, the parser cannot tell the two apart, so the word goes to `rest`.
+
+**`--help` after a command's name asks for that command alone** (`help_for`, `print_command_help`): its line, its help and the options that take effect on it. A tool of many commands then answers the one question asked.
+
 The price: a scope is a string of names, separated by spaces. A name no declaration knows stops the program at the declaration, at the first run rather than at compile time.
 
 ### A program keeps its own output on an abnormal exit
@@ -461,6 +465,16 @@ Caution: **Do not measure elapsed time with the wall clock.** NTP or a user can 
 
 **No function for CPU time is held.** CPU time does not advance during a wait, so as elapsed time it erases whole spans. If it is needed, add it under another name.
 
+### A date and a time of day carry their offset
+
+**`std/time` turns a time into a year, a month, a day and a time of day, and back.** `civil_utc` reads it in UTC, and `civil_local` in the OS's zone. `seconds_of` goes back to seconds. A `Civil` is written as ISO 8601 (`2026-12-01T10:30:00+09:00`).
+
+* **Every `Civil` holds its offset from UTC**, 0 for UTC. A date with no offset cannot be made, so a local time is never read as a UTC one, nor the other way round. Python's "naive" times are the warning: `utcnow()` gave one, and was deprecated for it.
+* **Months count from 1**, as people write them. C's `tm_mon` and Java's first `Calendar` count from 0, and a date one month off was the result.
+* **The offset is worked out, not asked for.** The runtime gives the local fields (`localtime_r`, `_localtime64_s` on Windows). The offset is their difference from UTC. `tm_gmtoff` is in neither POSIX nor Windows.
+* **The arithmetic is Howard Hinnant's**, for every year, before 1970 and year 0 included. Its days are counted down for a negative time, so the second before 1970 is 23:59:59 on the last day of 1969.
+* Caution: **The local zone comes from `TZ` on POSIX**, read at each call. A C `setenv` in another thread at that moment can tear the read; Rust's `time` crate refused the local offset in threads for it. `sys.set_env` already stops while a thread runs, so only C code meets it. Windows's C runtime reads `TZ` once per process.
+
 ### A wait's sign means one thing everywhere
 
 Every wait that std takes in milliseconds reads its number the same way. Such waits are a child's pipe, a socket, `std/reactor`'s `wait`, an HTTP read and a JSON-RPC call.
@@ -843,6 +857,30 @@ A lock kept in memory that the program allocated by hand is freed by hand too, b
 * **Not offered: a thread that is never waited for** (a *detached* thread). A thread that runs to the program's end, as a pool's worker does, keeps its `Thread` in a field that nothing frees.
 * Caution: **The entry still returns `Void$@`**, because the OS's thread entry has that shape. Return `null`; the value is not read.
 
+### A thread's number is never given twice
+
+`thread.current_id()` answers the calling thread's number, an `Sz`. A library that one thread alone can use keeps the number when it is set up, and compares at each call. A screen toolkit is such a library: only the thread that made a window can change it.
+
+| The rule | Why |
+| :-- | :-- |
+| No number is given to two threads in one run, not even after the first ended | A number kept past its thread's end would otherwise equal a later thread's, and the check would pass on the wrong thread |
+| The number is never 0 | A field left at 0 then means "no thread yet", and equals no thread |
+| One thread reads the same number at each call | The comparison is the whole use |
+| Every thread has one: the main thread, and a thread that a C library started | A toolkit's callbacks arrive on threads that `Thread.spawn` did not start |
+
+**How**: the runtime keeps one count for the program and one number per thread. A thread's first call takes the next count, and later calls read the thread's own copy. The price is one read of the thread's own memory per call. A count that came round to 0 would repeat numbers, so the runtime stops the program there.
+
+| Not taken | Why |
+| :-- | :-- |
+| The OS's own identifier (`pthread_self()`, `GetCurrentThreadId()`) | The OS gives a thread's identifier to a later thread once the first has ended. The same kept value would then name two threads |
+| A type of its own, with only a comparison | It needs a second call to write it to a log. A plain number compares with `==`, and a log line shows it as it is |
+| A fixed number for the main thread, or `is_main()` | The thread a library belongs to need not be the main one. A program that needs the main thread's number reads it at the start of `main` |
+| A method on `Thread` that answers the number of the thread it started | The thread can write its number to the argument it was handed. A second way would add nothing (Principle 6) |
+
+* Caution: **The number is not the OS's.** A debugger or the OS's tools show another number for the same thread.
+* Caution: **The numbers do not show the order the threads started in.** A thread takes its number when it first asks.
+* **A freestanding build has none**, as it has none of `std/thread`: the OS it runs on names its own tasks.
+
 ### The environment changes only while no spawned thread runs
 
 `sys.set_env` and `sys.unset_env` stop the program with a message while a thread that `Thread.spawn` started has not been waited for. `Thread` counts the threads it started and `free()` waited for. **A thread is counted before it starts**, so a thread that changes the environment at once is stopped too.
@@ -986,7 +1024,9 @@ Caution: **Do not wait for one candidate's reply before you try the next.** Wher
 
 Caution: **Do not fold across that line.** It decides whether the caller fixes the name or checks the peer.
 
-**`connect` takes no timeout of its own.** A timeout given to each candidate in full would grow with their number; Go divides one timeout among them.
+**`connect_for` takes one wait for all the attempts together, not one per candidate.** A wait given to each candidate in full would grow with their number; Go divides one timeout among them. `connect` gives 30 seconds.
+* Why a caller sets it: a tool that tries several hosts in turn waited 30 seconds on each one that drops the packets.
+* **The wait ends each round early, at the deadline**, so a wait shorter than the 250ms between attempts is kept too. The name's lookup is outside the wait, as above.
 
 **An empty string is not a name, so the side that connects refuses it** as `resolve_failed`, before the OS sees it. Windows returns every address that the machine holds for it, so a program that forgot its destination would connect to itself. On the side that listens, an empty string still means "all interfaces".
 

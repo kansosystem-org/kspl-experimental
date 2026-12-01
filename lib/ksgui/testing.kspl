@@ -1,0 +1,297 @@
+//< A page with no browser, for a test: it presses, writes and reads as a person at the page would
+//< **It speaks the page's protocol**: each action is the event text the real page sends, read by
+//< the server's own reader, and what it shows is built from the frames the window sends. So a
+//< test of a program's window runs on every OS, in the test's own thread, with no socket.
+//< **Time is the test's**: `advance` moves the window's clock and fires its timers, and nothing
+//< sleeps. **This page has no focus**, so a text the program sets shows at once. A mistake in a
+//< test (no such name, a button that is switched off) stops the program and says which.
+import "ksgui/gui" { Window }
+import "ksgui/hub" { Hub }
+import "ksgui/wire"
+import "std/ds" + { List }
+import "std/json"
+import "std/mem" { Arena }
+import "std/str" { Str }
+
+priv struct Shown //< one part, as the page shows it
+    id: Sz
+    kind: U8[]
+    name: U8[]
+    text: U8[]
+    value: U8[] //< a line edit's text
+    items: List<|U8[]|>
+    index: Sz
+    checked: Bool
+    number: I64
+    low: I64
+    high: I64
+    off: Bool
+
+pub struct Page //< a window's page, held by a test
+    //< Make it with `Page(win)` after the window's parts are made; it then shows the whole
+    //< window. Free it before the window.
+    priv win: Window$@
+    priv hub: Hub$@
+    priv arena: Arena$@ //< where what the page shows lives
+    priv parts: List<|Shown|>
+    priv title: U8[]
+    priv id: Sz //< this page's number; 0 while it is closed
+    priv now_ms: I64
+    priv last_n: Sz //< the number of the last frame taken
+    priv lost: Bool //< a newer page took the window
+    priv over: Bool //< the program ended its window
+    priv frames: Str
+
+priv fn fail(call: U8[], name: U8[], why: U8[]) //< stops the test, saying what it asked wrongly
+    $m: = Panic_msg()
+    panic(m.s("ksgui/testing: ").s(call).s("(\"").s(name).s("\"): ").s(why).slice())
+
+impl Page
+    pub fn new(win: Window$@): Page //< opens a page on the window, at the time 0
+        arena: = Arena(64 * 1024)
+        $page: = Page::{ .win = win, .hub = win.hub_of(), .arena = arena,
+            .parts = List<|Shown|>(arena), .title = "", .id = 0, .now_ms = 0I64, .last_n = 0,
+            .lost = false, .over = false, .frames = Str() }
+        page.open()
+        return page
+
+    priv fn open(r: Self$@) //< opens the page's stream and takes the whole window
+        r.id = r.hub.open_page()
+        r.lost = false
+        r.settle()
+
+    pub fn close(r: Self$@) //< closes the page, as closing the browser's window does
+        //< The window then ends once `gui.GRACE_MS` has passed with no page (`advance`).
+        if r.id == 0
+            return
+        r.hub.page_gone(r.id)
+        r.id = 0
+        r.win.turn(r.now_ms)
+
+    pub fn reload(r: Self$@) //< closes the page and opens it again, as the browser's reload does
+        r.close()
+        r.open()
+
+    pub fn advance(r: Self$@, ms: I64) //< moves the window's clock on, firing each timer when due
+        //< **Each tick runs at its own time, in order**, so a test sees what a real run shows,
+        //< with no wait.
+        target: = r.now_ms + ms
+        r.settle()
+        for
+            due: = r.win.next_due_ms() catch
+                break
+            if due > target
+                break
+            r.now_ms = due
+            r.settle()
+        r.now_ms = target
+        r.settle()
+
+    pub fn await_post(r: Self$@) //< waits until one call posted by another thread has run
+        //< **The wait ends on the post itself.** A post that never comes is a hang, which the
+        //< suite's time limit stops.
+        before: = r.win.posts_done()
+        for r.win.posts_done() == before
+            if !r.win.handle_next(r.now_ms)
+                panic("ksgui/testing: await_post: the window ended before a post came")
+        r.settle()
+
+    pub fn ended(r: Self@): Bool //< whether the window has ended, so that `run` would return
+        return r.win.has_ended()
+
+    pub fn moved(r: Self@): Bool //< whether a newer page took the window from this one
+        return r.lost
+
+    pub fn title(r: Self@): U8[] //< the window's title, as the page shows it
+        return r.title
+
+    // ---- what a person does ----
+
+    pub fn click(r: Self$@, name: U8[]) //< presses the button of that name
+        part: = r.usable(name, "button", "click")
+        r.send(part.id, .click, "click", name)
+
+    pub fn type(r: Self$@, name: U8[], text: U8[]) //< replaces a line edit's text, as typing does
+        part: = r.usable(name, "line_edit", "type")
+        part.value = r.arena.dup_str(text)
+        r.send(part.id, .text(text), "type", name)
+
+    pub fn check(r: Self$@, name: U8[], on: Bool) //< sets or clears the checkbox of that name
+        part: = r.usable(name, "checkbox", "check")
+        part.checked = on
+        r.send(part.id, .check(on), "check", name)
+
+    pub fn choose(r: Self$@, name: U8[], item: U8[]) //< chooses an item of a drop-down by its text
+        part: = r.usable(name, "dropdown", "choose")
+        for i in Range.asc(part.items.len)
+            if part.items[i].equals(item)
+                part.index = i
+                r.send(part.id, .choose(i), "choose", name)
+                return
+        fail("choose", name, "the drop-down has no such item")
+
+    pub fn set_number(r: Self$@, name: U8[], value: I64) //< writes a number into a spin box
+        part: = r.usable(name, "spin_box", "set_number")
+        if value < part.low || value > part.high
+            fail("set_number", name, "the number is outside the spin box's bounds")
+        part.number = value
+        r.send(part.id, .number(value), "set_number", name)
+
+    // ---- what a person sees ----
+
+    pub fn text(r: Self$@, name: U8[]): U8[] //< the text a part shows
+        //< A label's, a button's or a checkbox's text; a line edit's content; a drop-down's
+        //< chosen item. The view ends at the next action on the page.
+        part: = r.find(name, "text")
+        if part.kind.equals("line_edit")
+            return part.value
+        if part.kind.equals("dropdown")
+            return part.items[part.index] if part.index < part.items.len else ""
+        if part.kind.equals("spin_box")
+            fail("text", name, "a spin box shows a number; read it with number")
+        return part.text
+
+    pub fn checked(r: Self$@, name: U8[]): Bool //< whether the checkbox of that name is set
+        return r.of_kind(name, "checkbox", "checked").checked
+
+    pub fn number(r: Self$@, name: U8[]): I64 //< the number the spin box of that name shows
+        return r.of_kind(name, "spin_box", "number").number
+
+    pub fn enabled(r: Self$@, name: U8[]): Bool //< whether the person can use the part
+        return !r.find(name, "enabled").off
+
+    pub fn has(r: Self@, name: U8[]): Bool //< whether exactly one part has that name
+        $count: Sz = 0
+        for i in Range.asc(r.parts.len)
+            if r.parts[i].name.equals(name)
+                count += 1
+        return count == 1
+
+    // ---- inside ----
+
+    priv fn find(r: Self$@, name: U8[], call: U8[]): Shown$@ //< the one part of that name
+        if r.id == 0 || r.lost
+            fail(call, name,
+                "this page does not show the window: it is closed, or a newer page took the window")
+        $found: Sz = 0
+        $count: Sz = 0
+        for i in Range.asc(r.parts.len)
+            if r.parts[i].name.equals(name)
+                found = i
+                count += 1
+        if count == 0
+            fail(call, name, "the window has no part of that name")
+        if count > 1
+            fail(call, name, "several parts have that name; give each its own with named()")
+        return r.parts[found]@
+
+    priv fn of_kind(r: Self$@, name: U8[], kind: U8[], call: U8[]): Shown$@ //<
+        //< the one part of that name, which must be of `kind`
+        part: = r.find(name, call)
+        if !part.kind.equals(kind)
+            fail(call, name, "the part of that name is of another kind")
+        return part
+
+    priv fn usable(r: Self$@, name: U8[], kind: U8[], call: U8[]): Shown$@ //<
+        //< the one part of that name and kind, which the person must be able to use
+        part: = r.of_kind(name, kind, call)
+        if part.off
+            fail(call, name, "the part is switched off, so a person cannot use it")
+        return part
+
+    priv fn send(r: Self$@, id: Sz, change: wire.Change, call: U8[], name: U8[]) //<
+        //< Sends the event as the page does, and takes what the window answers
+        defer $body: = Str()
+        wire.encode_event(body@, wire.Event::{ .page = r.id, .id = id, .change = change })
+        mark: = r.arena.save()
+        taken: = r.hub.take_event(body.slice(), r.arena)
+        r.arena.restore(mark)
+        switch taken
+        case .queued
+            r.settle()
+        case .refused
+            fail(call, name, "the event's text was refused")
+        case .closed
+            fail(call, name, "the window has ended")
+
+    priv fn settle(r: Self$@) //< lets the window take a turn, then takes every frame it sent
+        r.win.turn(r.now_ms)
+        if r.id == 0
+            return
+        for
+            r.frames.clear()
+            switch r.hub.next_frames(r.id, r.frames@, 0)
+            case .frames
+                for frame in wire.frames(r.frames.slice())
+                    r.take(frame)
+            case .moved
+                r.lost = true
+                return
+            case .closed
+                r.over = true
+                return
+            default
+                return
+
+    priv fn take(r: Self$@, frame: U8[]) //< shows what one frame says
+        //< **A frame's number is one more than the last**, unless it holds the whole window;
+        //< a gap means that the window lost a frame, and stops the test.
+        defer doc: = json.parse(frame, null) catch _e
+            panic("ksgui/testing: a frame is not JSON")
+        n: = Sz::doc.val.get("n").as_int64().unwrap_or(0I64)
+        whole: = doc.val.find("parts").is_some()
+        if !whole && n != r.last_n + 1
+            panic("ksgui/testing: a frame's number is not one more than the last frame's")
+        r.last_n = n
+        if title: = doc.val.get("title").as_str()
+            r.title = r.arena.dup_str(title)
+        if whole
+            r.parts.clear()
+        defer $list: = doc.val.get("parts" if whole else "set").arr_list(null)
+        for i in Range.asc(list.len)
+            entry: = list[i]
+            id: = Sz::entry.get("id").as_int64().unwrap_or(0I64)
+            if whole
+                r.parts
+                    .push(Shown::{ .id = id, .kind = r.kept(entry, "kind"),
+                    .name = r.kept(entry, "name"), .text = "", .value = "",
+                    .items = List<|U8[]|>(r.arena), .index = 0, .checked = false, .number = 0I64,
+                    .low = entry.get("low").as_int64().unwrap_or(0I64),
+                    .high = entry.get("high").as_int64().unwrap_or(0I64), .off = false })
+            r.change(id, entry)
+
+    priv fn kept(r: Self$@, entry: json.Value, key: U8[]): U8[] //<
+        //< a member's text, kept by the page
+        return r.arena.dup_str(entry.get(key).as_str().unwrap_or(""))
+
+    priv fn change(r: Self$@, id: Sz, entry: json.Value) //< takes a part's new values from a frame
+        for i in Range.asc(r.parts.len)
+            if r.parts[i].id != id
+                continue
+            part: = r.parts[i]@
+            if text: = entry.get("text").as_str()
+                part.text = r.arena.dup_str(text)
+            if value: = entry.get("value").as_str()
+                part.value = r.arena.dup_str(value)
+            if checked: = entry.get("checked").as_bool()
+                part.checked = checked
+            if index: = entry.get("index").as_int64()
+                part.index = Sz::index
+            if number: = entry.get("number").as_int64()
+                part.number = number
+            if off: = entry.get("off").as_bool()
+                part.off = off
+            if entry.find("items").is_some()
+                defer $items: = entry.get("items").arr_list(null)
+                part.items.clear()
+                for k in Range.asc(items.len)
+                    part.items
+                        .push(r.arena.dup_str(items[k].as_str().unwrap_or("")))
+            return
+        panic("ksgui/testing: a frame changes a part the page does not show")
+
+impl Page: Manual_free //< it owns what it shows
+    pub fn free(r: Self$@) //< closes the page and frees it
+        r.close()
+        r.frames.free()
+        r.arena.free()

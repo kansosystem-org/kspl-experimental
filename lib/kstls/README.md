@@ -28,6 +28,8 @@ Run `ksplc doc lib/kstls/<file>` to list a file's published API.
 
 **The server half never waits, so its caller keeps every deadline.** Each call on a `Tls_session` returns `would_block` where the socket is not ready. The caller waits for the socket, and closes a connection whose handshake takes too long.
 
+**A server can ask clients for their certificates, and be held to TLS 1.2.** `require_client_cert` takes the CAs a client's certificate must come from. `limit_to_tls12` and `use_tls12_ciphers` meet a device that speaks one version and one suite. The client sends its own certificate through `own_cert_file` and `own_key_file` of `Tls_stream.connect`.
+
 **The server half never asks for a passphrase.** `Tls_server.load` refuses a key protected by one as `key_encrypted`, so no start waits for a person at the keyboard.
 
 Linking combines the compiled program with its libraries:

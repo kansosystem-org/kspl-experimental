@@ -3,7 +3,7 @@
 //< visibility, and deciding a `T[_]` array's element count.
 //< **A field's visibility is checked from where it was written.**
 //< Note: Called from `sema/body/expr.kspl`, which holds expression inference in general.
-import "ksplc/base/ast" { Ast_node }
+import "ksplc/base/ast" + { Ast_node }
 import "ksplc/base/ast_ext" as base_ast_ext
 import "ksplc/sema/body/expr" as sema_body_expr
 import "ksplc/sema/body/lint_stmt" as sema_body_lint_stmt
@@ -48,6 +48,36 @@ priv fn size_inferred_array_literal(node: Ast_node$@, ctx: Sema_ctx$@, type_node
     if type_node != null
         type_node.type_id = sized_id
     return sized_id
+
+priv fn count_elements(node: Ast_node@): I32 //< how many values the literal lists
+    $n: I32 = 0
+    for child in node.children
+        if child.kind_id == .k_expr_field_init
+            n += 1
+    return n
+
+priv fn slice_of_elements(node: Ast_node$@, ctx: Sema_ctx$@, slice_id: I32, elems: I32):
+    I32!Sema_error //<
+        //< Turns an untyped run of elements in a slice's place into `T[]::(T[n]::{ … })`
+        //< The two type nodes carry their types already, as the place gives them, so the cast and
+        //< the array literal inside are checked as the written form is.
+    array_ty: = Ast_node(.k_type_expr, "", node.loc)
+    array_ty.type_id = ctx.env.make_array(ctx.env.slice_elem(slice_id), elems)
+    inner: = Ast_node(.k_struct_literal, node.text, node.loc)
+    inner_children: = ast.new_ast_node_list()
+    inner_children.push(array_ty)
+    for child in node.children
+        inner_children.push(child)
+    inner.children = inner_children
+    slice_ty: = Ast_node(.k_type_expr, "", node.loc)
+    slice_ty.type_id = slice_id
+    node.morph(.k_expr_postfix, "::")
+    cast: = ast.new_ast_node_list()
+    cast.push(inner)
+    cast.push(Ast_node(.k_literal, "::", node.loc))
+    cast.push(slice_ty)
+    node.children = cast
+    return node.infer_expr(ctx, slice_id)
 
 priv fn has_named_field_init(node: Ast_node@): Bool //<
     //< Whether any initializer names a field (`.f =`) or an index (`[i] =`)
@@ -238,14 +268,14 @@ fn infer_struct_literal_expr(node: Ast_node$@, ctx: Sema_ctx$@, expected_id: I32
             return expected_id
 
         // An expected slice with no names written is a list of elements (`s: U8[] = ::{ 65, 66
-        // };`).
+        // };`). It becomes what the parser makes of `U8[]::{ 65, 66 }`: a slice of an array made
+        // from the elements (`desugar_slice_elems` in `../../parse/desugar.kspl`).
         // Caution: **Treat a form that names fields as an ordinary struct literal** (`::{ .ptr = p,
-        // .len = n }`).
-        // `U8[]::{ … }` is folded earlier (`../../parse/desugar.kspl`).
-        if ctx.env.is_slice(expected_id) && !has_named_field_init(node)
-            actual_id = ctx.env.make_array(ctx.env.slice_elem(expected_id), -1)
-        else
-            actual_id = expected_id
+        // .len = n }`). An empty `::{}` stays one too: the empty slice.
+        elems: = count_elements(node)
+        if ctx.env.is_slice(expected_id) && !has_named_field_init(node) && elems > 0
+            return slice_of_elements(node, ctx, expected_id, elems)
+        actual_id = expected_id
         node.set_kind(.k_struct_literal)
 
     if ctx.env.is_slice(actual_id) && has_named_field_init(node)

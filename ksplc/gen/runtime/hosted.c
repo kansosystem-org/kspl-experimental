@@ -132,6 +132,32 @@ KSPL_LINK I64 kspl_mono_us(void) {
 }
 #endif
 
+/* The local calendar fields of a time in seconds since 1970 (UTC): year, month 1-12, day,
+ * hour, minute, second, in `out[0..5]`; 0, or -1 where the OS cannot say (a year past its range).
+ * std/time works out the offset from UTC from them, so `tm_gmtoff`, which neither POSIX nor
+ * Windows has, is not needed.
+ * Caution: **On POSIX it reads the `TZ` variable**, as `localtime_r` does. A `setenv` in another
+ * thread at the same moment races with it (`civil_local` in std/time says so). */
+KSPL_LINK I32 kspl_local_fields(I64 seconds, I32 *out) {
+    struct tm tm;
+#ifdef _WIN32
+    __time64_t t = (__time64_t)seconds;
+    if (_localtime64_s(&tm, &t) != 0) return -1;
+#else
+    time_t t = (time_t)seconds;
+    if ((I64)t != seconds) return -1;
+    tzset();
+    if (localtime_r(&t, &tm) == NULL) return -1;
+#endif
+    out[0] = tm.tm_year + 1900;
+    out[1] = tm.tm_mon + 1;
+    out[2] = tm.tm_mday;
+    out[3] = tm.tm_hour;
+    out[4] = tm.tm_min;
+    out[5] = tm.tm_sec;
+    return 0;
+}
+
 /* A wait in milliseconds as every wait here reads it. 0 looks once without waiting. A positive
  * value waits at most that long. A negative one is a time already up, so it does not wait.
  * Caution: **Pass every wait through this first.** Read raw, -1 waits for good in POSIX poll(),

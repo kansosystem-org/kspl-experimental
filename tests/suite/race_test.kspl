@@ -382,6 +382,9 @@ priv const PROGRAMS: Program[_] = ::{
         .watched = true },
     Program::{ .stem = "kstls", .pkg = "lib/kstls", .entry = "lib/kstls/tests/main.kspl",
         .opt = OPT_FOR_BUILD, .define = "", .watched = true },
+    // A window's thread, its server's threads and the threads that post to it.
+    Program::{ .stem = "ksgui", .pkg = "lib/ksgui", .entry = "lib/ksgui/tests/main.kspl",
+        .opt = OPT_FOR_BUILD, .define = "", .watched = true },
     Program::{ .stem = "ksai_3", .pkg = "lib/ksai",
         .entry = "lib/ksai/examples/car_pilot/main.kspl", .opt = OPT_FOR_RUN, .define = "",
         .watched = false },
@@ -512,6 +515,20 @@ priv fn race_kstls(work: U8[], builds: Builds@, runs: List<|Raced|>$@, arena: Ar
         .log_dir = fs.join(work, "kstls_log", arena),
         .env = harness_sanitizer.pkg_env(arena) })
 
+priv fn race_ksgui(work: U8[], builds: Builds@, runs: List<|Raced|>$@, arena: Arena$@) //<
+    //< ksgui's tests (`lib/ksgui/Makefile`'s `test`)
+    //< Four threads post to one window at once, and a window's server answers a page's stand-in
+    //< from its own threads while the window's thread runs the loop.
+    name: = "ksgui's tests run with no data race"
+    exes: = builds.exes(name, U8[][]::{ "ksgui" }, arena)
+    if exes.len == 0
+        return
+    runs
+        .push(Raced::{ .name = name, .dir = fs.join(harness.root(), "lib/ksgui", arena),
+        .argv = harness_sanitizer.kept(U8[][]::{ exes.get(0) }, arena),
+        .log_dir = fs.join(work, "ksgui_log", arena),
+        .env = harness_sanitizer.pkg_env(arena) })
+
 priv fn race_ksagent(work: U8[], builds: Builds@, runs: List<|Raced|>$@, arena: Arena$@) //<
     //< ksagent's tests (`ksagent/Makefile`'s `test`)
     //< Their stand-in model server answers from a second thread while the loop asks it.
@@ -600,6 +617,7 @@ fn main(): I32
     race_ksai_pool(work, builds@, runs@, arena)
     race_lsp(work, builds@, runs@, arena)
     race_kstls(work, builds@, runs@, arena)
+    race_ksgui(work, builds@, runs@, arena)
     run_all_raced(runs@, work, arena)
     check_covered(deps.slice(), arena)
     return ksplc_harness.finish()

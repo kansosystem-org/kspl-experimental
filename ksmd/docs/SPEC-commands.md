@@ -21,6 +21,7 @@
 | :-- | :-- |
 | `--workspace=<folder>` | Names the workspace for this run. The folder must hold the file |
 | `--today=<date>` | With `--check` or `--markdown` only: the date that `today()` gives, such as `--today=2026-10-23` |
+| `--tab` | Opens the page in a browser tab, not in a window of its own ("Opening a document" below) |
 
 ## The exit code
 
@@ -63,6 +64,8 @@
 
 * **A server already running for the workspace is used again**, whatever its port.
 * **Where another program holds the port, the launcher takes the next free one of the 16 after it.** A line says so, since drafts held on one port do not show on the other.
+
+**The page opens in a browser window of its own**, with no tabs or address bar, so it looks like an application. Chrome or Edge opens it so; ksmd looks for Edge first on Windows and for Chrome first elsewhere. Where neither is installed, the page opens in a tab of the default browser. `--tab` opens it in a tab always.
 
 **It prints the page's address without its token**, then how to open the page by hand where no browser shows it. The token is left out, since a double-click's output can reach others.
 

@@ -222,9 +222,9 @@ priv const EXT: U8[] = ".kspl" //<
 
 // The files that bring nothing but themselves besides BASE. An import under `#cfg` counts:
 // `std/chars` is not here, as a freestanding build brings `std/mem` along for `memcmp`.
-priv const LEAF_FILES: U8[][12] = ::{ "std/bytes", "std/math", "std/checked_int", "std/mem",
+priv const LEAF_FILES: U8[][13] = ::{ "std/bytes", "std/math", "std/checked_int", "std/mem",
     "std/ring", "std/prng", "std/bignat", "std/log", "std/stack_limit", "std/suite", "std/thread",
-    "std/panic_record" }
+    "std/panic_record", "std/time" }
 
 priv const HEAVIEST: U8[] = "std/str" //< the heaviest unit
     //< **`std/io` is not in here.** Writer / Formattable are in std/lang, so string handling pays

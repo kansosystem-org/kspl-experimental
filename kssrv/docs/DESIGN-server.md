@@ -33,6 +33,8 @@ How the token is made, passed on and compared is "How the token gets across" in 
 
 **The server checks the Host and token as soon as the request head arrives**, so a refused request never waits for its declared body. `http.parse_request_head` shares the complete reader's validation. The page needs no token only for GET or HEAD with no body.
 
+**The checks themselves are kslocal's**, a library that kssrv imports (`kslocal/guard`; [kslocal](../../lib/kslocal/README.md)). It makes the token, compares it, and judges the host. It also adds the headers that guard an answer. A second program that serves its own page then runs the same code. kssrv decides where each check is asked.
+
 ### Every page speaks the protocol through one client
 
 **kssrv keeps the browser's half of the protocol too**, in [`kssrv/page/client.js`](../page/client.js). It takes the token from the fragment and sends each request with it. It makes the digest a conditional write names, and holds the server while a tab is open. ksmd's page and ksagent's chat page both use it, and say in their own words what an answer means.

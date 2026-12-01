@@ -24,7 +24,9 @@
 * **A draft never changes the file.** Opening the document again offers to bring the draft back, or to discard it.
 * **A draft goes when you save, discard it, or undo back to the file's text.** Drafts older than 30 days go when the page starts.
 
-**When another program changes the file, the page says so and writes nothing.** Its notice offers to replace the file with your version, or to load the file's version and keep yours as a draft.
+**With no unsaved edits, a change another program makes to the file shows within ten seconds.** Only the blocks it changed are drawn again, so the page does not flicker and keeps its scroll.
+
+**When another program changes the file under unsaved edits, the page says so and writes nothing.** Its notice offers to replace the file with your version, or to load the file's version and keep yours as a draft.
 
 **Opened from the file `ksmd.html` alone, without the local server, the page opens and saves no file.** Its File menu then holds Page setup, Print and Copy as Markdown alone.
 

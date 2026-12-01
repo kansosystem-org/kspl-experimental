@@ -1,0 +1,99 @@
+/* The look of a ksgui window's page. The controls are the browser's own, so they follow the
+   system: its font, its colours, light or dark. This file only places them.
+   A column, a row and a grid map onto CSS flex and grid one to one (lib/ksgui/docs/DESIGN-gui.md). */
+/* The two colours are the system's own pair for a page and its text, so they turn with the
+   system's light and dark, and the browser's controls match them. */
+:root {
+  color-scheme: light dark;
+  font: 14px/1.4 system-ui, sans-serif;
+  --paper: Canvas;
+  --ink: CanvasText;
+}
+html, body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+#screen {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  box-sizing: border-box;
+}
+/* The body is the column that fills the window. */
+#screen > .column {
+  flex: 1 1 auto;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.grid {
+  display: grid;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+/* A part that stretches takes the free room along its holder, shared evenly. */
+.stretch {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+button, input, select {
+  font: inherit;
+}
+input[type="text"], input[type="number"], select {
+  box-sizing: border-box;
+  min-width: 0;
+}
+/* In a row a field keeps a usable width; in a column or a grid its holder gives it one. */
+.row > input[type="text"]:not(.stretch) {
+  width: 12em;
+}
+.row > input[type="number"]:not(.stretch) {
+  width: 7em;
+}
+.check {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+/* A notice covers the window: the parts under it cannot be used while it stands. */
+#notice {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  padding: 24px;
+}
+#notice[hidden] {
+  display: none;
+}
+#notice-text {
+  margin: 0;
+  font-size: 1.2em;
+}

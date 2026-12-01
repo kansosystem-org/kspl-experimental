@@ -291,6 +291,12 @@ fn main(): I32
         fmt_material.SRC_NARROW_IN, fmt_material.SRC_NARROW_OUT, arena, "--style=ColumnLimit: 40")
     case_becomes("narrowkept", "a narrow formatting does not move on the second formatting",
         fmt_material.SRC_NARROW_OUT, fmt_material.SRC_NARROW_OUT, arena, "--style=ColumnLimit: 40")
+    case_becomes("closurecomma", "a closure body is joined or kept at the first formatting",
+        fmt_material.SRC_CLOSURE_COMMA_IN, fmt_material.SRC_CLOSURE_COMMA_OUT, arena,
+        "--style=ColumnLimit: 50")
+    case_becomes("closurecommakept", "and the second formatting does not move it",
+        fmt_material.SRC_CLOSURE_COMMA_OUT, fmt_material.SRC_CLOSURE_COMMA_OUT, arena,
+        "--style=ColumnLimit: 50")
     // Idempotent either way, so only the expected value catches it.
     case_stable("innercmt", "a comment inside the braces is put out unbroken at the right level",
         fmt_material.SRC_INNER_COMMENT_IN, arena)

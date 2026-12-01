@@ -76,6 +76,12 @@ priv fn check_usage_layout(arena: Arena$@) //<
     p.print_options(options@)
     from_lists: = expected.sub_from(expected.find_str("\nCommands:").unwrap_or(0))
     assert(options.slice().equals(from_lists), "argparse: print_options writes the lists alone")
+    // `help_text` is what `--help`'s line says, so the whole usage can be in another language.
+    p.help_text = "使い方を出す"
+    defer $own: = str.Str()
+    p.print_options(own@)
+    assert(own.slice().ends_with("--help                   使い方を出す\n"),
+        "argparse: help_text replaces what the --help line says")
     // `append_names` gives every declared name in order, and adds to what the list holds.
     names: = List<|U8[]|>.create(arena)
     names.push("kept")
@@ -189,19 +195,28 @@ priv fn check_rest(arena: Arena$@) //< an argument that is not an option goes in
         "argparse: a `-` on its own is a positional")
 
     // A positional given to a CLI that has not declared `positional` is refused: a word-splitting
-    // fragment arrives **looking like a positional**.
+    // fragment arrives **looking like a positional**. Where commands are declared, a word in the
+    // command's place is a misspelt command.
     xp: = argparse.Parser.create("t", "", arena)
     xp.subcommand("train", "")
-    $saw_unexpected_arg: = false
+    $saw_unknown: = false
     xp.parse_list(argv_of(U8[][]::{ "tran" }, arena)) catch e
         switch e
-        case .unexpected_arg(n)
-            saw_unexpected_arg = n.equals("tran")
+        case .unknown_command(n)
+            saw_unknown = n.equals("tran")
         default {}
-    assert(saw_unexpected_arg,
-        "argparse: a positional is an error when `positional` has not been declared")
+    assert(saw_unknown,
+        "argparse: a word that names no command, where only a command can stand, is unknown_command")
     assert(xp.rest.len == 0, "argparse: a refused positional does not enter rest either")
     assert(xp.command.is_none(), "argparse: a refused positional does not become a command either")
+    $saw_unexpected_arg: = false
+    np: = argparse.Parser.create("t", "", arena)
+    np.parse_list(argv_of(U8[][]::{ "stray" }, arena)) catch e
+        switch e
+        case .unexpected_arg(n)
+            saw_unexpected_arg = n.equals("stray")
+        default {}
+    assert(saw_unexpected_arg, "argparse: with no command declared, a positional is unexpected_arg")
 
     // `-h` is not a spelling of `--help`: it is refused like any undeclared option.
     hp: = argparse.Parser.create("t", "", arena)
@@ -494,6 +509,80 @@ priv fn check_operands_marker(arena: Arena$@)
             refused = n.equals("-x")
         default {}
     assert(refused, "argparse: `--` does not make a positional welcome where none is declared")
+
+// ==========================================
+// Positional arguments that one command alone takes, and one command's own help.
+// ==========================================
+priv fn command_parser(arena: Arena$@): argparse.Parser$@ //< `tool btn <name>` and `tool live`
+    p: = argparse.Parser.create("tool", "", arena)
+    p.subcommand("btn", "press a button")
+    p.subcommand("live", "show the state as it changes")
+    p.command_positional("btn", "<name>")
+    p.flag("--slow", arena.create(false), "")
+    p.only_for("--slow", "live")
+    return p
+
+priv fn error_of(parser: argparse.Parser$@, words: U8[][], arena: Arena$@): U8[] //<
+    //< What parsing `words` was refused with, or empty where it was taken
+    parser.parse_list(argv_of(words, arena)) catch e
+        return arena.text().s("\{e\}").take()
+    return ""
+
+fn test_command_positional(arena: Arena$@)
+    verdict.start("[argparse] positional arguments that one command takes test...")
+    bp: = command_parser(arena)
+    bp.parse_list(argv_of(U8[][]::{ "btn", "OK" }, arena)) catch panic("btn takes its name")
+    assert(bp.command.unwrap_or("").equals("btn") && bp.rest.len == 1 &&
+        bp.rest.get(0).equals("OK"),
+        "argparse: the command that declares them takes its positional arguments")
+    // **The name after `btn` is an operand**, even where it names a command.
+    op: = command_parser(arena)
+    op.parse_list(argv_of(U8[][]::{ "btn", "live" }, arena))
+        catch panic("btn takes `live` as a name")
+    assert(op.command.unwrap_or("").equals("btn") && op.rest.get(0).equals("live"),
+        "argparse: after a command that takes them, a command's name is an operand")
+    assert(error_of(command_parser(arena), U8[][]::{ "live", "x" }, arena)
+        .equals("unexpected argument 'x'"),
+        "argparse: a command that declares none refuses a positional")
+    assert(error_of(command_parser(arena), U8[][]::{ "strat" }, arena)
+        .equals("unknown command 'strat'"),
+        "argparse: a misspelt command is named as one, not taken for a file")
+    // **With `positional` declared for every command, the word may be a file's name**, so it
+    // stays in `rest`.
+    gp: = argparse.Parser.create("t", "", arena)
+    gp.positional("<file>")
+    gp.subcommand("fmt", "")
+    gp.parse_list(argv_of(U8[][]::{ "strat" }, arena)) catch panic("a file's name is taken")
+    assert(gp.rest.len == 1 && gp.command.is_none(),
+        "argparse: where every command takes positionals, an unknown word is one")
+    verdict.pass("one command takes positionals, others refuse them, and a misspelt one is named.")
+
+fn test_command_help(arena: Arena$@)
+    verdict.start("[argparse] `tool live --help` asks for one command's usage test...")
+    p: = command_parser(arena)
+    $asked: = false
+    p.parse_list(argv_of(U8[][]::{ "live", "--help" }, arena)) catch e
+        switch e
+        case .help_requested
+            asked = true
+        default {}
+    assert(asked && p.help_for.unwrap_or("").equals("live"),
+        "argparse: `--help` after a command's name asks for that command's usage")
+    whole: = command_parser(arena)
+    _whole: = error_of(whole, U8[][]::{ "--help" }, arena)
+    assert(whole.help_for.is_none(), "argparse: `--help` alone asks for the whole usage")
+    defer $text: = str.Str()
+    p.print_command_help("live", text@)
+    shown: = text.slice()
+    assert(shown.starts_with("usage: tool live\n") &&
+        shown.find_str("show the state").is_some() && shown.find_str("--slow").is_some(),
+        "argparse: a command's usage holds its line, its help and its options")
+    defer $btn: = str.Str()
+    p.print_command_help("btn", btn@)
+    assert(btn.slice().starts_with("usage: tool btn <name>\n") &&
+        btn.slice().find_str("--slow").is_none(),
+        "argparse: an option limited to another command is left out of a command's usage")
+    verdict.pass("`--help` after a command shows its line, its help and the options it takes.")
 
 // ==========================================
 // The default command, options limited to commands, and each command's usage line.

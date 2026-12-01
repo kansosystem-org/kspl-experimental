@@ -393,9 +393,15 @@ const SECTIONS = {
       check(await d.js("document.visibilityState === 'visible' && document.hasFocus()"),
         "the page is visible and has the focus");
       const theirs = before.replace("First paragraph.", "An answer another program wrote.");
+      // **Only the changed block is drawn again**: the heading above it keeps its element, so a
+      // document a program rewrites each second does not flicker.
+      const firstTwo = "Array.from(document.getElementById('doc').children).filter((e) => !e.classList.contains('gap'))";
+      await d.js(`window.before = ${firstTwo}.slice(0, 2)`);
       fs.writeFileSync(file, theirs);
       check(await shows(theirs) && (await said(d)).includes("The page shows it as it is now"),
         "a change on disk shows within ten seconds while the page is looked at", await said(d));
+      check(await d.js(`${firstTwo}[0] === window.before[0] && ${firstTwo}[1] !== window.before[1]`),
+        "a change on disk draws only the block it changed again, and keeps the others");
       // A change time not yet past when the page asks cannot rule out a later write of the same
       // size in that second. So the page compares the bytes, and finds the second write.
       const ahead = new Date(Date.now() + 3600 * 1000);

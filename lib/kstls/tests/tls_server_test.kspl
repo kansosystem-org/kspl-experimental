@@ -3,14 +3,18 @@
 //< server's thread drives its session as a one-thread server does: it never waits inside a call,
 //< and waits on the socket with `wait_before`, the client's own wait.
 import "kstls/tests/cert" + { Test_ca, Test_cert, Validity, VALID_NOW }
-import "kstls/tests/records" { Record_client }
+import "kstls/tests/records" + { Record_client }
 import "kstls/tls"
 import "kstls/tls_server" { Tls_server, Tls_session, Tls_session_error, Tls_setup_error }
 import "std/chars" // `sub_mut`
 import "std/ds"
+import "std/fs"
+import "std/io"
 import "std/mem" { Arena }
 import "std/net"
 import "std/reactor" { READABLE, WRITABLE }
+import "std/str"
+import "std/strfmt" as _strfmt
 import "std/sys"
 import "std/thread"
 import "std/verdict"
@@ -107,6 +111,7 @@ priv struct Srv //< what the server's thread is handed, and what it saw
     second: Bool //< whether a read with no wait gave the second record
     drained: Bool //< whether `buffered` was false after it
     empty_read: Bool //< whether a read into an empty buffer gave 0 at once, with no error
+    peer: Bool //< whether the client's verified certificate named `CN=client`
 
 priv const SRV_WAIT_MS: I32 = 120000 //< how long either side waits on its socket, with a handshake
     //< **No check here is about the time**, so it is set far past any run, as in `tls_test.kspl`.
@@ -159,6 +164,9 @@ extern fn tls_server_test_peer(srv: Srv$@): Void$@
     srv.empty_read = (s.read(conn, (U8$[]::one).sub_mut(0, 0)) catch 1) == 0
     deadline: = sys.deadline_after_ms(SRV_WAIT_MS)
     if read_all(srv, s, conn, PING.len, deadline) && srv.act != Srv_act.first_error
+        defer subject_arena: = Arena(4096)
+        if subject: = s.peer_subject(subject_arena)
+            srv.peer = subject.find_str("CN=client").is_some()
         if srv.act == Srv_act.two_records
             read_second(srv, s, conn)
         srv.echoed = write_all(s, conn, PONG, deadline)
@@ -240,6 +248,144 @@ fn test_tls_server_holds_records_that_came_together()
     verdict.check("buffered is false once both are read", p.drained, "")
     verdict.check("the server answered both", p.echoed && answer.equals(PONG), answer)
     verdict.pass("Records that come together are each read, and buffered tells of the held one.")
+
+fn test_tls_server_agrees_to_smaller_records()
+    verdict.start("[Tls_server] a client short of RAM asking for records of 4096 bytes test...")
+    defer arena: = Arena(256 * 1024)
+    ca: = Test_ca.trusted(arena)
+    defer ca.free()
+    defer server: = loaded(ca.issue("localhost", VALID_NOW, false, arena), arena)
+    // **RFC 6066's maximum fragment length**: a device that asks for 4096 bytes cannot take a
+    // record of 16 KiB. Once the server agrees, OpenSSL keeps every record it sends within it.
+    for fragment in U8[]::{ records.FRAGMENT_4096, 0 }
+        $p: = srv_on(server, .echo)
+        port: = p.listener.port() catch panic("a bound socket knows its port")
+        $t: = spawn_srv(p@)
+        c: = Record_client.connect("localhost", port, SRV_WAIT_MS, fragment)
+            catch panic("the client should connect, asking for smaller records or not")
+        agreed: = c.fragment_agreed()
+        c.queue(PING) catch panic("the ping should be made")
+        c.send(SRV_WAIT_MS) catch panic("the ping should go out")
+        answer: = c.read_to_end(SRV_WAIT_MS, arena).unwrap_or("(no close_notify)")
+        c.free()
+        t.free()
+        p.listener.free()
+        verdict.check("the server answers either way", answer.equals(PONG), answer)
+        verdict.check(arena.text()
+            .s("the server agrees to the record limit asked for: mode \{fragment\}").take(),
+            agreed == fragment, arena.text().s("agreed: \{agreed\}").take())
+    verdict.pass("The server agrees to records of 4096 bytes when asked, and sets none otherwise.")
+
+fn test_tls_client_certificates()
+    verdict.start("[Tls_server] a server that asks each client for its certificate test...")
+    defer arena: = Arena(256 * 1024)
+    ca: = Test_ca.trusted(arena)
+    defer ca.free()
+    defer server: = loaded(ca.issue("localhost", VALID_NOW, false, arena), arena)
+    ca_pem: = io.read_file(ca.file, arena) catch panic("the CA's file should be read")
+    server.require_client_cert(ca_pem) catch panic("the CA should be taken as the clients' CA")
+    // **A client's files**, as a device's tool keeps them: one the server's CA issued, and one
+    // another CA issued, which the server must not take.
+    dir: = fs.mkdir_unique(sys.get_dir_name(ca.file), "client_", arena) catch
+        panic("the scratch folder should be made")
+    mine: = ca.issue("client", VALID_NOW, false, arena)
+    other_ca: = Test_ca.made(arena)
+    defer other_ca.free()
+    stranger: = other_ca.issue("client", VALID_NOW, false, arena)
+    files: = U8[][]::{ "mine.pem", "mine.key", "stranger.pem", "stranger.key", "locked.key",
+        "other.key" }
+    texts: = U8[][]::{ mine.cert_pem, mine.key_pem, stranger.cert_pem, stranger.key_pem,
+        mine.locked_key_pem, mine.other_key_pem }
+    for i in Range.asc(files.len)
+        io.write_file(fs.join(dir, files[i], arena), texts[i])
+            catch panic("a client file is written")
+    defer
+        for name in files
+            fs.remove_path(fs.join(dir, name, arena)) catch {}
+        fs.remove_path(dir) catch {}
+    mine_pem: = fs.join(dir, "mine.pem", arena)
+    taken: = talks(server, mine_pem, fs.join(dir, "mine.key", arena))
+    verdict.check("a client with a certificate the CA issued is taken", taken.echoed, "")
+    verdict.check("and the server reads its subject", taken.peer, "")
+    bare: = talks(server, "", "")
+    verdict.check("a client with no certificate is refused at the handshake",
+        !bare.echoed && bare.failed && bare.error == .handshake_failed, "")
+    strange: =
+        talks(server, fs.join(dir, "stranger.pem", arena),
+        fs.join(dir, "stranger.key", arena))
+    verdict.check("a client with another CA's certificate is refused at the handshake",
+        !strange.echoed && strange.failed && strange.error == .handshake_failed, "")
+    // **A key the client cannot use is refused before any byte goes out**, and a passphrase is
+    // never asked for.
+    // The refusal comes before the handshake, so nothing need answer on the port.
+    defer quiet: = net.Tcp_listener.bind("127.0.0.1", 0) catch panic("bind should succeed")
+    quiet_port: = quiet.port() catch panic("a bound socket knows its port")
+    for key in U8[][]::{ "locked.key", "other.key" }
+        $seen: = tls.Tls_error.io_failed
+        _s: =
+            tls.Tls_stream
+            .connect("localhost", quiet_port, SRV_WAIT_MS, "", mine_pem,
+            fs.join(dir, key, arena)) catch e
+                seen = e
+                fallback null
+        verdict.check(arena.text().s("an unusable key is refused as own_cert_unusable: ").s(key)
+            .take(), seen == .own_cert_unusable, "")
+    verdict.pass("Clients the CA vouches for are taken and named; the others are refused.")
+
+fn test_tls_server_meets_a_tls12_device()
+    verdict.start("[Tls_server] a server held to TLS 1.2 and one suite, for a device test...")
+    defer arena: = Arena(256 * 1024)
+    ca: = Test_ca.trusted(arena)
+    defer ca.free()
+    defer server: = loaded(ca.issue("localhost", VALID_NOW, false, arena), arena)
+    // **Only narrowing is taken**: a suite with no ephemeral key exchange, one with no AEAD
+    // cipher, and a name OpenSSL does not know are each refused.
+    for weak in U8[][]::{ "AES128-GCM-SHA256", "ECDHE-ECDSA-AES128-SHA", "NO-SUCH-SUITE" }
+        $why: = Tls_setup_error.ctx_failed
+        server.use_tls12_ciphers(weak) catch e
+            why = e
+        verdict.check(arena.text().s("a weaker or unknown suite is refused: ").s(weak).take(),
+            why == .cipher_refused, "")
+    server.use_tls12_ciphers("ECDHE-ECDSA-AES128-GCM-SHA256") catch
+        panic("an ECDHE suite with an AEAD cipher should be taken")
+    server.limit_to_tls12() catch panic("the server should be held to TLS 1.2")
+    $p: = srv_on(server, .echo)
+    port: = p.listener.port() catch panic("a bound socket knows its port")
+    $t: = spawn_srv(p@)
+    c: = Record_client.connect("localhost", port, SRV_WAIT_MS)
+        catch panic("a client that speaks TLS 1.3 too should still connect")
+    version: = c.version()
+    suite: = arena.dup_str(c.suite())
+    c.queue(PING) catch panic("the ping should be made")
+    c.send(SRV_WAIT_MS) catch panic("the ping should go out")
+    answer: = c.read_to_end(SRV_WAIT_MS, arena).unwrap_or("(no close_notify)")
+    c.free()
+    t.free()
+    p.listener.free()
+    verdict.check("the handshake agrees on TLS 1.2", version == 0x0303,
+        arena.text().s("version \{version\}").take())
+    verdict.check("on the one suite named", suite.equals("ECDHE-ECDSA-AES128-GCM-SHA256"), suite)
+    verdict.check("and the bytes go both ways", answer.equals(PONG), answer)
+    verdict.pass("The server meets a TLS 1.2 device on its suite, and refuses weaker suites.")
+
+priv fn talks(server: Tls_server$@, cert_file: U8[], key_file: U8[]): Srv //<
+    //< What the server saw of a client that sends its certificate from these files, or none
+    $p: = srv_on(server, .echo)
+    port: = p.listener.port() catch panic("a bound socket knows its port")
+    $t: = spawn_srv(p@)
+    // At TLS 1.3 the client ends its handshake before the server checks its certificate, so a
+    // refusal shows on the server's side, and at the client's first read.
+    s: =
+        tls.Tls_stream.connect("localhost", port, SRV_WAIT_MS, "", cert_file, key_file) catch
+            fallback null
+    if s != null
+        _w: = s.write(PING) catch 0
+        $got: U8[8] = ::{}
+        _n: = s.read(U8$[]::got) catch 0
+        s.free()
+    t.free()
+    p.listener.free()
+    return p
 
 priv fn first_error_for(bytes: U8[], arena: Arena$@): Srv //<
     //< What the server's session made of a raw peer that sends `bytes`, then closes

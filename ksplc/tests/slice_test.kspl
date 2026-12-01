@@ -282,3 +282,25 @@ fn test_dollar_array_param_writes_its_copy() //<
     assert(set_field(p) == 10 && p.v[1] == 2, "an array field's element is written in the copy")
     assert(by_fn(x) == 40 && x[2] == 3, "an anonymous function's `$` array parameter too")
     verdict.pass("Each `$` array parameter writes its copy; the caller's array keeps its values.")
+
+priv const WORDS: U8[][] = ::{ "one", "two" } //< a run of elements in a constant's slice type
+
+priv struct Listed //< a struct whose field is a slice
+    words: U8[][]
+
+priv fn words_in(xs: U8[][]): Sz //< how many words a slice holds
+    return xs.len
+
+fn test_slice_run_without_its_type() //< a run in a slice's place, the type not written
+    //< **A place that states a slice type takes the run as it takes any `::{ … }`**: a constant,
+    //< a variable, an argument and a struct's field. It is `T[]::{ … }`, a slice over its array.
+    verdict.start("[Slice] a run of elements where the place states the slice type...")
+    assert(WORDS.len == 2 && WORDS[1].equals("two"), "a constant's run is a slice")
+    nums: I32[] = ::{ 4, 5, 6 }
+    assert(nums.len == 3 && nums[2] == 6, "a variable's run is a slice")
+    assert(words_in(::{ "a", "b" }) == 2, "an argument's run is a slice")
+    listed: = Listed::{ .words = ::{ "x", "y", "z" } }
+    assert(listed.words.len == 3 && listed.words[0].equals("x"), "a field's run is a slice")
+    none: U8[] = ::{}
+    assert(none.len == 0, "an empty ::{} in a slice's place is the empty slice")
+    verdict.pass("a constant, a variable, an argument and a field take the run as a slice.")

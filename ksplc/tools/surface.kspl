@@ -359,9 +359,8 @@ fn surface_lines(raw_root: Ast_node@, src: U8[]): List<|Line|> //<
             add(lines@, FILE_KEY, "file", said)
         for item in raw_root.children
             collect_item(item, src, lines@, "")
-    return lines.order_by(fn(left, right; ) {
-        return left.key.compare(right.key);
-    }, base_core.arena)
+    return lines.order_by(fn(left, right; ) { return left.key.compare(right.key) },
+        base_core.arena)
 
 fn render_surface(lines: List<|Line|>@, file: U8[]): U8[] //<
     //< It builds one file's API record from its lines (`surface_lines`)

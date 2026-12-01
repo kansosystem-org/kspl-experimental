@@ -821,9 +821,8 @@ fn test_a_read_only_parameter_binds_the_plain_type()
     floor: = 7
     assert(slice_and_held(I32[]::arr, h) == 7, "`xs: T[]` beside `Hold<|T|>` takes `Hold<|I32|>`")
     assert(target_and_held(floor@, h) == 7, "`p: T@` beside `Hold<|T|>` takes `Hold<|I32|>`")
-    assert(count_passing(I32[]::arr, fn(x: I32; floor: I32): Bool {
-        return x > floor;
-    }) == 2, "`xs: T[]` beside `Callable1<|T, Bool|>` takes a closure over the plain type")
+    assert(count_passing(I32[]::arr, fn(x: I32; floor: I32): Bool { return x > floor }) == 2,
+        "`xs: T[]` beside `Callable1<|T, Bool|>` takes a closure over the plain type")
     assert(read_both(I32[]::arr, floor@) == 7,
         "an immutable argument for `T$@` still makes `T` immutable, after a slice bound it")
     verdict.pass("the parameter's own read-only mark does not become the type argument's.")

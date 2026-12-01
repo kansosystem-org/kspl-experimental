@@ -178,4 +178,5 @@ Idle, it uses no CPU. **What it holds on its heap comes back to the same figure*
 | :-- | :-- | :-- |
 | [`kssrv/docs/SPEC-api.md`](docs/SPEC-api.md) | What each request returns, the JSON API under `/api/`, and the limits a caller writes against. | Whoever calls the server from their own code |
 | [`kssrv/docs/DESIGN-server.md`](docs/DESIGN-server.md) | Why it is shaped this way: one thread for every connection, a fixed-size connection table, and an arena per connection. | Whoever changes kssrv |
+| [kslocal](../lib/kslocal/README.md) | The guard of local use that kssrv calls on each request: the token, the host check and the headers on an answer. | Whoever changes kssrv |
 | [std](../std/README.md) | The `net` / `reactor` / `http` / `json` it is built on; `ksplc doc std` lists every file std publishes. | Whoever changes kssrv |

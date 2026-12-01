@@ -40,7 +40,7 @@
 | Functional suitability | self-host, `test-equiv`, `test-property`, `test-spec-claims`, `test-server-claims`, the claims runs of ksmd, ksagent and ksos, `test-negative`, `test-extract`, the package tests; `test-random-equiv` by hand | Strong: every specification's rows are checked against its code. Partial where no row can show a claim |
 | Performance efficiency | `perf-log`, `test-simd` | Partial |
 | Compatibility | `test-llvm-abi`, `test-emit-runtime`, `test-ship`, `test-lsp`, `test-layout-targets` | Strong; partial off Linux |
-| Interaction capability | `ksplc explain`, `ksplc doc`, `test-ksmd-browser` and `test-ksagent-chat` with axe-core, the CLI comparison in `test-conventions` | Strong for ksplc and for the two pages' markup, partial elsewhere |
+| Interaction capability | `ksplc explain`, `ksplc doc`, `test-ksmd-browser`, `test-ksagent-chat` and `test-ksgui-browser` with axe-core, the CLI comparison in `test-conventions` | Strong for ksplc and for the two pages' markup, partial elsewhere |
 | Reliability | `T!E` results, `lint`, `test-fuzz`, `test-sanitize`, `test-race`, `test-holes`, `test-lsp` | Strong on Linux; one thread schedule per run |
 | Security | the language's checks, `test-holes`, `test-sanitize`, the local server's tests, both pages' policy checks, the pin check | Partial: with no borrow check, a use after free is undefined |
 | Maintainability | `lint`, `test-conventions`, `test-docref`, `test-surface`, `test-fmt-tree` | Strong |

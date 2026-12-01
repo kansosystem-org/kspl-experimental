@@ -88,27 +88,21 @@ priv fn cap_take_option(func: Callable1<|(I32!Cap_fail)?, I32|>): I32
 fn test_closure_takes_every_written_type()
     verdict.start("[Lang] a closure's captures and parameters of every written type test...")
     g: = cap_is_one
-    assert(cap_run(fn(x: I32; g: fn(a: I32): Bool): Bool {
-        return g(x);
-    }), "a capture of a function type")
+    assert(cap_run(fn(x: I32; g: fn(a: I32): Bool): Bool { return g(x) }),
+        "a capture of a function type")
     p: Cap_pred = cap_is_one
-    assert(cap_run(fn(x: I32; p: Cap_pred): Bool {
-        return p(x);
-    }), "a capture of a function type named by a typedef")
+    assert(cap_run(fn(x: I32; p: Cap_pred): Bool { return p(x) }),
+        "a capture of a function type named by a typedef")
     o: I32?!Cap_fail = .some(4)
-    assert(cap_run(fn(x: I32; o: I32?!Cap_fail): Bool {
-        return cap_value(o) == 4 && x == 1;
-    }), "a capture of an option inside a result")
+    assert(cap_run(fn(x: I32; o: I32?!Cap_fail): Bool { return cap_value(o) == 4 && x == 1 }),
+        "a capture of an option inside a result")
     q: (I32!Cap_fail)? = .some(.ok(5))
-    assert(cap_run(fn(x: I32; q: (I32!Cap_fail)?): Bool {
-        return cap_value2(q) == 5 && x == 1;
-    }), "a capture of a result inside an option")
-    assert(cap_take_pred(fn(func: fn(a: I32): Bool; ): Bool {
-        return func(1);
-    }), "a parameter of a function type")
-    assert(cap_take_option(fn(option: (I32!Cap_fail)?; ): I32 {
-        return cap_value2(option);
-    }) == 6, "a parameter of a result inside an option")
+    assert(cap_run(fn(x: I32; q: (I32!Cap_fail)?): Bool { return cap_value2(q) == 5 && x == 1 }),
+        "a capture of a result inside an option")
+    assert(cap_take_pred(fn(func: fn(a: I32): Bool; ): Bool { return func(1) }),
+        "a parameter of a function type")
+    assert(cap_take_option(fn(option: (I32!Cap_fail)?; ): I32 { return cap_value2(option) }) == 6,
+        "a parameter of a result inside an option")
     verdict.pass("a closure takes a capture or a parameter of each type a declaration can have.")
 
 // A closure inside a function with a `const` parameter can write it in its signature and read

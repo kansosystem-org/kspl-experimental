@@ -182,3 +182,108 @@ KSPL_LINK I32 kspl_fopen_plan(const U8 *mode_cstr) {
     }
     return plan;
 }
+
+/* ============================================================
+ * Standard input read with a time limit (std/io's read_stdin_for)
+ *
+ * It answers the bytes read (more than 0), 0 at the input's end, -1 where a read failed, and -2
+ * where nothing came within the wait (kspl_wait_ms reads its sign).
+ * Caution: **It reads beneath C's `stdin` buffer.** Bytes `getchar` or `fread` took ahead sit in
+ * that buffer, where this read cannot see them. A program that uses it reads standard input
+ * through it alone.
+ *
+ * POSIX waits on descriptor 0 with poll(), then reads what is there. **Windows cannot wait so on
+ * every kind of standard input**: a console's handle is signalled by a mouse move or a focus
+ * change too, and a pipe's is never signalled. So one thread of the runtime reads it, blocking,
+ * into a buffer, and a call waits for that buffer with the time limit. A console keeps its echo
+ * and line editing, since that thread reads as any program does.
+ * ============================================================ */
+#ifdef _WIN32
+#define KSPL_STDIN_HOLD 65536
+static U8 kspl_stdin_held[KSPL_STDIN_HOLD];
+static Sz kspl_stdin_start = 0; /* the first byte held, within kspl_stdin_held */
+static Sz kspl_stdin_len = 0; /* how many bytes are held */
+static int kspl_stdin_state = 0; /* 0 reading, 1 at the end, 2 a read failed */
+static CRITICAL_SECTION kspl_stdin_lock;
+static HANDLE kspl_stdin_ready; /* set while bytes are held, or once the end or a failure came */
+static HANDLE kspl_stdin_room; /* set while the buffer has room for the reader */
+static INIT_ONCE kspl_stdin_once = INIT_ONCE_STATIC_INIT;
+
+static DWORD WINAPI kspl_stdin_reader(LPVOID arg) {
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    U8 chunk[4096];
+    (void)arg;
+    for (;;) {
+        DWORD got = 0;
+        WaitForSingleObject(kspl_stdin_room, INFINITE);
+        EnterCriticalSection(&kspl_stdin_lock);
+        Sz room = KSPL_STDIN_HOLD - kspl_stdin_len;
+        LeaveCriticalSection(&kspl_stdin_lock);
+        Sz want = room < (Sz)sizeof(chunk) ? room : (Sz)sizeof(chunk);
+        BOOL ok = ReadFile(in, chunk, (DWORD)want, &got, NULL);
+        EnterCriticalSection(&kspl_stdin_lock);
+        if (!ok || got == 0) {
+            /* A pipe whose writer is gone ends as the end of input, as POSIX's read gives 0. */
+            kspl_stdin_state = (ok || GetLastError() == ERROR_BROKEN_PIPE) ? 1 : 2;
+            SetEvent(kspl_stdin_ready);
+            LeaveCriticalSection(&kspl_stdin_lock);
+            return 0;
+        }
+        for (DWORD i = 0; i < got; i++) {
+            kspl_stdin_held[(kspl_stdin_start + kspl_stdin_len) % KSPL_STDIN_HOLD] = chunk[i];
+            kspl_stdin_len++;
+        }
+        if (kspl_stdin_len == KSPL_STDIN_HOLD) ResetEvent(kspl_stdin_room);
+        SetEvent(kspl_stdin_ready);
+        LeaveCriticalSection(&kspl_stdin_lock);
+    }
+}
+
+static BOOL CALLBACK kspl_stdin_start_reader(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
+    (void)once;
+    (void)arg;
+    (void)ctx;
+    InitializeCriticalSection(&kspl_stdin_lock);
+    kspl_stdin_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
+    kspl_stdin_room = CreateEventW(NULL, TRUE, TRUE, NULL);
+    if (kspl_stdin_ready == NULL || kspl_stdin_room == NULL) return FALSE;
+    HANDLE t = CreateThread(NULL, 0, kspl_stdin_reader, NULL, 0, NULL);
+    if (t == NULL) return FALSE;
+    CloseHandle(t);
+    return TRUE;
+}
+
+KSPL_LINK I64 kspl_stdin_read_for(U8 *buf, Sz cap, I32 timeout_ms) {
+    if (!InitOnceExecuteOnce(&kspl_stdin_once, kspl_stdin_start_reader, NULL, NULL)) return -1;
+    if (WaitForSingleObject(kspl_stdin_ready, (DWORD)kspl_wait_ms(timeout_ms)) != WAIT_OBJECT_0)
+        return -2;
+    EnterCriticalSection(&kspl_stdin_lock);
+    Sz n = 0;
+    while (n < cap && kspl_stdin_len > 0) {
+        buf[n++] = kspl_stdin_held[kspl_stdin_start];
+        kspl_stdin_start = (kspl_stdin_start + 1) % KSPL_STDIN_HOLD;
+        kspl_stdin_len--;
+    }
+    I64 r = n > 0 ? (I64)n : (kspl_stdin_state == 1 ? 0 : kspl_stdin_state == 2 ? -1 : -2);
+    if (kspl_stdin_len == 0 && kspl_stdin_state == 0) ResetEvent(kspl_stdin_ready);
+    if (n > 0) SetEvent(kspl_stdin_room);
+    LeaveCriticalSection(&kspl_stdin_lock);
+    return r;
+}
+#else
+KSPL_LINK I64 kspl_stdin_read_for(U8 *buf, Sz cap, I32 timeout_ms) {
+    struct pollfd p;
+    p.fd = 0;
+    p.events = POLLIN;
+    p.revents = 0;
+    int r = kspl_poll_whole(&p, 1, kspl_wait_ms(timeout_ms));
+    if (r < 0) return -1;
+    if (r == 0) return -2;
+    /* POLLHUP without POLLIN is a pipe's end; read() then gives 0, as wanted. */
+    for (;;) {
+        ssize_t n = read(0, buf, cap);
+        if (n >= 0) return (I64)n;
+        if (errno != EINTR) return -1;
+    }
+}
+#endif

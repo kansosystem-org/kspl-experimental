@@ -14,6 +14,17 @@ How fast ksai runs today beside llama.cpp is in [`lib/ksai/benches/README.md`](.
 | :-- | :-- | :-- | :-- |
 | stage 1 | **The graphics card.** Everything runs on the CPU. The user's card is an NVIDIA one with 6 GB. Its kernels can be written for CUDA (NVIDIA only) or Vulkan (any vendor, as the user's llama.cpp build uses) | Answers at the speed of a chat | The user's choice between CUDA and Vulkan first, then Qwen3-4B-Instruct-2507 on the card with the same tokens. This is by far the largest stage |
 
+## ksgui
+
+This section plans the rest of ksgui, the window of a native program shown as a browser page. **What stands today is the first set of parts**: labels, buttons, checkboxes, drop-downs, line edits and spin boxes. They stand in columns, rows and grids, with timers and `post`. What it holds and why is in [ksgui](../lib/ksgui/README.md) and [`lib/ksgui/docs/DESIGN-gui.md`](../lib/ksgui/docs/DESIGN-gui.md).
+
+**The first program that uses it is a simulator that drives a device over TCP.** Each stage below adds what that program shows next.
+
+| | What is left | What it gives the user | What marks it as done |
+| :-- | :-- | :-- | :-- |
+| stage 1 | **An image, a table and a log.** An image from a pixel buffer, enlarged without blur. A table whose cells take a colour, a drop-down or a button. A text that keeps growing | The simulator's screen: the device's display, its register table and its trace | Each part in `ksgui/gui` with its frames in the page's specification, driven by `ksgui/testing` and by the browser gate |
+| stage 2 | **Tabs, splitters, group boxes, menus, dialogs and the clipboard.** A file dialog and a message dialog; text and images to the clipboard | A program with more than one screen, and the usual ways to open, save and copy | The same marks as stage 1 |
+
 ## std
 
 This section holds a candidate that waits for its need. **It starts only when its trigger is met**; until then it costs nothing.

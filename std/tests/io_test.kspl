@@ -10,6 +10,7 @@ import "std/mem" { Arena }
 import "std/mem" { dealloc }
 import "std/str" { Str }
 import "std/strfmt" as _strfmt // the width and separator items of `test_io_stream_writes`
+import "std/subproc"
 import "std/sys"
 import "std/tests/sys_test"
 import "std/verdict"
@@ -309,3 +310,31 @@ fn test_io_closed_pipe_codes() //< a closed pipe is told from a refusal on Windo
     assert(!kspl_closed_pipe_on(EINVAL_NUM, 112, true), "another OS code is not a closed pipe")
     assert(!kspl_closed_pipe_on(EINVAL_NUM, 0, true), "a bare EINVAL is not a closed pipe")
     verdict.pass("EPIPE, and on Windows EINVAL with a pipe's code, end quietly; the rest report.")
+
+fn test_read_stdin_for(ksplc: U8[], arena: Arena$@) //< ksplc builds the stand-in child
+    //< **A pipe held open with nothing in it is the case a plain read never returns from.** Then
+    //< the bytes that come, and the pipe's end. On Windows a thread of the runtime reads it.
+    verdict.start("[IO] standard input read with a time limit: nothing yet, a line, the end...")
+    exe: = sys_test.stand_in(ksplc, arena)
+    $child: =
+        subproc.spawn_piped(U8[][]::{ exe, "read_for", "300", "read_for", "30000", "read_for",
+        "30000" }, "") catch panic("the stand-in must start")
+    defer $said: = Str()
+    awaits(child@, said@, "none\n")
+    child.write("hi\n", 10000) catch panic("the child should take the line")
+    awaits(child@, said@, "none\ngot hi\n")
+    child.close_stdin()
+    awaits(child@, said@, "none\ngot hi\nend\n")
+    child.kill()
+    verdict.pass("nothing yet comes back in time, then the line, then the input's end.")
+
+priv fn awaits(child: subproc.Piped_child@, said: Str$@, want: U8[]) //<
+    //< Reads the child's output until it holds `want`, or stops the test saying what came
+    $buf: U8[64] = ::{}
+    for said.len < want.len
+        n: = child.read(U8$[]::buf, 30000) catch
+            panic("the child should answer within 30 s")
+        said.s(U8[]::{ .ptr = buf[0]@, .len = n })
+    if !said.slice().equals(want)
+        $m: = Panic_msg()
+        panic(m.s("the child said \"").s(said.slice()).s("\", not \"").s(want).s("\"").slice())

@@ -5,6 +5,7 @@
 //< Usage: `stand_in <step>...`. The steps run in order, and it ends with 0 after the last. What
 //< each step takes is written beside it in `main`. In `out` and `err`, `\n` and `\r` stand for
 //< a newline and a carriage return.
+import "std/chars"
 import "std/ds" { List }
 import "std/fs"
 import "std/io"
@@ -120,6 +121,25 @@ fn main(): I32
                 return 2
             said: = got if step.equals("cat") else "got\n" if got.len > 0 else "empty\n"
             io.out().s(said).flush()
+            continue
+        // `read_for <ms>`: reads standard input with that wait, and writes `got <text>` (a line
+        // break dropped from its end), `none` where nothing came in time, or `end` at its end.
+        if step.equals("read_for")
+            $buf: U8[256] = ::{}
+            ms: = I32::number(args, i)
+            i += 1
+            got: = io.read_stdin_for(U8$[]::buf, ms) catch
+                io.err().s("stand_in: standard input cannot be read\n")
+                return 2
+            w: = io.out()
+            if n: = got
+                if n == 0
+                    w.s("end\n")
+                else
+                    w.s("got ").s(U8[]::{ .ptr = buf[0]@, .len = n }.trim_end()).c('\n')
+            else
+                w.s("none\n")
+            w.flush()
             continue
         // `zeros <n>`, `zeros_err <n>`: writes n zero bytes to standard output or standard error.
         if step.equals("zeros") || step.equals("zeros_err")

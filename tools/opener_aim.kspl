@@ -8,6 +8,7 @@
 //< `tools/docs/SPEC-opener-aim.ksmd`, which `tools/tests/aim_rows_test.kspl` checks.
 //< Caution: **Do not add more places that know the URL's format**: the opener, its make targets
 //< and the file associations go through these files.
+import "kslocal/window"
 import "std/chars"
 import "std/ds"
 import "std/fs"
@@ -197,33 +198,6 @@ const PAGE_KEEP_S: I64 = 600 //< how long a handed page is kept [s]
     //< **Long enough for a cold browser to start and read it**; the next run removes it after that
     //< (`sweep_pages`).
 
-fn page_text(open_url: U8[], app: App, text: Str$@): U8[] //<
-    //< The page handed to the browser in place of the URL, which moves on to the URL
-    //< **The browser is handed this page's path, never the URL.** A command line is open to every
-    //< user on the machine (`ps`), and the URL holds the token. The page moves on at once
-    //< (`refresh`) and offers the link where a browser does not. The fragment goes along, so the
-    //< page reads the token as it does from a URL typed by hand.
-    text.s("<!doctype html>\n<meta charset=\"utf-8\">\n")
-    text.s("<meta http-equiv=\"refresh\" content=\"0;url=")
-    attr_into(text, open_url)
-    text.s("\">\n<title>").s(app.name).s("</title>\n<a href=\"")
-    attr_into(text, open_url)
-    text.s("\">open ").s(app.name).s("</a>\n")
-    return text.slice()
-
-priv fn attr_into(text: Str$@, value: U8[]) //< writes `value` as a quoted attribute's value
-    for c in value
-        if c == '&'
-            text.s("&amp;")
-        else if c == '"'
-            text.s("&quot;")
-        else if c == '<'
-            text.s("&lt;")
-        else if c == '>'
-            text.s("&gt;")
-        else
-            text.c(c)
-
 fn write_page( //< writes the page for the URL, readable by its owner alone, and returns its path
     //< **A name of its own each time** (`fs.write_unique`). Otherwise two documents opened at once
     //< (several chosen and opened together) would each hand the browser the other's page.
@@ -234,26 +208,10 @@ fn write_page( //< writes the page for the URL, readable by its owner alone, and
 ): U8[]!fs.Fs_error
     defer $text: = Str()
     return fs.write_unique(dir, page_prefix(app, arena), PAGE_EXT,
-        page_text(open_url, app, text@), arena)
+        window.page_text(open_url, app.name, text@), arena)
 
 priv fn page_prefix(app: App, arena: Arena$@): U8[] //< how a handed page's name starts
     return arena.text().s(app.files).c('-').take()
-
-fn browser_argv( //< the command that starts the browser on a page
-    //< **It takes the page's path, not the URL** (the reason is at `page_text`).
-    //< **On Windows the separator becomes `\`**, the one `explorer.exe` reads as a path's;
-    //< `fs.join` writes `/`.
-    tool: U8[], //< the tool that starts the browser
-    page: U8[], //< the path `write_page` returned
-    win: Bool, //< only when this is set is `/` turned into `\`
-    arena: Arena$@, //< where a turned path goes
-): U8[][2]
-    if !win
-        return U8[][2]::{ tool, page }
-    turned: = arena.text()
-    for c in page
-        turned.c('\\' if c == '/' else c)
-    return U8[][2]::{ tool, turned.take() }
 
 fn sweep_pages(dir: U8[], app: App, now: I64, arena: Arena$@) //<
     //< Removes the pages the opener handed long enough ago

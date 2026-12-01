@@ -170,9 +170,8 @@ priv fn write_exts(out: Str$@, exts: List<|Ext_row|>@, arena: Arena$@) //<
     //< **The rate is shown only for extensions that have a comment mark** (`.md`'s 0% would be
     //< misread as "no comments").
     out.s("== 2. per extension ==\n\n   files\{HEADER\}ext\n")
-    sorted: = exts.order_by(fn(left, right; ) {
-        return I32::(right.st.lines - left.st.lines);
-    }, arena)
+    sorted: = exts.order_by(fn(left, right; ) { return I32::(right.st.lines - left.st.lines) },
+        arena)
     for e in sorted
         out.s("\{e.st.files:8\}")
         write_cols(out, e.st)

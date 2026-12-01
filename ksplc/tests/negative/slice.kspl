@@ -347,6 +347,19 @@ pub fn main(): I32
 fn main(): I32
   xs: = I32$[]::{ 10, 20 }
   return xs[0]
+// ==== case slice_run_untyped_mut_and_escape
+//< A run of elements in a slice's place, its type not written, is refused where the written form is
+//< Into a mutable slice its array has no name to carry the `$`, and it cannot leave the function.
+// EXPECT: cannot cast a temporary array to the mutable slice type 'I32$[]'
+// EXPECT: cannot return 's'
+priv fn leak(): U8[]
+  s: U8[] = ::{ 1, 2 }
+  return s
+
+fn main(): I32
+  $xs: I32$[] = ::{ 10, 20 }
+  _l: = leak()
+  return xs[0]
 // ==== case slice_struct_readonly_write
 //< Assigning to an element of an immutable slice (`T[]`, `Slice<|T|>` in `std/lang`) is rejected
 //< **Talk about the elements:** "implement `Index_mut`" cannot be followed, since the elements'

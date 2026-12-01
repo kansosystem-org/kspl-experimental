@@ -212,11 +212,11 @@ fn test_tcp_overlapped()
         .pass("A candidate that accepts wins over one that refuses or never answers before it, and \
             candidates that all refuse fail as connect_failed.")
 
-fn test_tcp_connect_wait() //< a candidate that never answers ends the connect at its wait
+fn test_tcp_connect_wait() //< a candidate that never answers ends `connect_for` at its wait
     //< **A full backlog makes the silence.** Past its accept queue, Linux and BSD drop a SYN
     //< without a word. So the next connect hears nothing, as from an address whose packets are
     //< dropped. Without the wait it would hang for the OS's minutes.
-    verdict.start("[Net] connect gives up at its wait on a candidate that never answers...")
+    verdict.start("[Net] connect_for gives up at its wait on a candidate that never answers...")
     if sys.is_windows()
         verdict.skip("Windows refuses a connection past a full backlog, so none goes silent")
         return
@@ -232,7 +232,7 @@ fn test_tcp_connect_wait() //< a candidate that never answers ends the connect a
         held.push(h)
     t0: = sys.mono_us()
     $timed_out: = false
-    _c: = net.connect_over(U8[][]::{ "127.0.0.1" }, port, 500I64) catch e
+    _c: = net.Tcp_stream.connect_for("127.0.0.1", port, 500) catch e
         timed_out = e == net.Net_error.timed_out
         fallback null
     took_ms: = (sys.mono_us() - t0) / 1000I64
@@ -245,7 +245,7 @@ fn test_tcp_connect_wait() //< a candidate that never answers ends the connect a
     assert(took_ms < 10000I64,
         m.s("it gives up near its wait, not at the OS's own limit (took ").n(took_ms).s(" ms)")
         .slice())
-    verdict.pass("A connect that hears nothing gives up at its wait, as timed_out.")
+    verdict.pass("connect_for gives up at its wait on a peer that hears nothing, as timed_out.")
 
 fn test_tcp_overlapped_ipv6()
     verdict

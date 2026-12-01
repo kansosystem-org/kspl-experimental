@@ -285,6 +285,28 @@ pub fn write_file( //< writes the whole file, creating or replacing it
     if written != data.len || !closed
         throw .write_failed(path)
 
+extern fn kspl_stdin_read_for(buf: U8$@, cap: Sz, timeout_ms: I32): I64 //<
+    //< bytes read (> 0), 0 at the end, -1 where the read failed, -2 where nothing came in time
+
+pub fn read_stdin_for( //< what standard input holds now, waiting at most `timeout_ms` for it
+    //< For a program that waits for a person and a socket at once, in turn with `read_for`. It
+    //< answers as soon as anything came (a typed line), and does not fill `buf`.
+    //< Caution: **Read standard input through it alone, once you use it.** It reads beneath C's
+    //< buffer, so bytes `getchar` or `read_stdin` took ahead are not seen, nor the other way
+    //< round. Why Windows reads in a thread is "Standard input read with a time limit" in
+    //< `ksplc/gen/runtime/hosted_io.c`.
+    buf: U8$[], //< where the bytes go; empty is `invalid_arg`
+    timeout_ms: I32, //< how long to wait; 0 or less looks once without waiting
+): Sz?!Io_error //< the bytes read, `.some(0)` at the input's end, none where nothing came in time
+    if buf.len == 0
+        throw .invalid_arg
+    n: = kspl_stdin_read_for(buf.ptr, buf.len, timeout_ms)
+    if n == -2I64
+        return .none
+    if n < 0I64
+        throw .read_failed("")
+    return .some(Sz::n)
+
 pub fn getchar(): U8?!Io_error //< one byte from standard input, or none at the end
     //< **A failed read is an error, not the end**, as at `read_stdin`.
     c: = libc.getchar()

@@ -19,6 +19,7 @@ pub typedef Thread_entry = fn(arg: Void$@): Void$@ //< the function a thread sta
 
 extern fn kspl_thread_spawn(entry: Thread_entry, arg: Void$@): I64
 extern fn kspl_thread_join(handle: I64): Void$@
+extern fn kspl_thread_current_id(): Sz
 extern fn kspl_mutex_create(): I64
 extern fn kspl_mutex_lock(handle: I64)
 extern fn kspl_mutex_unlock(handle: I64)
@@ -84,6 +85,14 @@ impl Thread: Manual_free //< `free()` is the one way to end it
         kspl_thread_join(r.handle)
         r.handle = 0
         kspl_atomic_add_relaxed(running@, -1)
+
+pub fn current_id(): Sz //< the number of the thread that calls it, to tell threads apart
+    //< **Never 0, the same at each call on one thread, and never given to two threads in one
+    //< run**, not even after the first has ended. So code that one thread alone may call keeps the
+    //< number when it is set up, and compares at each call. The main thread has one as any other
+    //< has, and so has a thread a C library started. The number means nothing else: it is not the
+    //< OS's, and it is not the order the threads started in.
+    return kspl_thread_current_id()
 
 // ============================ Raw_mutex ============================
 priv struct Raw_mutex //< the OS mutex itself (pthread_mutex_t / SRWLOCK)

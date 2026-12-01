@@ -58,7 +58,7 @@ The second leaves a call that compiles everywhere and does nothing until a build
 | `tls` (a peer that is gone) | `SSL_set_fd`, OpenSSL writing to the socket itself | **A write to a peer that is gone kills the program.** OpenSSL writes with no `MSG_NOSIGNAL` and cannot be asked to, so SIGPIPE is raised. The program a KSPL library is linked into can leave it in force | OpenSSL reads and writes memory. Every byte crosses the socket through `std/net`, whose write never raises SIGPIPE. A write to a peer that is gone fails as `io_failed` |
 | `tls_server` (the key) | `PEM_read_bio_PrivateKey` with no callback | **A start that waits for good.** For a key under a passphrase, OpenSSL's own callback prompts on the terminal, and a server restarted unattended waits there | A callback that answers no passphrase and marks the request. The key is refused as `key_encrypted` |
 | `tls_server` (plain HTTP) | `SSL_accept` on the first bytes | **A refusal nobody can read.** OpenSSL answers plain HTTP with a TLS alert, which a browser shows as an empty failure | The first byte is looked at before OpenSSL sees it. Anything but a handshake record is `not_tls`, so the caller can answer in plain text |
-| `tls_server` (the suites) | OpenSSL's defaults | **Weak suites left on.** OpenSSL's TLS 1.2 list keeps suites without forward secrecy, and CBC suites. Renegotiation lets a peer make the server spend CPU | TLS 1.2 or above. The 1.2 suites are ECDHE with AES-GCM or ChaCha20-Poly1305; TLS 1.3's are OpenSSL's, all AEAD. Renegotiation is off |
+| `tls_server` (the suites) | OpenSSL's defaults | **Weak suites left on.** OpenSSL's TLS 1.2 list keeps suites without forward secrecy, and CBC suites. Renegotiation lets a peer make the server spend CPU | TLS 1.2 or above. The 1.2 suites are ECDHE with AES-GCM or ChaCha20-Poly1305; TLS 1.3's are OpenSSL's, all AEAD. A caller can narrow the 1.2 suites, never widen them. Renegotiation is off |
 
 **`tls`: forgotten verification.** Verifying means checking that a trusted authority (a CA) signed the server's certificate, and that it names the host you asked for. SNI tells the server which host name you want, and checks nothing.
 
@@ -102,6 +102,10 @@ The socket is non-blocking during the handshake, and success restores blocking m
 **TLS 1.3 alone is not required.** A client that speaks only TLS 1.2, such as a small device, would be shut out, and TLS 1.2 with the suites above has no known weakness.
 
 **A blocking server form with its own deadline is not offered.** Its one user would be a server with a thread per connection, and none exists.
+
+**A server can be held to TLS 1.2, and to the suites a device speaks** (`limit_to_tls12`, `use_tls12_ciphers`). A test bench then meets a small device's own handshake. **Only narrowing is taken**: a suite with no ephemeral key exchange or no AEAD cipher is refused (`cipher_refused`), and the suites stay as they were.
+
+**A server can ask each client for its certificate** (`require_client_cert`), as a device that proves who it is does. It takes the CAs as text, as `load` does. A client with none, or with another CA's, fails the handshake. `Tls_session.peer_subject` then names the client. The client sends its own certificate and key from files (`own_cert_file`, `own_key_file`), as it takes its CA file. Its key is refused under a passphrase, as the server's is.
 
 **`Tls_server.load` reads text, not files.** Where the files stand, and who may read them, stay with the caller, which checks the key's permissions first. It states the certificate's dates, chain and subject, and the caller decides what to refuse. An expired certificate still loads.
 

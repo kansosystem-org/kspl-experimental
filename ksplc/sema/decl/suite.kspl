@@ -54,7 +54,9 @@ impl Sema_ctx
             name: = d.get_decl_id_text()
             if name.equals("main") && file.equals(r.main_file)
                 has_main = true
-            if name.starts_with(TEST_PREFIX)
+            // **A function C calls is not a test**, whatever its name: a thread's entry
+            // (`extern fn test_worker(job: Job$@)`) is called by the OS, never by a suite.
+            if name.starts_with(TEST_PREFIX) && !d.publishes_to_c()
                 $list: = tests.get(file).unwrap_or(null)
                 if list == null
                     list = base_core.arena.create(List<|Ast_node$@|>(base_core.arena))

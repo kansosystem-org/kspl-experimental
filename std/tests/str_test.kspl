@@ -40,6 +40,9 @@ fn test_str_ops(arena: Arena$@)
     assert("abc".replace("", "-", arena).equals("abc"), "replace: an empty old does nothing")
     assert("Ab-Zé".to_lower_ascii(arena).equals("ab-zé") && "".to_lower_ascii(arena).len == 0,
         "to_lower_ascii: ASCII letters lowered, other bytes copied as they are")
+    assert('a'.to_upper() == 'A' && 'z'.to_upper() == 'Z' && 'A'.to_upper() == 'A' &&
+        '-'.to_upper() == '-' && '{'.to_upper() == '{' && '`'.to_upper() == '`',
+        "to_upper: a to z raised, every other byte as it is")
     assert("".replace("a", "b", arena).len == 0, "replace: an empty string")
     // A null arena is the global heap, as the parameter says.
     on_heap: = "a.b".replace(".", "--", null)
@@ -134,6 +137,10 @@ fn test_str_ops(arena: Arena$@)
     b.s("msg1|msg2")
     b.drop_prefix(5)
     assert(b.slice().equals("msg2"), "drop_prefix: the rest is packed forward to the head")
+    // --- view: what `slice` shows, through a pointer that can only read ---
+    held: Str@ = b@
+    assert(held.view().equals("msg2") && held.view().ptr == b.slice().ptr,
+        "view: a read-only holder sees the same bytes as slice")
     b.drop_prefix(0)
     assert(b.slice().equals("msg2"), "drop_prefix: 0 does nothing")
     b.drop_prefix(-3)

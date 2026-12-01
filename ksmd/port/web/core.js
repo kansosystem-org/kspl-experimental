@@ -396,7 +396,9 @@ function ksmdStart(root, bar, status, wasmBytes) {
           ks.say(`This document cannot be opened: ${at}${said.why}`);
           return said;
         }
-        ks.root.textContent = "";
+        // **A file read again keeps the blocks it did not change** (`apply` in `view.js`), so a
+        // document a program rewrites each second does not flicker or lose its scroll.
+        if (!late) ks.root.textContent = "";
         ks.table.chooseCell(null);
         ks.cut.drop();
         ks.filter.forget();

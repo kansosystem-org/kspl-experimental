@@ -14,13 +14,14 @@
 // (`ksmd/tests/browser/`).
 // A real input method is not driven: Enter during a Japanese composition is checked by review only.
 // Usage: node tools/tests/chat_page.mjs <browser> <ksagent_chat.exe> <work folder> <chat.html>
-import { spawn, spawnSync } from "child_process";
+import { spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { accessible, planted } from "../../ksmd/tests/browser/axe.mjs";
 import { launch } from "../../ksmd/tests/browser/cdp.mjs";
 import { SHIFT, driver, verdict, wait, waitFor } from "../../ksmd/tests/browser/drive.mjs";
 import { markupRunsNothing, policyListsItsScripts } from "../../ksmd/tests/browser/policy.mjs";
+import { started } from "../../ksmd/tests/browser/started.mjs";
 import { sectionTimes } from "../../ksmd/tests/browser/times.mjs";
 import { place, standIn } from "./chat_support.mjs";
 
@@ -49,34 +50,15 @@ const REPLIES = [
       { path: "規程/leave.xlsx", from_line: 8, to_line: 8, quote: "始業時刻 | 09:00" }] },
 ];
 
-function startOpener(exe, root, modelPort) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(exe, ["--show", `--dir=${root}`, "--model-file=", `--port=${modelPort}`],
-      { stdio: ["ignore", "pipe", "pipe"], detached: true });
-    const log = fs.createWriteStream(path.join(work, "opener.log"));
-    let seen = "";
-    // A launcher that printed no URL is ended, with what it started, before the failure is told.
-    const timer = setTimeout(() => {
-      stopTree(child);
-      reject(new Error(`no URL in 20 s: ${seen}`));
-    }, 20000);
-    const take = (chunk) => {
-      log.write(chunk);
-      seen += chunk;
-      const m = /(http:\/\/127\.0\.0\.1:(\d+)\/)#t=([0-9a-f]{48})/.exec(seen);
-      if (m && !child.url) {
-        clearTimeout(timer);
-        child.url = m[0];
-        child.base = m[1];
-        resolve(child);
-      }
-    };
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", take);
-    child.stderr.on("data", take);
-    child.on("error", reject);
-  });
+// Starts the launcher with `--show`, and reads the URL it prints (`started.mjs`). A launcher that
+// printed no URL is ended, with what it started, before the failure is told.
+async function startOpener(exe, root, modelPort) {
+  const { child, url, base } = await started(exe,
+    ["--show", `--dir=${root}`, "--model-file=", `--port=${modelPort}`],
+    path.join(work, "opener.log"), { detached: true }, stopTree);
+  child.url = url;
+  child.base = base;
+  return child;
 }
 
 // Ends the launcher and what it started: kssrv and `ksagent watch`. **On Windows, by the process

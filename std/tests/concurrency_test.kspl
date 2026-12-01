@@ -57,6 +57,68 @@ fn test_thread_spawn_join()
         .pass("The argument round trip and Mutex mutual exclusion under real parallelism \
             (2000/2000) are confirmed.")
 // ==========================================
+// std/thread: `current_id` tells threads apart. It is the same at each call on one thread, no
+// two threads share one, and a thread that ended does not hand its number to the next.
+// ==========================================
+struct Id_probe //< what a thread reports of its own number
+    first: Sz //< the number at its first call
+    again: Sz //< the number at a later call
+    ready: thread.Atomic_sz@ //< how many threads have reported
+    gate: thread.Mutex<|I32|>@ //< held by the starter until every thread has reported
+
+extern fn id_test_report(arg: Id_probe$@): Void$@
+    arg.first = thread.current_id()
+    arg.again = thread.current_id()
+    arg.ready.fetch_add(1)
+    arg.gate.lock()
+    arg.gate.unlock()
+    return null
+
+extern fn id_test_once(arg: Sz$@): Void$@ //< a thread that reports its number and ends
+    arg$ = thread.current_id()
+    return null
+
+priv const ID_THREADS_IN_TURN: Sz = 8 //< the threads started one after another's end
+
+fn test_current_id()
+    verdict.start("[Thread] current_id tells threads apart, and gives no number twice...")
+    mine: = thread.current_id()
+    assert(mine != 0, "a thread's number is never 0, on the main thread too")
+    assert(thread.current_id() == mine, "one thread reads the same number at each call")
+
+    // 1. Two threads alive at once: the gate keeps both running until both have reported.
+    ready: = thread.Atomic_sz(0)
+    defer $gate: = thread.Mutex<|I32|>(0) catch panic("mutex create failed")
+    $a: = Id_probe::{ .first = 0, .again = 0, .ready = ready@, .gate = gate@ }
+    $b: = Id_probe::{ .first = 0, .again = 0, .ready = ready@, .gate = gate@ }
+    gate.lock()
+    $ta: = thread.Thread.spawn(id_test_report, a@) catch panic("thread spawn failed")
+    $tb: = thread.Thread.spawn(id_test_report, b@) catch panic("thread spawn failed")
+    for ready.load() < 2
+        sys.sleep_ms(1)
+    gate.unlock()
+    ta.free()
+    tb.free()
+    assert(a.first != 0 && b.first != 0, "a spawned thread's number is not 0 either")
+    assert(a.first == a.again && b.first == b.again, "a spawned thread reads one number too")
+    assert(a.first != mine && b.first != mine, "a spawned thread reads its own, not its starter's")
+    assert(a.first != b.first, "two threads alive at once have different numbers")
+    assert(thread.current_id() == mine, "starting threads leaves the starter's number as it was")
+
+    // 2. Each thread here starts after the one before ended. The OS's own identifier is given
+    // again in that case; the number is not.
+    $seen: Sz[ID_THREADS_IN_TURN] = ::{}
+    for i in Range.asc(ID_THREADS_IN_TURN)
+        $t: = thread.Thread.spawn(id_test_once, seen[i]@) catch panic("thread spawn failed")
+        t.free()
+    for i in Range.asc(ID_THREADS_IN_TURN)
+        assert(seen[i] != 0 && seen[i] != mine && seen[i] != a.first && seen[i] != b.first,
+            "a later thread does not get the number of a thread that ended")
+        for j in Range.asc(i)
+            assert(seen[i] != seen[j], "no two threads get one number, though each one ended")
+    verdict.pass("The number is fixed for a thread, differs between threads, and is not reused.")
+
+// ==========================================
 // std/thread with std/refcount: an `Arc`'s value is read-only, so threads change it through a
 // `Mutex` or an `Atomic_sz` inside, whose methods take a read-only pointer.
 // ==========================================

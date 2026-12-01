@@ -16,6 +16,7 @@ import "std/mem" + { Arena, Own_arena }
 import "std/net"
 import "std/str" { Str }
 import "std/strnum" // `parse_size`
+import "std/time"
 
 pub enum Http_error //< why a message could not be read, or cannot be trusted
     invalid_request_line //< the first line is not `METHOD target VERSION`
@@ -767,25 +768,13 @@ impl Http_date: Formattable //< so a date can be written straight into a header'
             t = 0I64
         if t > LAST_DATE_S
             t = LAST_DATE_S
-        days: = t / S_PER_DAY
-        secs: = t % S_PER_DAY
-        // The civil date from the day count (Howard Hinnant's `civil_from_days`). Its years start
-        // in March, so the leap day comes last. No day here is before 1970, so no step is negative.
-        z: = days + 719468I64
-        era: = z / 146097I64
-        doe: = z - era * 146097I64
-        yoe: = (doe - doe / 1460I64 + doe / 36524I64 - doe / 146096I64) / 365I64
-        doy: = doe - (365I64 * yoe + yoe / 4I64 - yoe / 100I64)
-        mp: = (5I64 * doy + 2I64) / 153I64
-        day: = doy - (153I64 * mp + 2I64) / 5I64 + 1I64
-        month: = mp + 3I64 if mp < 10I64 else mp - 9I64
-        year: = yoe + era * 400I64 + (1I64 if month <= 2I64 else 0I64)
-        $out: = writer.s(WEEKDAYS[Sz::(days % 7I64)]).s(", ")
-        out = two_digits(out, day).c(' ').s(MONTHS[Sz::(month - 1I64)]).c(' ')
-        out = two_digits(two_digits(out, year / 100I64), year % 100I64).c(' ')
-        out = two_digits(out, secs / 3600I64).c(':')
-        out = two_digits(out, secs / 60I64 % 60I64).c(':')
-        return two_digits(out, secs % 60I64).s(" GMT")
+        c: = time.civil_utc(t)
+        $out: = writer.s(WEEKDAYS[Sz::(t / S_PER_DAY % 7I64)]).s(", ")
+        out = two_digits(out, c.day).c(' ').s(MONTHS[c.month - 1]).c(' ')
+        out = two_digits(two_digits(out, c.year / 100I64), c.year % 100I64).c(' ')
+        out = two_digits(out, c.hour).c(':')
+        out = two_digits(out, c.minute).c(':')
+        return two_digits(out, c.second).s(" GMT")
 
 priv fn two_digits(out: Writer, value: I64): Writer //< writes 0 to 99 as two digits, `07` for 7
     return out.c(U8::(value / 10I64) + '0').c(U8::(value % 10I64) + '0')

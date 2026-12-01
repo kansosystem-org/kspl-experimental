@@ -82,7 +82,8 @@ Why that one named page file gives the client no more reach is "Where it listens
 
 **Starting the browser:**
 
-* **The opener tries the environment's tools in turn, and always says how to open the page by hand.** Where one tool is absent, nothing happens and nothing says so. Each environment has its own list (`OPENERS`, `OPENERS_MAC` and `OPENERS_WIN` in `tools/opener.kspl`). On POSIX, `uname -s` tells macOS from the others.
+* **The opener tries the environment's tools in turn, and always says how to open the page by hand.** Where one tool is absent, nothing happens and nothing says so. Each environment has its own list (`tabs_for` in `lib/kslocal/window.kspl`). On POSIX, `uname -s` tells macOS from the others.
+* **ksmd's opener tries a window of the page's own first, and kslocal starts it** (`kslocal/window`; [kslocal](../../lib/kslocal/README.md)). Where no Chrome or Edge starts, the opener goes on to the tools above, which open a tab. ksmd's `--tab` asks for the tab at once.
 * **On POSIX, a tool is looked up on the PATH before it is started.** Starting even a missing tool creates the child there, and the failure shows only inside it.
 * **Do not mix the environments' tools in one list.** On Windows a tool counts as handed over as soon as it starts, so MSYS2's `xdg-open` first would report success without starting any browser. Likewise, on Debian and Ubuntu `open` can be `openvt`, so Linux's list does not hold macOS's `open`.
 * **On Windows, the page goes to `explorer.exe`**, which opens one file with the program the system holds for its type: the default browser for `.html`. Its path is written with `\`.
@@ -108,7 +109,7 @@ Why that one named page file gives the client no more reach is "Where it listens
 
 ### The browser is handed a page, never the URL
 
-**The URL carries the token, so the browser is started on a small page, which moves on to the URL at once** (`page_text` in [`../opener_aim.kspl`](../opener_aim.kspl)). A browser's command line is open to every user while the starter runs, and the browser keeps it among its own arguments.
+**The URL carries the token, so the browser is started on a small page, which moves on to the URL at once** (`page_text` in [`../../lib/kslocal/window.kspl`](../../lib/kslocal/window.kspl)). A browser's command line is open to every user while the starter runs, and the browser keeps it among its own arguments.
 
 The page moves on with a `refresh`, and the fragment (the part after `#`) travels with it. So the page reads the token as from a URL typed by hand. The page offers the link too, for a browser that does not follow a `refresh`.
 

@@ -207,6 +207,12 @@ pub const GATES: Gate[_] = ::{
     Gate::{ .log = "ksagent_chat", .args = "test-ksagent-chat", .par = .serial, .verdict = true,
         .shard = .a, .macos = false, .stops = false, .early = false,
         .fails = "tools/tests/chat_page.mjs#otherTab" },
+    // ksgui's example panel, run as a program and used through its page in Chromium
+    // (`tools/tests/ksgui_page.mjs`). **Linux and Windows**, as the other browser gates; in job
+    // b, which ended first.
+    Gate::{ .log = "ksgui_browser", .args = "test-ksgui-browser", .par = .serial, .verdict = true,
+        .shard = .b, .macos = false, .stops = false, .early = false,
+        .fails = "tools/tests/ksgui_page.mjs#refusals" },
     // Caution: **Build and run the BLAS backend for real.** `make lint` reads its branch, but only
     // a link shows whether the FFI is right.
     Gate::{ .log = "blas", .args = "test-blas", .par = .serial, .verdict = true, .shard = .linux,
@@ -339,6 +345,7 @@ pub const EXPECTED_SKIPS: Expected_skip[_] = ::{
     Expected_skip::{ .on = "win32", .says = "so none goes silent" },
     Expected_skip::{ .on = "win32", .says = "which Windows does not have" },
     Expected_skip::{ .on = "win32", .says = "Windows starts a browser without `xdg-open`" },
+    Expected_skip::{ .on = "win32", .says = "Windows starts its browsers from fixed folders" },
     Expected_skip::{ .on = "win32 darwin", .says = "taskset is not installed" },
     Expected_skip::{ .on = "win32 darwin", .says = "cannot grow a file past 2 GiB" },
     Expected_skip::{ .on = "win32 darwin", .says = "no tool that marks a file read-only" },

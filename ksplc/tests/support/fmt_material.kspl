@@ -858,3 +858,20 @@ const SRC_FOLDED_POSTFIX_IN: U8[] =
 const SRC_FOLDED_POSTFIX_OUT: U8[] = """fn f(work: U8[], n: List<|I32|>@): U8[]
     return work
 """
+
+// At `ColumnLimit: 50`: a closure whose body fits on its line once the next argument, past the
+// comma, goes to a line of its own. Read before the comma, the body is joined at the first
+// formatting, not only at the second.
+const SRC_CLOSURE_COMMA_IN: U8[] =
+    """fn f()
+    assert(cap_take_option(fn(option: (I32!Cap_fail)?; ): I32 {
+        return cap_value2(option);
+    }) == 6, "a parameter of a result inside an option")
+"""
+
+const SRC_CLOSURE_COMMA_OUT: U8[] =
+    """fn f()
+    assert(cap_take_option(fn(option: (I32!Cap_fail)?; ):
+        I32 { return cap_value2(option) }) == 6,
+        "a parameter of a result inside an option")
+"""
