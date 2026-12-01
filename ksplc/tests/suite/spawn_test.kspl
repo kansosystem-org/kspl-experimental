@@ -54,20 +54,13 @@ priv fn build_child(work: U8[], name: U8[], source: U8[], arena: Arena$@): U8[] 
     //< it builds a child from source as name
     //< Empty if it cannot be built.
     src: = fs.join(work, arena.text().s("\{name\}.kspl").take(), arena)
-    gen: = fs.join(work, arena.text().s("\{name\}.c").take(), arena)
-    exe: = fs.join(work, arena.text().s("\{name\}.exe").take(), arena)
     io.write_file(src, source) catch
         verdict.check("the child's source can be written", false, src)
         return ""
-    c: = harness.run(harness.ksplc_argv(U8[][]::{ src, gen }))
-    if !c.exited_with(0)
-        verdict.check("the child translates to C", false, c.out)
-        return ""
-    b: = harness_build.build_exe(U8[][]::{ gen }, exe, U8[][]::harness_build.DEFAULT_CFLAGS)
-    if !b.exited_with(0)
-        verdict.check("the child builds", false, b.out)
-        return ""
-    return exe
+    p: = harness_build.build_program(src, work, name, U8[][]::{})
+    if p.exe.len == 0
+        verdict.check("the child builds", false, p.why)
+    return p.exe
 
 priv fn ran(exe: U8[], out_path: U8[], err_path: U8[]): U8[] //<
     //< It starts exe, waits until it ends, and returns what out_path holds

@@ -698,14 +698,10 @@ priv fn case_script_path(work: U8[], arena: Arena$@): Void!run_case.Stop //<
             throw run_case.failed("cannot place the material")
     // The grandchild is **an ordinary build's** executable, not `ksplc run`'s: the right answer is
     // none, and the parent's path means it leaks to the child.
-    gen: = fs.join(work, "c.c", arena)
-    exe: = fs.join(work, "c.exe", arena)
-    g: = harness.ksplc(U8[][]::{ fs.join(work, "c.kspl", arena), gen })
-    if !g.exited_with(0)
-        throw run_case.broke("generating the child script's C failed", g.out, arena)
-    b: = harness_build.build_exe(U8[][]::{ gen }, exe, U8[][]::harness_build.DEFAULT_CFLAGS)
-    if !b.exited_with(0)
-        throw run_case.broke("linking the child script failed", b.out, arena)
+    child: = harness_build.build_program(fs.join(work, "c.kspl", arena), work, "c", U8[][]::{})
+    if child.exe.len == 0
+        throw run_case.broke("building the child script failed", child.why, arena)
+    exe: = child.exe
     alone: = harness.run(U8[][]::{ exe })
     if alone.out.find_str("child=none").is_none()
         throw run_case.broke("an ordinary build's executable should return none", alone.out, arena)

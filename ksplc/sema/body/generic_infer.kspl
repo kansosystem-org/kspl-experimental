@@ -197,9 +197,7 @@ priv fn bind_path(ctx: Sema_ctx$@, bindings: Bindings$@, path: Ast_node$@, arg_i
                 own_params.push(gp)
     mask: = ctx.env.variance_masks.get(fqn).unwrap_or(0)
     $pos: Sz = 0
-    for w in written.args.children
-        if w.kind_id == .k_literal || w.kind_id == .k_keyword || w.kind_id == .k_empty
-            continue
+    for w in base_ast_ext.Type_arg_cursor(written.args)
         if pos >= args.len
             return
         if pos < own_params.len && own_params.get(pos).is_const_gen_param()

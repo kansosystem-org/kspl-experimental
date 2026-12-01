@@ -12,6 +12,7 @@ import http from "http";
 import net from "net";
 import path from "path";
 import { verdict, wait, waitFor } from "../../ksmd/tests/browser/drive.mjs";
+import { sectionTimes } from "../../ksmd/tests/browser/times.mjs";
 import { freePort, place, standIn, standInProgram } from "./chat_support.mjs";
 
 const [launcherBuilt, work] = process.argv.slice(2);
@@ -319,6 +320,7 @@ async function main() {
 }
 
 main().then(() => {
+  sectionTimes();
   if (verdict.failed > 0) console.log(`RESULT: SOME FAILED (${verdict.failed})`);
   process.exit(verdict.failed === 0 ? 0 : 1);
 }, (e) => {

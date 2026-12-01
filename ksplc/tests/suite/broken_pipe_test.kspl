@@ -208,20 +208,13 @@ priv const SIGPIPE_BIT: U8[] = "1000" //< the mark for ignoring SIGPIPE (number 
 priv fn build(name: U8[], src: U8[], work: U8[], arena: Arena$@): U8[] //< it builds one probe
     //< If it cannot be built, it returns empty.
     s_path: = fs.join(work, arena.text().s("\{name\}.kspl").take(), arena)
-    gen: = fs.join(work, arena.text().s("\{name\}.c").take(), arena)
-    exe: = fs.join(work, arena.text().s("\{name\}.exe").take(), arena)
     io.write_file(s_path, src) catch
         verdict.check(arena.text().s("\{name\}: the source can be written").take(), false, s_path)
         return ""
-    c: = harness.ksplc(U8[][]::{ s_path, gen })
-    if !c.exited_with(0)
-        verdict.check(arena.text().s("\{name\}: it translates to C").take(), false, c.out)
-        return ""
-    b: = harness_build.build_exe(U8[][]::{ gen }, exe, U8[][]::{ "-std=c99", "-O0", "-w" })
-    if !b.exited_with(0)
-        verdict.check(arena.text().s("\{name\}: it builds").take(), false, b.out)
-        return ""
-    return exe
+    p: = harness_build.build_program(s_path, work, name, U8[][]::{})
+    if p.exe.len == 0
+        verdict.check(arena.text().s("\{name\}: it builds").take(), false, p.why)
+    return p.exe
 
 priv fn check_dead_child(work: U8[], arena: Arena$@) //<
     //< Checks that writing to a peer that has ended does not crash

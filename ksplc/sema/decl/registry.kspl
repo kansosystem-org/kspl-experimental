@@ -84,7 +84,7 @@ impl Ast_node
             for m_node in r.children
                 // Caution: **Register a method with a default body the same way.** It is a
                 // `decl_fn` (decl_trait in `kspl.kspeg`), and if missed it is not in the vtable.
-                if m_node.kind_id == .k_decl_fn_proto || m_node.kind_id == .k_decl_fn
+                if m_node.is_fn_decl()
                     m_name_node: = m_node.find_child(.k_identifier)
                     if m_name_node != null
                         m_name: = m_name_node.text

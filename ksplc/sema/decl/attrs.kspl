@@ -321,7 +321,7 @@ priv fn check_linkage(decl: Ast_node$@, node: Ast_node$@, owner: Attr_owner, in_
     // **It cannot be written on a method.** A method's name is not unique without its type (`bump`
     // per type), so it cannot be the symbol as written; wrap it in a free function. C++ forbids
     // `extern` on a member function likewise.
-    if in_impl && (decl.kind_id == .k_decl_fn || decl.kind_id == .k_decl_fn_proto)
+    if in_impl && decl.is_fn_decl()
         ctx.clear_scratch()
             .s("'extern' cannot be written on a method. 'extern' keeps the name unmangled so C can \
                 call the function, or names C's. A method's name is not unique across types. Every \

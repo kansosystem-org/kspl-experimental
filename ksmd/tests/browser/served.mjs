@@ -10,6 +10,7 @@ import path from "path";
 import zlib from "zlib";
 import { CTRL, H, check, driver, verdict, waitFor } from "./drive.mjs";
 import { request, start } from "./kssrv.mjs";
+import { spent } from "./times.mjs";
 import { drafts } from "./drafts.mjs";
 import { losses } from "./losses.mjs";
 import { own } from "./own.mjs";
@@ -139,7 +140,13 @@ function snapshot(root) {
 // A new tab on the page, once it has opened what its address names. `script` runs in the page
 // before the page's own, as a browser's settings would take effect. **The tab starts blank**, so
 // what its policy refuses is recorded from the page's first load (`blocked` in `cdp.mjs`).
-async function tab(ctx, query = "", script = null) {
+// **The whole of it counts as the tab's opening** in the gate's seconds (`times.mjs`).
+function tab(ctx, query = "", script = null) {
+  return spent("tabs", () => ready(ctx, query, script));
+}
+
+// What `tab` does.
+async function ready(ctx, query, script) {
   const page = await ctx.browser.open("about:blank");
   if (script !== null) await page("Page.addScriptToEvaluateOnNewDocument", { source: script });
   await page("Page.navigate", { url: ctx.server.url(query) });
@@ -482,9 +489,7 @@ const SECTIONS = {
     await typeAtEnd(f, 1, " Crashed.");
     const lost = await f.js("ksmd.source()");
     await f.until("document.querySelector('.menubar .state').textContent.includes('draft')");
-    try {
-      await f.page("Page.crash", {});
-    } catch (_) { /* the tab is gone */ }
+    await ctx.browser.crashTab(f.page);
     await ctx.browser.closeTab(f.page).catch(() => {});
     await withTab(ctx, "?doc=top.ksmd", async (g) => {
       await choose(g, "Bring them back");

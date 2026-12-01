@@ -313,8 +313,7 @@ priv fn type_member(ctx: Sema_ctx$@, owner: At, part: U8[], next: At$@): Step //
     if decl == null
         return .unsure
     for ch in decl.children
-        if ch.kind_id != .k_struct_field && ch.kind_id != .k_enum_variant &&
-            ch.kind_id != .k_decl_fn_proto && ch.kind_id != .k_decl_fn
+        if ch.kind_id != .k_struct_field && ch.kind_id != .k_enum_variant && !ch.is_fn_decl()
             continue
         id: = ch.find_child(.k_identifier)
         if id != null && id.text.equals(part)

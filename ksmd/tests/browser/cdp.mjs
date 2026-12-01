@@ -6,12 +6,16 @@
 import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
+import { spent } from "./times.mjs";
 
 const CALL_LIMIT_MS = 20000;
 // **The first call waits for the browser to start, so it only stops a hang.** Under a full run's
 // load, Chromium in CI's image once took past the call limit to answer at all, and the gate failed
 // with no page check run. A browser that exits fails the call at once instead.
 const START_LIMIT_MS = 120000;
+// The calls that open or close a tab or load a page, whose time a gate reports apart (`times.mjs`).
+const TAB_CALLS = new Set(["Target.createTarget", "Target.attachToTarget", "Target.closeTarget",
+  "Page.navigate", "Page.reload"]);
 
 // Each message of a browser's log once, at its last place, with how often it came. A browser can
 // repeat one message every second (Chrome on Windows, where its updater refuses it), which would
@@ -81,6 +85,11 @@ export async function launch(binary, work) {
   const gone = new Promise((resolve) => child.on("exit", resolve));
 
   function send(method, params = {}, sessionId = undefined, limit = CALL_LIMIT_MS) {
+    return TAB_CALLS.has(method) ? spent("tabs", () => call(method, params, sessionId, limit)) :
+      call(method, params, sessionId, limit);
+  }
+
+  function call(method, params, sessionId, limit) {
     const id = next++;
     const message = { id, method, params };
     if (sessionId) message.sessionId = sessionId;
@@ -115,10 +124,14 @@ export async function launch(binary, work) {
     known.add(targetId);
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
     const page = (method, params) => send(method, params, sessionId);
+    page.sessionId = sessionId;
     // What went wrong in the page, kept so a check that fails can say why.
     page.errors = [];
     // The kind of each dialog the page opened, such as "beforeunload".
     page.dialogs = [];
+    // How many "beforeunload" dialogs were refused and have closed: each kept the page it stood on.
+    page.stays = 0;
+    let standing = "";
     listeners.push((m) => {
       if (m.sessionId === sessionId && m.method === "Runtime.exceptionThrown") {
         const d = m.params.exceptionDetails;
@@ -139,8 +152,13 @@ export async function launch(binary, work) {
       }
       if (m.sessionId === sessionId && m.method === "Page.javascriptDialogOpening") {
         page.dialogs.push(m.params.type);
+        standing = m.params.type;
         page("Page.handleJavaScriptDialog", answer === null ? { accept: false } :
           { accept: true, promptText: answer }).catch(() => {});
+      }
+      if (m.sessionId === sessionId && m.method === "Page.javascriptDialogClosed") {
+        if (standing === "beforeunload" && !m.params.result) page.stays += 1;
+        standing = "";
       }
     });
     await page("Page.enable");
@@ -201,34 +219,61 @@ export async function launch(binary, work) {
       chosen = paths;
     },
     // Opens a new tab on `url`.
-    async open(url) {
-      const made = await send("Target.createTarget", { url });
-      return attach(made.targetId);
+    open(url) {
+      return spent("tabs", async () => {
+        const made = await send("Target.createTarget", { url });
+        return attach(made.targetId);
+      });
     },
     // A tab a page opened by itself, not taken before, or null after `ms`.
-    async opened(ms = 5000) {
-      for (let waited = 0; waited < ms; waited += 50) {
-        const id = created.find((t) => !known.has(t));
-        if (id) return attach(id);
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      return null;
+    opened(ms = 5000) {
+      return spent("tabs", async () => {
+        for (let waited = 0; waited < ms; waited += 50) {
+          const id = created.find((t) => !known.has(t));
+          if (id) return attach(id);
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        return null;
+      });
     },
     // Closes a tab, as a person closes it, and returns once the browser says the tab is gone.
     // Caution: **Wait for `Target.targetDestroyed`, not for the close's answer.** The answer came
     // first, and the tab's Web Locks were still held then. On a slow Windows machine the next tab
     // offered no draft, as if the closed tab were still open.
-    async closeTab(p) {
+    closeTab(p) {
+      return spent("tabs", async () => {
+        let watch = null;
+        const destroyed = new Promise((resolve) => {
+          watch = (m) => {
+            if (m.method === "Target.targetDestroyed" && m.params.targetId === p.targetId) resolve();
+          };
+          listeners.push(watch);
+        });
+        try {
+          await send("Target.closeTarget", { targetId: p.targetId });
+          await Promise.race([destroyed, new Promise((r) => setTimeout(r, CALL_LIMIT_MS))]);
+        } finally {
+          listeners.splice(listeners.indexOf(watch), 1);
+        }
+      });
+    },
+    // Crashes a tab's page, and returns once the browser says that the page crashed.
+    // Caution: **Wait for the crash's event, not for the call's answer.** The page that would
+    // answer `Page.crash` is gone, so the answer never comes, and the call waits out its limit.
+    // The browser tells the tab's session (`Inspector.targetCrashed`) and every watcher of targets
+    // (`Target.targetCrashed`); either event ends the wait. Where a browser sends neither, the
+    // call's limit ends it.
+    async crashTab(p) {
       let watch = null;
-      const destroyed = new Promise((resolve) => {
+      const crashed = new Promise((resolve) => {
         watch = (m) => {
-          if (m.method === "Target.targetDestroyed" && m.params.targetId === p.targetId) resolve();
+          if ((m.method === "Inspector.targetCrashed" && m.sessionId === p.sessionId) ||
+            (m.method === "Target.targetCrashed" && m.params.targetId === p.targetId)) resolve();
         };
         listeners.push(watch);
       });
       try {
-        await send("Target.closeTarget", { targetId: p.targetId });
-        await Promise.race([destroyed, new Promise((r) => setTimeout(r, CALL_LIMIT_MS))]);
+        await Promise.race([crashed, p("Page.crash", {}).catch(() => {})]);
       } finally {
         listeners.splice(listeners.indexOf(watch), 1);
       }

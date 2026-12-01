@@ -211,6 +211,12 @@ export function drafts({ tab, withTab, idle, said, noticed, choose, typeAtEnd, s
       try {
         for (let k = 0; k < 6; k++) tabs.push(await tab(ctx, "?doc=top.ksmd"));
         const d = tabs[0];
+        // **The first tab is brought to the front, as a person does before typing in it.** The
+        // tab opened last stands in front. A tab out of sight draws no frames, so each key's wait
+        // for a quiet page would run to its cap (`quiet` in `drive.mjs`).
+        await d.page("Page.bringToFront", {});
+        await d.until("document.visibilityState === 'visible'");
+        await idle(d);
         await typeAtEnd(d, 1, " Six.");
         await d.press("s", CTRL);
         await idle(d);

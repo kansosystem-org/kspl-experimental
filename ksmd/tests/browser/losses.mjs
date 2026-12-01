@@ -27,8 +27,8 @@ export function losses({ withTab, idle, said, noticed, choose, typeAtEnd, openIn
   const held = (d) => d.until("document.querySelector('.menubar .state').textContent.includes('draft')");
   const state = (d) => d.js("document.querySelector('.menubar .state').textContent");
   const docName = (d) => d.js("document.querySelector('.menubar .doc-name').textContent");
-  // Reloads the page, and waits for the new one, unless a dialog kept the old one.
-  const reload = (d) => d.reload("document.documentElement.dataset.files === 'ready'", 3000);
+  // Reloads the page, and waits for the new one, or for the dialog that kept the old one.
+  const reload = (d) => d.reload("document.documentElement.dataset.files === 'ready'");
   const focus = async (d) => {
     await d.js("window.dispatchEvent(new Event('focus'))");
     await idle(d);

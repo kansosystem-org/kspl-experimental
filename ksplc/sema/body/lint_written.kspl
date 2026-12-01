@@ -131,8 +131,7 @@ impl Ast_node
         if r == null || r.kind_id == .k_decl_import
             return
         $inner: = shadows
-        if r.kind_id == .k_decl_fn || r.kind_id == .k_decl_fn_proto ||
-            r.kind_id == .k_expr_fn_lit
+        if r.is_fn_decl() || r.kind_id == .k_expr_fn_lit
             lint_arena_defaults(ctx, r)
             lint_one_letter_params(ctx, r, in_type)
             inner = List<|U8[]|>.create(base_core.arena)

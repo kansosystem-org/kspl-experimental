@@ -371,6 +371,12 @@ struct P
 fn main()
   p: = P::{ .x = 1 }
   q: = p.nonexistent
+// ==== case size_literal_names_its_target
+//< A `Sz` literal past 32 bits is refused, and the message says whose range it names
+//< `Sz` is 64 bits wide on this machine, so the plain range would read as wrong.
+// EXPECT: literal '5000000000' is out of range for type 'Sz', which holds -2147483648 to 2147483647 on a 32-bit target. A 64-bit target holds more
+fn main()
+  wide: Sz = 5000000000
 // ==== case untyped_literal_bounds
 //< Checks that an integer literal whose type is not yet decided fits the type actually computed
 //< **At the literal's position it cannot be checked**: the default I32 and a later wider type look

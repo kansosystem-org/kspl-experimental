@@ -21,6 +21,7 @@ import { accessible, planted } from "../../ksmd/tests/browser/axe.mjs";
 import { launch } from "../../ksmd/tests/browser/cdp.mjs";
 import { SHIFT, driver, verdict, wait, waitFor } from "../../ksmd/tests/browser/drive.mjs";
 import { markupRunsNothing, policyListsItsScripts } from "../../ksmd/tests/browser/policy.mjs";
+import { sectionTimes } from "../../ksmd/tests/browser/times.mjs";
 import { place, standIn } from "./chat_support.mjs";
 
 const [browserBin, opener, work, pageFile] = process.argv.slice(2);
@@ -749,6 +750,7 @@ async function main() {
 }
 
 main().then(() => {
+  sectionTimes();
   console.log(verdict.failed === 0 ? "RESULT: ALL PASS" : `RESULT: SOME FAILED (${verdict.failed})`);
   process.exit(verdict.failed === 0 ? 0 : 1);
 }, (e) => {

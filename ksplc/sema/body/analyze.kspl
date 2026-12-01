@@ -11,7 +11,7 @@ import "ksplc/base/ast_spell" as base_ast_spell
 import "ksplc/base/core" as base_core
 import "ksplc/base/diag" as base_diag
 import "ksplc/base/locate" as base_locate
-import "ksplc/sema/decl/resolve" as _sema_decl_resolve // `resolve_type_in_own_file`
+import "ksplc/sema/decl/resolve" as _sema_decl_resolve // `resolve_type`
 import "ksplc/sema/flow/release" as sema_flow_release
 import "ksplc/sema/flow/track" as sema_flow_track
 import "ksplc/sema/session/ctx" { Sema_ctx }
@@ -209,7 +209,7 @@ impl Sema_ctx
                     t: = p.get_decl_type_node()
                     $id: = I32::sema_type_env.Builtin_type_id.unknown
                     if t != null
-                        id = t.resolve_type_in_own_file(r) catch id
+                        id = t.resolve_type(r) catch id
                     r.spell_c_type(id, n, canonical@, shown@)
                     n += 1
             if variadic

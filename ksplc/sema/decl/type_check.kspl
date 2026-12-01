@@ -348,9 +348,7 @@ impl Ast_node
             //< here too, once. An argument standing for a value is not read as a type.
         params: = tmpl.find_child(.k_type_gen_params) if tmpl != null else null
         $pos: Sz = 0
-        for arg in r.children
-            if arg.kind_id == .k_literal || arg.kind_id == .k_keyword || arg.kind_id == .k_empty
-                continue
+        for arg in base_ast_ext.Type_arg_cursor(r)
             own: = sema_decl_name.gen_param_named(gen_params, arg.bare_written_name())
                 .unwrap_or(null)
             param: = params.gen_param_at(pos)

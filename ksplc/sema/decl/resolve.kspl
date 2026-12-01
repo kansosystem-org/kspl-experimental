@@ -387,7 +387,7 @@ impl Ast_node
         // method `put` would resolve to the prelude's `std.lang.put`, and the editor would show
         // that.
         $own_name: Ast_node$@ = null
-        if r.kind_id == .k_decl_fn || r.kind_id == .k_decl_fn_proto
+        if r.is_fn_decl()
             own_name = r.find_child(.k_identifier)
         // **Nor is a call to itself a use** (`mark_used`): its body is walked as the function's.
         saved_decl: = ctx.fn_ctx.decl
@@ -457,26 +457,17 @@ impl Ast_node
             if t_node != null
                 item.type_id = t_node.resolve_type(ctx)!
 
-    fn resolve_type_in_own_file(r: Ast_node$@, ctx: Sema_ctx$@): I32!Sema_error //<
-        //< r's type, resolved in the file r is written in, whose import aliases its names use
-        //< A template's or a declaration's parameter is read where it is declared, not at the call.
-        old_file: = ctx.file_name
-        if r.loc.file().len > 0
-            ctx.set_current_file(ctx.names_file(r))
-        id: = r.resolve_type(ctx) catch e
-            ctx.set_current_file(old_file)
-            throw e
-        ctx.set_current_file(old_file)
-        return id
-
     fn resolve_type(r: Ast_node$@, ctx: Sema_ctx$@): I32!Sema_error
         if r == null
             return 0
         if r.type_id != 0
             return r.type_id
-        // **A copied default body's type is read in the file it is written in**: the trait's, or
-        // the impl's for a type argument written into the copy.
-        prev_file: = ctx.enter_written_file(r)
+        // **A type is read in the file it is written in**, whose import aliases its names use: a
+        // template's or a declaration's parameter where it is declared, not at the call. For a
+        // copied default body that is the trait's file, or the impl's for a type argument written
+        // into the copy (`names_file`).
+        prev_file: = ctx.file_name
+        ctx.set_current_file(ctx.names_file(r))
         defer ctx.set_current_file(prev_file)
 
         if r.kind_id == .k_type_arg && r.children.len > 0
@@ -539,9 +530,7 @@ impl Ast_node
         unknown: = I32::sema_type_env.Builtin_type_id.unknown
         params: = decl.find_child(.k_type_gen_params) if decl != null else null
         $pos: Sz = 0
-        for arg in r.children
-            if arg.kind_id == .k_literal || arg.kind_id == .k_keyword || arg.kind_id == .k_empty
-                continue
+        for arg in base_ast_ext.Type_arg_cursor(r)
             // An impl's argument written into a copied default body is read in the impl's file.
             prev_file: = ctx.enter_written_file(arg)
             defer ctx.set_current_file(prev_file)
@@ -787,13 +776,10 @@ fn own_fn_type_id(decl: Ast_node$@, ctx: Sema_ctx$@): I32!Sema_error //<
     //< The parameters' types use the declaring file's import aliases, so they resolve there, or
     //< they read as undefined. A method's receiver is its first parameter, as written.
     old_file: = ctx.file_name
+    defer ctx.set_current_file(old_file)
     if decl.loc.file().len > 0
         ctx.set_current_file(ctx.names_file(decl))
-    type_id: = fn_signature_type_id(decl, ctx) catch e
-        ctx.set_current_file(old_file)
-        throw e
-    ctx.set_current_file(old_file)
-    return type_id
+    return fn_signature_type_id(decl, ctx)!
 
 priv fn apply_type_postfixes(ctx: Sema_ctx$@, base_tid: I32, type_node: Ast_node@): I32!Sema_error
     $current_tid: = base_tid

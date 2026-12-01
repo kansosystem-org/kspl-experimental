@@ -185,9 +185,8 @@ pub const GATES: Gate[_] = ::{
         .shard = .linux_race, .macos = false, .stops = false, .early = false,
         .fails = "lib/ksos/Makefile#test-ksos-cap" },
     // ksmd's page in Chromium, driven by real input events (`ksmd/tests/browser/main.mjs`).
-    // **The browser gates run in job a, on Linux and on Windows**: it is the shorter job on both
-    // without them. They stay together there, so the server and the page are built once. Windows
-    // runs them in the Chrome its runner image installs; macOS does not, as its minute costs ten.
+    // **The browser gates run on Linux and on Windows.** Windows runs them in the Chrome its
+    // runner image installs; macOS does not, as its minute costs ten.
     // **In job b, while `test-ksagent-chat` stays in job a**: the two browser gates were job a's
     // longest after its suites, and job a ended minutes after job b on both platforms.
     Gate::{ .log = "ksmd_browser", .args = "test-ksmd-browser", .par = .serial, .verdict = true,

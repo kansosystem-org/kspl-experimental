@@ -458,7 +458,7 @@ impl Sema_ctx
         t_node: = param_node.get_decl_type_node()
         if t_node == null
             return fallback_id
-        resolved: = t_node.resolve_type_in_own_file(r) catch 0
+        resolved: = t_node.resolve_type(r) catch 0
         if resolved != 0 && !sema_type_env.is_unknown(resolved)
             return resolved
         return t_node.type_id if t_node.type_id != 0 else fallback_id

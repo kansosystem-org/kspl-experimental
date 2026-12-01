@@ -10,12 +10,23 @@
 // disk, a server gone), or the page's own event (`resize`). A fixed time is right only where a
 // check proves that something does not happen, or holds back a step on purpose to make a race; say
 // which beside it.
+import { checked, section, spent } from "./times.mjs";
 
 // The one place that builds a verdict's line: marker, section, then what was confirmed or skipped.
+// **Naming a section starts its clock, and each check is counted to it** (`times.mjs`), so a gate
+// can say what each section costs. Neither changes a line here or a verdict.
+let part = "";
 export const verdict = {
-  part: "",
+  get part() {
+    return part;
+  },
+  set part(name) {
+    part = name;
+    section(name);
+  },
   failed: 0,
   check(ok, what, detail = "") {
+    checked();
     const head = `${ok ? "pass" : "FAIL"} ${this.part}: ${what}`;
     console.log(ok || detail === "" ? head : `${head}: ${detail}`);
     if (!ok) this.failed += 1;
@@ -60,18 +71,20 @@ export const SHIFT = 8;
 export const ALT = 1;
 
 // Resolves after `ms` milliseconds. Only where the header above allows a fixed time.
-export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export const wait = (ms) => spent("wait", () => new Promise((r) => setTimeout(r, ms)));
 
 // Waits until `holds()` is true, checked in Node, up to `ms`, and answers whether it came true:
 // a file on disk, a server that stopped, a value read through a tab. A condition the page alone
 // can check is `until` in `driver`.
-export async function waitFor(holds, ms = 10000) {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await holds()) return true;
-    if (Date.now() >= end) return false;
-    await wait(50);
-  }
+export function waitFor(holds, ms = 10000) {
+  return spent("wait", async () => {
+    const end = Date.now() + ms;
+    for (;;) {
+      if (await holds()) return true;
+      if (Date.now() >= end) return false;
+      await wait(50);
+    }
+  });
 }
 
 export function driver(page) {
@@ -87,19 +100,19 @@ export function driver(page) {
   // Lets the page run what a step queued, 20 ms. Caution: **Do not use it to wait for a result**
   // (the rule is at the top of this file). It suits a check that nothing changed, and a pause
   // before the next step that waits for its own state.
-  const settle = () => js("new Promise((r) => setTimeout(r, 20))");
+  const settle = () => spent("wait", () => js("new Promise((r) => setTimeout(r, 20))"));
 
   // Waits until the page has drawn `n` frames, for a step it takes on the next frame.
-  const frames = (n = 2) => js(`new Promise((r) => { let left = ${n}; ` +
-    "const next = () => (--left === 0 ? r(true) : requestAnimationFrame(next)); requestAnimationFrame(next); })");
+  const frames = (n = 2) => spent("wait", () => js(`new Promise((r) => { let left = ${n}; ` +
+    "const next = () => (--left === 0 ? r(true) : requestAnimationFrame(next)); requestAnimationFrame(next); })"));
 
   // Waits until the page has run what an action queued, and what that queued in turn: the events
   // the browser fires with a frame (scroll, resize, selectionchange), then work put off to a frame
   // or to a zero timer, twice over. Each action below ends with it.
   // A page between two documents answers at once. One that draws no frames, such as a tab out of
   // sight, answers after 1 s.
-  const quiet = () => js("new Promise((done) => { setTimeout(done, 1000); " +
-    "requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))); })").catch(() => undefined);
+  const quiet = () => spent("quiet", () => js("new Promise((done) => { setTimeout(done, 1000); " +
+    "requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))); })").catch(() => undefined));
 
   // The window's size before the first change, which `resize()` gives back.
   let own = null;
@@ -134,21 +147,34 @@ export function driver(page) {
 
   // Waits until an expression holds, up to `ms`; a page still loading counts as not holding. A
   // condition checked in Node is `waitFor`.
-  async function until(expression, ms = 10000) {
-    for (let waited = 0; waited < ms; waited += 50) {
-      try {
-        if (await js(expression) === true) return true;
-      } catch (_) { /* the page is between two documents */ }
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    return false;
+  function until(expression, ms = 10000) {
+    return spent("wait", async () => {
+      for (let waited = 0; waited < ms; waited += 50) {
+        try {
+          if (await js(expression) === true) return true;
+        } catch (_) { /* the page is between two documents */ }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return false;
+    });
   }
 
-  // Loads the page again, as a key would, and waits until `ready` holds on the new page. A dialog
-  // that keeps the old page open makes it wait out `ms`, and answer false.
-  async function reload(ready, ms = 10000) {
-    await js("window.left = true; location.reload()");
-    return until(`!window.left && ${ready}`, ms);
+  // Loads the page again, as a key would, and waits until `ready` holds on the new page, up to `ms`.
+  // **A dialog that keeps the old page open ends the wait with false**, once the browser says that
+  // the dialog was refused and has closed (`stays` in `cdp.mjs`): no new page comes after that.
+  function reload(ready, ms = 10000) {
+    return spent("tabs", async () => {
+      const stays = page.stays;
+      await js("window.left = true; location.reload()");
+      for (let waited = 0; waited < ms; waited += 50) {
+        if (page.stays > stays) return false;
+        try {
+          if (await js(`!window.left && ${ready}`) === true) return true;
+        } catch (_) { /* the page is between two documents */ }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return false;
+    });
   }
 
   // One key, down and up, with no wait after: `press` and `type` add it.

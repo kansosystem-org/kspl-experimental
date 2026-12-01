@@ -209,14 +209,8 @@ fn build_probe(work: U8[], arena: Arena$@): U8[] //<
     fs.write_tree(work, U8[][]::{ "cc_probe.kspl" }, U8[][]::{ run_progs.CC_PROBE_SRC }, arena)
         catch
             return ""
-    gen: = fs.join(work, "cc_probe.c", arena)
     src: = fs.join(work, "cc_probe.kspl", arena)
-    g: = harness.run_in(harness.ksplc_argv(U8[][]::{ src, gen }), work)
-    if !g.exited_with(0)
-        return ""
-    exe: = fs.join(work, "cc_probe.exe", arena)
-    b: = harness_build.build_exe(U8[][]::{ gen }, exe, U8[][]::harness_build.DEFAULT_CFLAGS)
-    return "" if !b.exited_with(0) else exe
+    return harness_build.build_program(src, work, "cc_probe", U8[][]::{}, false, work).exe
 
 struct Seen //< what the record shows, read one line at a time, counting only the `ARG:` lines
     absolute: U8[] //< The first absolute path found (empty where there is none)

@@ -336,9 +336,7 @@ fn resolves_to_named_fn(left: Ast_node$@): Bool //<
         m: = left.get_postfix_member()
         if m != null && m.def_node != null
             def = m.def_node
-    if def == null
-        return false
-    return def.kind_id == .k_decl_fn || def.kind_id == .k_decl_fn_proto
+    return def.is_fn_decl()
 
 priv fn is_indirect_fn_ptr_call(ctx: Sema_ctx$@, left: Ast_node$@, target_id: I32): Bool //<
     //< Whether this call is an indirect call through a function pointer **value**

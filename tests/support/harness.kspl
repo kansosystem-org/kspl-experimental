@@ -121,7 +121,7 @@ fn make(args: U8[][]): verdict.Run_out //< runs `make` once (`make_argv`)
 
 fn make_argv(args: U8[][]): U8[][] //<
     //< The argv that runs `make` with these arguments, for one run or for a `subproc.Job`
-    //< **Do not let it rebuild stage1 (`-o`)**: under `make -j test-ci` another suite may be
+    //< **Do not let it rebuild stage1 (`-o`)**: under `make -j test-suites` another suite may be
     //< running it, and on Windows a running exe cannot be replaced. **Do not call `make` by name
     //< (`KANSO_MAKE`)**: PATH may give a different make.
     arena: = ksplc_harness.arena()

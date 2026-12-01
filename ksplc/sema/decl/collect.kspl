@@ -295,7 +295,7 @@ priv fn resolve_ret_type_or_void(type_node: Ast_node$@, ctx: Sema_ctx$@): I32!Se
     // In the file whose names it uses: for a trait's default method copied into an impl, the
     // trait's.
     if type_node != null
-        return type_node.resolve_type_in_own_file(ctx)!
+        return type_node.resolve_type(ctx)!
     return I32::sema_type_env.Builtin_type_id.void_type
 
 impl Sema_ctx

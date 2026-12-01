@@ -16,6 +16,7 @@
 // Served by the local server, the same page opens and saves files: `served.mjs`.
 // Usage: node tests/browser/main.mjs <chromium> <ksmd.html> <work folder> [<kssrv>]
 // (`make test-browser`). Without a kssrv, the served sections are reported as skipped.
+// Before the verdict it prints what each section cost in seconds (`times.mjs`).
 import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
@@ -36,6 +37,7 @@ import { formulaBar } from "./bar.mjs";
 import { keyboard } from "./keyboard.mjs";
 import { hostile } from "./hostile.mjs";
 import { policyListsItsScripts } from "./policy.mjs";
+import { sectionTimes } from "./times.mjs";
 import { SPEC, written } from "../../port/web/reference.mjs";
 
 const [binary, pageFile, work, kssrv, builder] = process.argv.slice(2);
@@ -838,5 +840,6 @@ try {
 } finally {
   await browser.close();
 }
+sectionTimes();
 console.log(verdict.failed === 0 ? "RESULT: ALL PASS" : `RESULT: SOME FAILED (${verdict.failed})`);
 process.exit(verdict.failed === 0 ? 0 : 1);

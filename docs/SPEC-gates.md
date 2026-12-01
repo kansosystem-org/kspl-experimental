@@ -61,6 +61,26 @@ Caution: **When adding a gate, make it print one line in this notation.** A nota
 
 **The log's tail lists the gates that ran and the seconds each took** (`gate seconds:` is the total), read from `out/log/ci/` itself. A gate that passed on an expected SKIP stays `PASS`, with the count of its `SKIP` lines beside it. Examples are `test-ksos-link` off Linux, and `test-ship`'s run under Wine on Linux.
 
+**A browser gate's log lists its sections' seconds before its verdict.** `test-ksmd-browser` and both halves of `test-ksagent-chat` print their fifteen slowest sections, then a total (`sectionTimes` in `ksmd/tests/browser/times.mjs`):
+
+```
+# section seconds, slowest first (the 15 slowest of 187; tabs, wait and quiet are parts of a section's seconds, and rest is what is left):
+#     20.4s    11 checks  tabs   0.4  wait  19.8  quiet   0.2  rest   0.1  served watched
+#      8.9s     1 checks  tabs   2.1  wait   1.0  quiet   5.7  rest   0.0  served manyTabs
+# section wall total: 229.0s, 1516 checks in 187 sections (tabs 37.2s, wait 75.1s, quiet 67.9s)
+```
+
+| Column | The seconds of |
+| :-- | :-- |
+| `tabs` | A tab opened or closed, a page loaded, and the browser's start |
+| `wait` | A wait for a state of the page, or for a time |
+| `quiet` | The wait after each key or press, until the page is quiet |
+| `rest` | What is left: the other calls to the page, the work in Node, and a wait a section wrote by hand |
+
+* **Each line starts with `#`**, so no reader takes one for a verdict.
+* **Every section is in a file under `out/log/suite/`**, beside the suites' times: `ksmd-browser-sections.times`, `ksagent-chat-launch-sections.times` and `ksagent-chat-page-sections.times`. The workflow uploads them with the gates' logs.
+* **The seconds decide nothing.** They are recorded so that a section's cost is judged on a number ("No fixed time bound in a test").
+
 **A round with a fallen gate ends with `# why it failed:`**: each cause on a line opening with the gate's name, then the path of its log. The causes come from the gate's log (`causes` in `tools/ci_gates.kspl`), in this order, each once, up to `CAUSES_SHOWN`:
 
 | A line of the log that | Is shown |
@@ -214,7 +234,7 @@ The last catches a demo whose checks were never reached, such as a kernel bug th
 | kstls's own tests (the OpenSSL binding, from a copy by `test-extract`) | ✅ | ➖(note 2) | ✅(note 18) |
 | perf-log (peak memory, the tree types' sizes, and counted instructions of the compiler, a program, kssrv and the language server, judged by `perf_guard`) | ✅ | ➖(note 16) | ➖(note 16) |
 | test-race (no data race that the tests reach, under ThreadSanitizer) | ✅ | ➖(note 2) | ➖(note 17) |
-| test-sanitize (the tests of ksplc, std, ksmd, ksagent, kssrv, ksai, ksdb, ksos, kspeg and kstls are clean under the memory and undefined-behaviour sanitizers) | ✅ | ➖(note 29) | ➖(note 29) |
+| test-sanitize (the packages' tests are clean under the memory and undefined-behaviour sanitizers) | ✅ | ➖(note 29) | ➖(note 29) |
 | test-holes (each known way to break memory or threads keeps its verdict today) | ✅ | ➖(note 34) | ➖(note 34) |
 
 **The compiler's own suites run from copies.** On Linux and ucrt64, the two compiler extraction shares copy ksplc's folder alone, rebuild the compiler there, and split `SUITES` in `ksplc/Makefile` between them. The core share also runs the copy's unit tests and fuzzing. It checks that the copy does not build without its `ksplc.cfg`. macOS runs the suites its column marks from the repository.
@@ -230,7 +250,7 @@ The last catches a demo whose checks were never reached, such as a kernel bug th
 | `test-ksos-link` (note 6) | The `arm-none-eabi` toolchain | `KSOS_REQUIRE_ARM` | That ksos's bare-metal demos link (on Linux, the RP2040 ones), and that each window function sits in RAM. It prints `SKIPPED (no ARM toolchain)`, as on ucrt64 |
 | `test-ksmd-browser` (note 31) and `test-ksagent-chat` (note 33) | A Chromium: the image's pinned amd64 build, or one on `PATH` that is not a snap. Windows takes Chrome from its usual folders. Both take the one `ksmd/Makefile` finds | `KSMD_REQUIRE_BROWSER`, for either gate run alone too. CI's Windows job sets it as well | ksmd's editing page in a browser, served by `kssrv --local`, and ksagent's chat page. Each prints `SKIPPED (no browser - see docs/SPEC-gates.md)` |
 | `test-race` (note 17) and `test-holes` (note 34) | Clang's ThreadSanitizer runtime | `KANSO_REQUIRE_TSAN` | Data races that the tests of the programs that start threads reach. Windows has no ThreadSanitizer, so ucrt64 does not run it |
-| `test-sanitize` (note 29) and `test-holes` (note 34) | Clang's address, leak and undefined-behaviour sanitizer runtimes (`libclang-rt-<version>-dev`) | `KANSO_REQUIRE_ASAN` | Memory errors and undefined behaviour in the tests of ksplc, std, ksmd, ksagent, kssrv, ksai, ksdb, ksos, kspeg and kstls. ucrt64's clang holds no address sanitizer |
+| `test-sanitize` (note 29) and `test-holes` (note 34) | Clang's address, leak and undefined-behaviour sanitizer runtimes (`libclang-rt-<version>-dev`) | `KANSO_REQUIRE_ASAN` | Memory errors and undefined behaviour in the packages' tests. ucrt64's clang holds no address sanitizer |
 | The fuzzers of std, kssrv, ksai, ksos, ksmd, kspeg, ksdb and kstls, in `test-extract` (note 21) | Clang's address sanitizer runtime | `KANSO_REQUIRE_ASAN` | A read past the end, since the fuzzing runs on a plain build, as on ucrt64 |
 | `test-c-warnings`, `test-equiv` and `test-random-equiv` | Both gcc and clang: each warns about code the other passes, and fills in what C leaves open its own way | `KANSO_REQUIRE_BOTH_CC` | The generated C under the missing family: its warnings, and that it means the same. The windows-ucrt64 runner installs clang alone |
 | kstls's own tests, in `test-extract` and `test-race` (note 18), and its fuzzer, in `test-extract` | OpenSSL (`libssl-dev`) | `KSTLS_REQUIRE_LIBS` | The binding, linked and run, as on macOS. kssrv and ksagent do not build at all without it |
@@ -303,7 +323,7 @@ The suite a note names says what it checks in its opening comment; a note adds w
 * **note 27**: `make debug` runs the tests of every package but kssrv, kstls and ksagent in one program. Those three link OpenSSL, so they run only as their package's own `make test`. Linux and Windows run every package's own `make test` from a copy (`test-extract`), which also proves it stands alone. So there `make debug-tools` runs only `tools/`, which has no `Makefile`. macOS runs `make debug` instead, leaving kssrv's, kstls's and ksagent's tests unrun.
   * **Windows leaves `debug-tools` out**: `make LLVM=1 debug` runs the same tests of `tools/` there, against the same Windows calls. Only the backend differs, and the C backend is checked on Windows on every package's copy. Linux runs `debug-tools` alone (note 28).
 * **note 28**: **Linux leaves `make LLVM=1 debug` out.** There `test-sanitize` builds every package's tests through LLVM, kssrv's, kstls's and ksagent's included (note 29). Only `tools/` is left, whose tests `debug-tools` runs on the C backend. `make ci` on Linux leaves it out too.
-* **note 29**: `test-sanitize` builds the tests of ksplc, std, ksmd, ksagent, kssrv, ksai, ksdb, ksos, kspeg and kstls with clang's address, leak and undefined-behaviour sanitizers (`tests/suite/sanitize_test.kspl`). kssrv's tests start a server built the same way. In this build, std frees or marks the memory that a container or an arena leaves. A test that reads through a stale view is then reported. ucrt64's clang holds no address sanitizer. macOS's runtime has no leak sanitizer on Apple silicon, and refuses to start when asked for one. So the suite says `SKIP` on both.
+* **note 29**: `test-sanitize` builds the tests of every package in `PKG_TESTS` (`tests/suite/sanitize_test.kspl`) with clang's address, leak and undefined-behaviour sanitizers. kssrv's tests start a server built the same way. In this build, std frees or marks the memory that a container or an arena leaves. A test that reads through a stale view is then reported. ucrt64's clang holds no address sanitizer. macOS's runtime has no leak sanitizer on Apple silicon, and refuses to start when asked for one. So the suite says `SKIP` on both.
 * **note 31**: `test-ksmd-browser` drives ksmd's editing page in a headless Chromium (`ksmd/tests/browser/main.mjs`), then serves it with `kssrv --local` (`ksmd/tests/browser/served.mjs`).
   * **axe-core, an automated accessibility checker, runs inside the page** in a few states (`ksmd/tests/browser/axe.mjs`). Any violation fails the gate, naming the rule and the element.
     * **The checker is bundled** (`ksmd/tests/browser/axe.min.js`, listed in [`../THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md)), so Linux and Windows run the same bytes with no download and no npm. Its SHA-256 is checked before it runs.
@@ -350,6 +370,7 @@ The suite a note names says what it checks in its opening comment; a note adds w
 * **A budget that the check is not about cannot decide it.** A handshake's time budget in a test of which error comes back is set far past any run.
 * **A wait's own cap is no verdict**: a `for` that polls until a deadline may stop there, and the check is on what arrived.
 * **Time itself is the perf gate's** (`perf-log`), which records it and judges memory and counted instructions instead.
+* **A gate may record a time and print it**, as a browser gate does for each section ("How a run is read"). Such a time is compared with nothing.
 
 `make test-conventions` refuses a test source that compares an elapsed time with a constant (`tests/support/conventions_gates.kspl`). **It follows names**: a value read from `sys.mono_us()` or `sys.wall_seconds()`, one subtracted from it, and a function that returns one. An upper bound on such a time is refused against a constant or against another time. An `if` on such a time is refused either way, since either branch can fail the test. Its list of exceptions (`time_allowed`) holds three files, each with its reason; an exception that no longer bounds a time fails too. The check reads literal text, so an elapsed time it cannot follow is still under the rule.
 

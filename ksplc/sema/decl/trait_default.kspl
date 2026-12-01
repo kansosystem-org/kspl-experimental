@@ -71,8 +71,7 @@ impl Sema_ctx
                 made: = child.clone()
                 kept: = base_ast.new_ast_node_list()
                 for part in made.children
-                    if part.kind_id != .k_decl_fn && part.kind_id != .k_decl_fn_proto &&
-                        !is_trait_path(part)
+                    if !part.is_fn_decl() && !is_trait_path(part)
                         kept.push(part)
                 made.children = kept
                 made.add_child(t_node.clone())
@@ -160,7 +159,7 @@ impl Sema_ctx
         if others == null
             return
         for m in decl.children
-            if m.kind_id != .k_decl_fn && m.kind_id != .k_decl_fn_proto
+            if !m.is_fn_decl()
                 continue
             name: = m.get_decl_id_text()
             if name.len == 0 || impl_defines(impl_node, name)
@@ -340,7 +339,7 @@ priv fn listed_traits(impl_node: Ast_node$@): List<|Ast_node$@|> //<
 fn declares_methods(decl: Ast_node@): Bool //<
     //< Whether that trait declares any method; a trait that declares none marks a type's property
     for m in decl.children
-        if m.kind_id == .k_decl_fn || m.kind_id == .k_decl_fn_proto
+        if m.is_fn_decl()
             return true
     return false
 
@@ -358,7 +357,7 @@ priv fn method_named(impl_node: Ast_node$@, name: U8[]): Ast_node$@? //<
 priv fn find_trait_method(trait_decl: Ast_node$@, name: U8[]): Ast_node$@? //<
     //< Finds, in the trait's declaration, the declaration of the method with that name
     for m in trait_decl.children
-        if m.kind_id != .k_decl_fn && m.kind_id != .k_decl_fn_proto
+        if !m.is_fn_decl()
             continue
         if m.get_decl_id_text().equals(name)
             return .some(m)
@@ -398,9 +397,7 @@ priv fn written_arg(params: Ast_node$@, args: Ast_node$@, at: Ast_node$@): Ast_n
     if name.len == 0
         return .none
     $pos: Sz = 0
-    for arg in args.children
-        if arg.kind_id == .k_literal || arg.kind_id == .k_keyword || arg.kind_id == .k_empty
-            continue
+    for arg in base_ast_ext.Type_arg_cursor(args)
         p: = params.gen_param_at(pos)
         if p != null && p.gen_param_name().equals(name)
             return .some(arg)

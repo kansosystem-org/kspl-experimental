@@ -115,6 +115,18 @@ priv fn load_tokenizer(at: Paths, arena: Arena$@): ai_tokenizer.Tokenizer
 priv fn new_model(vocab: Sz, arena: Arena$@): ai_model.Mini_llama<|F32|>
     return ai_model.Mini_llama<|F32|>(vocab, DIM, HIDDEN, LAYERS, MAX_SEQ, arena)
 
+priv fn load_model(vocab: Sz, weights: U8[], arena: Arena$@): ai_model.Mini_llama<|F32|> //<
+    //< A model holding the weights `train` wrote; it ends the program where they cannot be used
+    //< **The weights point into the file read**, so it is read into `arena`, the model's own.
+    $model: = new_model(vocab, arena)
+    st: = ai_file.load_safetensors(weights, arena) catch
+        io.err().s("[error] cannot read \{weights\} (train writes it)\n")
+        sys.exit(1)
+    model.load_weights(st, arena) catch
+        io.err().s("[error] \{weights\} does not fit the model's shape\n")
+        sys.exit(1)
+    return model
+
 priv struct Encoded //< the corpus as token sequences, laid end to end
     tokens: List<|I32|>
     starts: List<|Sz|> //< where each sequence begins in `tokens`; the next one's start ends it
@@ -138,6 +150,15 @@ priv fn encode_corpus(corpus: U8[], at: Paths, ids: Fim_ids, keep: Arena$@): Enc
         for t in seq
             out.tokens.push(t)
     return out
+
+priv fn token_pairs(data: Encoded@, nth: Sz, inputs: List<|I32|>$@, targets: List<|I32|>$@) //<
+    //< Appends sequence nth of `data` as inputs and targets: each token's target is the next token
+    //< Both stay empty where the sequence holds fewer than two tokens.
+    from: = data.starts[nth]
+    to: = data.starts[nth + 1] if nth + 1 < data.starts.len else data.tokens.len
+    for $i: = from; i + 1 < to; i += 1
+        inputs.push(data.tokens[i])
+        targets.push(data.tokens[i + 1])
 
 priv struct Schedule //< how long `train` runs, and on how many threads
     steps: Sz //< how many times the weights move
@@ -201,16 +222,11 @@ priv fn train(corpus: U8[], at: Paths, plan: Schedule, updater: ai_optim.Updater
         batch.inputs = List<|List<|I32|>|>(work)
         batch.targets = List<|List<|I32|>|>(work)
         for _i in Range.asc(plan.batch)
-            k: = rng.below(n)
-            from: = data.starts[k]
-            to: = data.starts[k + 1] if k + 1 < n else data.tokens.len
-            if to - from < 2
-                continue
             $inputs: = List<|I32|>(work)
             $targets: = List<|I32|>(work)
-            for $i: = from; i + 1 < to; i += 1
-                inputs.push(data.tokens[i])
-                targets.push(data.tokens[i + 1])
+            token_pairs(data@, rng.below(n), inputs@, targets@)
+            if inputs.len == 0
+                continue
             batch.inputs.push(inputs)
             batch.targets.push(targets)
         count: = batch.inputs.len
@@ -256,14 +272,7 @@ priv fn held_out_loss(corpus: U8[], at: Paths, weights: U8[], most: Sz) //<
     defer model_arena: = Arena(64 * 1024 * 1024)
     base: = base_vocab(at)
     ids: = fim_ids(base)
-    $model: = new_model(base + FIM_MARKERS, model_arena)
-    // **The weights point into the file read**, so it lives as long as the model does.
-    st: = ai_file.load_safetensors(weights, model_arena) catch
-        io.err().s("[error] cannot read \{weights\} (train writes it)\n")
-        sys.exit(1)
-    model.load_weights(st, model_arena) catch
-        io.err().s("[error] \{weights\} does not fit the model's shape\n")
-        sys.exit(1)
+    $model: = load_model(base + FIM_MARKERS, weights, model_arena)
     data: = encode_corpus(corpus, at, ids, model_arena)
     defer work: = Arena(64 * 1024 * 1024)
     $whole: = 0.0
@@ -272,15 +281,11 @@ priv fn held_out_loss(corpus: U8[], at: Paths, weights: U8[], most: Sz) //<
     for k in Range.asc(data.starts.len)
         if count >= most
             break
-        from: = data.starts[k]
-        to: = data.starts[k + 1] if k + 1 < data.starts.len else data.tokens.len
-        if to - from < 2
-            continue
         $inputs: = List<|I32|>(work)
         $targets: = List<|I32|>(work)
-        for $i: = from; i + 1 < to; i += 1
-            inputs.push(data.tokens[i])
-            targets.push(data.tokens[i + 1])
+        token_pairs(data@, k, inputs@, targets@)
+        if inputs.len == 0
+            continue
         // The middle is what follows `[MID]`, its end marker included: where to stop is part of it.
         $at_mid: Sz = 0
         for inputs[at_mid] != ids.mid
@@ -329,14 +334,7 @@ priv fn complete(at: Paths, weights: U8[], in_path: U8[], out_path: U8[], sample
     base: = base_vocab(at)
     ids: = fim_ids(base)
     $tok: = load_tokenizer(at, model_arena)
-    $model: = new_model(base + FIM_MARKERS, model_arena)
-    // **The weights point into the file read**, so it lives as long as the model does.
-    st: = ai_file.load_safetensors(weights, model_arena) catch
-        io.err().s("[error] cannot read \{weights\} (train writes it)\n")
-        sys.exit(1)
-    model.load_weights(st, model_arena) catch
-        io.err().s("[error] \{weights\} does not fit the model's shape\n")
-        sys.exit(1)
+    $model: = load_model(base + FIM_MARKERS, weights, model_arena)
     holes: = oracle.load_jsonl(in_path, model_arena) catch
         io.err().s("[error] cannot read \{in_path\}\n")
         sys.exit(1)

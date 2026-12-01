@@ -331,20 +331,12 @@ fn peer_count(table: Conn_table@, peer: U8[]): Sz //<
 fn from_peer(connection: Conn@, peer: U8[]): Bool //< whether the connection comes from that address
     return U8[]::{ .ptr = connection.peer[0]@, .len = connection.peer_len }.equals(peer)
 
-fn queue_to_head( //< queues the answer to a HEAD: the head a GET would get, and no body
-    //< **A body is never sent after it**: the client reads the next answer where the head ends.
-    connection: Conn$@,
-    status: I32,
-    ctype: U8[],
-    length: Sz, //< the length the head names
-    keep: Bool,
-    allow: U8[] = "", //< a 405's `Allow`, as at `queue_response`
-)
-    head_only(connection, status, ctype, length, keep, allow, no_more(connection))
-
 priv fn head_only(connection: Conn$@, status: I32, ctype: U8[], length: Sz, keep: Bool,
     allow: U8[], more: http.Headers) //<
-        //< `queue_to_head` with `more`, the headers this one answer adds
+        //< Queues the answer to a HEAD: the head a GET would get, and no body
+        //< **A body is never sent after it**: the client reads the next answer where the head
+        //< ends. `length` is the length the head names, `allow` a 405's `Allow` as at
+        //< `queue_response`, and `more` the headers this one answer adds.
     head: = answer_head(connection, ctype, keep, allow, more)
     http.format_response_to_head(connection.outbuf@, status, head, length) catch _e
         unbuilt(connection)

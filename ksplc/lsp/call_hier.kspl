@@ -25,9 +25,7 @@ import "std/sys"
 priv fn is_fn_or_impl_decl(node: Ast_node$@): Bool //<
     //< Whether it is a function's or an impl's declaration node
     //< Such a node can be either end of a call hierarchy's edge.
-    return node != null &&
-        (node.kind_id == .k_decl_fn || node.kind_id == .k_decl_fn_proto ||
-        node.kind_id == .k_decl_impl)
+    return node != null && (node.is_fn_decl() || node.kind_id == .k_decl_impl)
 
 priv struct Call_hier_entry
     caller_def: Ast_node$@

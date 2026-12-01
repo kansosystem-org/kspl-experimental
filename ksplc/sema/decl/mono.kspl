@@ -248,8 +248,7 @@ impl Sema_ctx
             for m_node in inst_node.children
                 // A method with a default body is handled the same way (as in registry.kspl).
                 m_name_node: = m_node.find_child(.k_identifier)
-                if (m_node.kind_id == .k_decl_fn_proto || m_node.kind_id == .k_decl_fn) &&
-                    m_name_node != null
+                if m_node.is_fn_decl() && m_name_node != null
                     m_sym: = r.add_trait_method(m_node, m_name_node.text, trait_def, trait_vis)!
                     r.declare_inst_trait_method(arena_inst_name, m_sym)
         else if is_enum
@@ -678,7 +677,7 @@ impl Sema_ctx
             if sig_node != null
                 ret_type_node = sig_node.find_child(.k_type_expr)
         if ret_type_node != null
-            sym.type_id = ret_type_node.resolve_type_in_own_file(r) catch e
+            sym.type_id = ret_type_node.resolve_type(r) catch e
                 r.fn_ctx.impl_name = old_impl_name
                 throw e
         else

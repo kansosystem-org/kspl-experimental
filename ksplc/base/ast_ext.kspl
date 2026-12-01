@@ -107,6 +107,25 @@ impl Param_cursor: Iter<|Ast_node$@|>
                 return .some(p_node)
         return .none
 
+struct Type_arg_cursor //< a cursor that returns a `<|…|>`'s written arguments one at a time
+    //< Caution: **Do not copy this walk elsewhere.** A `k_type_args`' children include the `<|`,
+    //< each `,` and the `|>`. Use `for arg in Type_arg_cursor(args)`.
+    args: Ast_node@
+    at: Sz
+
+impl Type_arg_cursor
+    fn new(args: Ast_node@): Type_arg_cursor
+        return Type_arg_cursor::{ .args = args, .at = 0 }
+
+impl Type_arg_cursor: Iter<|Ast_node$@|>
+    fn next(r: Self$@): Ast_node$@? //< the next argument; `.none` when there are no more
+        for r.args != null && r.at < r.args.children.len
+            arg: = r.args.children.get(r.at)
+            r.at += 1
+            if arg.kind_id != .k_literal && arg.kind_id != .k_keyword && arg.kind_id != .k_empty
+                return .some(arg)
+        return .none
+
 impl Ast_node
     fn made_by_compiler(r: Ast_node$@): Bool //<
         //< Whether it is a declaration or member name the compiler made, which the user never wrote

@@ -334,6 +334,11 @@ priv fn check_literal_bounds(ctx: Sema_ctx$@, node: Ast_node$@, type_id: I32, ne
             ctx.scratch.s("0 to \{mask\}")
         else
             ctx.scratch.s("-\{bottom\} to \{top\}")
+        // `Sz` is checked at the 32 bits every target has, so the range is not this machine's.
+        if ctx.env.get_clean_real_type(type_id) == I32::sema_type_env.Builtin_type_id.size_type
+            ctx.scratch
+                .s(" on a 32-bit target. A 64-bit target holds more, but one source must translate \
+                    for both")
         ctx.scratch
             .s(". Its value would change silently. Use a wider type, or cast explicitly if the \
                 truncation is intended: '\{type_name\}::")

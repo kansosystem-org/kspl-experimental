@@ -41,7 +41,7 @@ fn check_args_against_instance(ctx: Sema_ctx$@, args_node: Ast_node@, inst_node:
         p_type_node: = param_node.find_child(.k_type_expr)
         if p_type_node == null
             continue
-        p_id: = p_type_node.resolve_type_in_own_file(ctx) catch 0
+        p_id: = p_type_node.resolve_type(ctx) catch 0
         if p_id == 0 || sema_type_env.is_unknown(p_id)
             continue
         // **An argument that takes its type from its place was not read before the instance**
@@ -180,7 +180,7 @@ fn infer_call_args(ctx: Sema_ctx$@, args_node: Ast_node$@, def_node: Ast_node$@,
             // A generic call has no expected type yet (`T` / `U` are unbound); it is checked right
             // after the instantiation (check_args_against_instance).
             if param_type_node != null && !is_generic_call
-                expected_arg_id = param_type_node.resolve_type_in_own_file(ctx)!
+                expected_arg_id = param_type_node.resolve_type(ctx)!
         else
             in_tail = is_variadic
         // An argument that takes its type from its place waits for the instance's parameter

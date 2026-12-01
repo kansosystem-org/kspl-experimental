@@ -38,15 +38,20 @@ model-server: $(KSSRV_EXE) $(KSAGENT_CHAT_EXE)
 # server (`tools/tests/chat_page.mjs`). The browser is the one ksmd's checks take. Without one, the
 # second half fails or is a SKIP, as `browser-verdict` in ksmd/Makefile decides.
 KSAGENT_CHAT_WORK := $(TMP_DIR)/ksagent_chat_test
+# Where each half writes every section's seconds (`sectionTimes` in ksmd/tests/browser/times.mjs),
+# as `test-ksmd-browser` does: the start of the two files' names.
+KSAGENT_CHAT_TIMES := $(abspath $(SUITE_LOG_DIR))/ksagent-chat
 
 ## Gates|test-ksagent-chat|Start, reuse and stop the launcher's model server; then ask on ksagent's chat page in a headless Chromium: an answer growing, checked, stopped, Markdown shown safely, and Japanese
 test-ksagent-chat: $(KSAGENT_EXE) $(KSSRV_EXE) $(KSAGENT_PAGE) $(KSAGENT_CHAT_EXE)
 	@rm -rf "$(KSAGENT_CHAT_WORK)"; \
-	node tools/tests/chat_launch.mjs "$(KSAGENT_CHAT_EXE)" "$(KSAGENT_CHAT_WORK)/launch" || exit 1; \
+	KANSO_SECTION_TIMES="$(KSAGENT_CHAT_TIMES)-launch-sections.times" \
+	  node tools/tests/chat_launch.mjs "$(KSAGENT_CHAT_EXE)" "$(KSAGENT_CHAT_WORK)/launch" || exit 1; \
 	$(MAKE) -s --no-print-directory -C ksmd browser-verdict || exit 1; \
 	b="$$($(MAKE) -s --no-print-directory -C ksmd browser-path)"; \
 	[ -n "$$b" ] || exit 0; \
-	node tools/tests/chat_page.mjs "$$b" "$(KSAGENT_CHAT_EXE)" "$(KSAGENT_CHAT_WORK)/page" \
+	KANSO_SECTION_TIMES="$(KSAGENT_CHAT_TIMES)-page-sections.times" \
+	  node tools/tests/chat_page.mjs "$$b" "$(KSAGENT_CHAT_EXE)" "$(KSAGENT_CHAT_WORK)/page" \
 	  "$(KSAGENT_PAGE)"
 # Where the browser's whole log is copied when it never answers (`launch` in ksmd/tests/browser/cdp.mjs).
 test-ksagent-chat: export KANSO_BROWSER_LOG := $(abspath $(LOG_DIR))/browser/test-ksagent-chat.log

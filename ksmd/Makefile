@@ -109,6 +109,8 @@ FORCE:
 # ==========================================
 # Typing, composition, selection, undo and tables, driven through the browser's own input events
 # (`tests/browser/main.mjs`). It wants `node` and a Chromium; the image's pinned build is taken first.
+# Before its verdict it prints the slowest sections' seconds (`tests/browser/times.mjs`); every
+# section's go to the file `KANSO_SECTION_TIMES` names, where the environment names one.
 # Caution: **Not `BROWSER`**: VS Code and desktops set it to a script that opens a URL elsewhere.
 # Caution: **Skip a snap.** Ubuntu's `chromium` runs confined and cannot read a page outside the
 # home folder, so every check of a page opened from a file fails while the served ones pass.
