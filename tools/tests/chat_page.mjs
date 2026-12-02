@@ -61,7 +61,7 @@ async function startOpener(exe, root, modelPort) {
   return child;
 }
 
-// Ends the launcher and what it started: kssrv and `ksagent watch`. **On Windows, by the process
+// Ends the launcher and what it started: ksagent's server and `ksagent watch`. **On Windows, by the process
 // tree** (`taskkill /T`): a process group cannot be signalled there, and a program left running
 // keeps its copy under the work folder locked, so the next run cannot remove it.
 function stopTree(child) {
@@ -74,7 +74,7 @@ function stopTree(child) {
 
 // What a request that the local server never answers meets, put into the page before each case
 // that needs it (a reload takes it away). The page gives each request 15 s (`WAIT_MS` in
-// kssrv/page/client.js). `window.unanswered(how)` ends such a request after 300 ms, so a check
+// lib/kssrv/page/client.js). `window.unanswered(how)` ends such a request after 300 ms, so a check
 // need not wait 15 s. It ends only where the page gave the request a limit: a request with none
 // never ends, as on the page. `window.limits` holds each limit the page asked for.
 // Caution: **Cut only the request made to go unanswered; every other one keeps the page's 15 s.**

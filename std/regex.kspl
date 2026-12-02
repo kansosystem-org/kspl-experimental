@@ -15,7 +15,8 @@ import "std/chars"
 import "std/ds" { List }
 import "std/mem" + { dealloc, Arena }
 import "std/regex_node" { BYTE_COUNT, MAX_GROUPS, MAX_REPEAT_COUNT, Slots, reset_slots, Rx_kind,
-    Rx_node, new_group_node, new_class_node, set_range, free_rx_node, free_rx_alts, Inst, Emitter }
+    Rx_node, new_group_node, new_class_node, set_range, free_rx_node, free_rx_alts, fold_case_alts,
+    Inst, Emitter }
 import "std/stack_limit" { Stack_limit }
 
 pub enum Regex_error //< why a pattern could not be compiled
@@ -632,10 +633,22 @@ priv fn alts_all_anchored(alts: List<|List<|Rx_node$@|>|>@): Bool //<
 
 impl Regex
     pub fn compile( //< reads a pattern once, so it can be matched many times
-        //< Caution: **On failure, free the tree before throwing.** The parse returns the whole tree
-        //< even on an error (Compiler's description says why); this is the only place it is freed.
         pattern: U8[], //< the pattern's text
     ): Regex$@!Regex_error
+        return Regex.compiled(pattern, false)!
+
+    pub fn compile_ignoring_case( //< `compile`, with ASCII letters matching in either case
+        //< `[a-z]` then takes `Q`, and `[^a]` takes neither `a` nor `A`. A byte past ASCII matches
+        //< itself alone, as `compile` reads it.
+        pattern: U8[], //< the pattern's text
+    ): Regex$@!Regex_error
+        return Regex.compiled(pattern, true)!
+
+    priv fn compiled(pattern: U8[], fold_case: Bool): Regex$@!Regex_error //<
+        //< `compile`, folding the letters' case where asked
+        //< Caution: **On failure, free the tree before throwing.** The parse returns the whole
+        //< tree even on an error (Compiler's description says why); this is the only place it is
+        //< freed.
         $c: = Compiler::{ .pat = pattern, .pos = 0, .depth = 0,
             .stack = Stack_limit.later(STACK_MARGIN), .err = .none, .groups = 0 }
         $alts: = c.parse_alts()
@@ -645,6 +658,8 @@ impl Regex
         if e: = c.err
             free_rx_alts(alts@)
             throw e
+        if fold_case
+            fold_case_alts(alts@)
         $e: = Emitter::{ .prog = List<|Inst|>(null), .depth = 0, .states = 0 }
         e.alts(alts@)
         e.step(.done, null, 0)

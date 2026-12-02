@@ -515,6 +515,8 @@ Caution: **Keep this answer the same as whether the mangling adds a file prefix 
 
 **Unit 0 alone** takes the runtime's body half and the `main` wrapper (`Genc_ctx.owns_singleton`).
 
+**A top-level initializer that names an `embed` holds its slice, not its name**: the bytes' address and their count (`emit_embed_value` in `gen/c/literal.kspl`). The initializer can stand in another unit, where the embed is an `extern` object, and C99 takes no object's name as a constant. So split, the bytes are external too, and the shared header declares them. Whole, they stay `static`. The LLVM backend writes the same slice (`emit_llvm_embed_value` in `gen/llvm/decl.kspl`).
+
 **Splitting pays only when the units compile in parallel.** Every unit rereads the shared header, so splitting increases the total C clang reads.
 
 Caution: **Do not write a figure here.** It depends on the core count, `CFLAGS` and the size of the generated C. To measure, time C compilation plus link, serially and in parallel, with and without `--split`, and keep the result with its conditions.

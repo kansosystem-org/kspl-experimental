@@ -1,7 +1,9 @@
 //< Tests of the page's messages as text: an event read and written, and a stream cut into frames
 //< **No window and no socket are here.** Each rule of `ksgui/wire` is checked on text alone.
 import "ksgui/wire"
-import "std/ds"
+import "std/base64"
+import "std/chars"
+import "std/ds" + { List }
 import "std/mem" { Arena }
 import "std/str" { Str }
 import "std/verdict"
@@ -48,7 +50,41 @@ fn test_each_kind_of_event_is_read(arena: Arena$@) //<
         assert(value == -40I64, "a number can be below zero")
     default
         assert(false, "a number event is a number")
-    verdict.pass("a click, a text, a check, a choice and a number are each read.")
+    switch decoded("{\"page\":1,\"id\":2,\"kind\":\"press\",\"row\":7,\"column\":0}", arena).change
+    case .press(row, column)
+        assert(row == 7 && column == 0, "a press in a table names the row's key and the column")
+    default
+        assert(false, "a press event is a press")
+    switch decoded("{\"page\":1,\"id\":2,\"kind\":\"pick\",\"row\":7,\"column\":3,\"value\":1}",
+        arena).change
+    case .pick(row, column, index)
+        assert(row == 7 && column == 3 && index == 1, "a choice in a table names its cell too")
+    default
+        assert(false, "a pick event is a choice in a cell")
+    switch decoded("{\"page\":1,\"id\":2,\"kind\":\"more\"}", arena).change
+    case .more
+        assert(true, "a log's page asks for more lines")
+    default
+        assert(false, "a more event asks for more")
+    switch decoded("{\"page\":1,\"id\":2,\"kind\":\"answer\",\"serial\":3,\"value\":1}", arena)
+        .change
+    case .answer(serial, button)
+        assert(serial == 3 && button == 1, "a dialog's answer names its question and a button")
+    default
+        assert(false, "an answer event answers a dialog")
+    switch decoded("{\"page\":1,\"id\":2,\"kind\":\"name\",\"serial\":3,\"value\":\"a.log\"}", arena)
+        .change
+    case .name(serial, text)
+        assert(serial == 3 && text.equals("a.log"), "a file dialog is asked for a name")
+    default
+        assert(false, "a name event asks a file dialog")
+    switch decoded("{\"page\":1,\"id\":2,\"kind\":\"done\",\"serial\":4,\"value\":false}", arena)
+        .change
+    case .done(serial, ok)
+        assert(serial == 4 && !ok, "the page says that a copy did not reach the clipboard")
+    default
+        assert(false, "a done event reports a copy")
+    verdict.pass("a click, a text, a check, a choice, a number and a table's and a log's are read.")
 
 fn test_a_malformed_event_is_refused_by_name(arena: Arena$@) //<
     //< Each way an event's text can be wrong has its own refusal
@@ -69,14 +105,29 @@ fn test_a_malformed_event_is_refused_by_name(arena: Arena$@) //<
         "a choice below 0")
     assert(refused("{\"page\":1,\"id\":1,\"kind\":\"number\",\"value\":1.5}", .bad_value, arena),
         "a number with a point")
+    assert(refused("{\"page\":1,\"id\":1,\"kind\":\"press\",\"column\":0}", .no_cell, arena),
+        "a press with no row")
+    key_zero: = "{\"page\":1,\"id\":1,\"kind\":\"press\",\"row\":0,\"column\":0}"
+    assert(refused(key_zero, .no_cell, arena), "a press on the row key 0, which no row has")
+    below: = "{\"page\":1,\"id\":1,\"kind\":\"pick\",\"row\":1,\"column\":-1,\"value\":0}"
+    assert(refused(below, .no_cell, arena), "a choice in a column below 0")
+    no_item: = "{\"page\":1,\"id\":1,\"kind\":\"pick\",\"row\":1,\"column\":0}"
+    assert(refused(no_item, .bad_value, arena), "a choice in a cell with no item's place")
+    assert(refused("{\"page\":1,\"id\":1,\"kind\":\"answer\",\"value\":0}", .no_serial, arena),
+        "an answer that names no question")
+    number_name: = "{\"page\":1,\"id\":1,\"kind\":\"name\",\"serial\":1,\"value\":2}"
+    assert(refused(number_name, .bad_value, arena), "a file's name that is a number")
+    assert(refused("{\"page\":1,\"id\":1,\"kind\":\"done\",\"serial\":1}", .bad_value, arena),
+        "a copy's report that says neither yes nor no")
     verdict.pass("each malformed event is refused, for its own reason.")
 
 fn test_an_event_written_is_read_back_the_same(arena: Arena$@) //<
     //< What `ksgui/testing` writes for an event is what the server's reader takes it for
     verdict.start("[ksgui/wire] an event written is read back the same...")
     defer $body: = Str()
-    changes: = wire.Change[5]::{ .click, .text("line \"1\"\n日本"), .check(false), .choose(4),
-        .number(65535I64) }
+    changes: = wire.Change[11]::{ .click, .text("line \"1\"\n日本"), .check(false), .choose(4),
+        .number(65535I64), .press(3, 2), .pick(3, 1, 5), .more, .answer(6, 1),
+        .name(6, "C:\\logs\\ログ.txt"), .done(7, true) }
     for change in changes
         body.clear()
         wire.encode_event(body@, wire.Event::{ .page = 9, .id = 12, .change = change })
@@ -93,6 +144,18 @@ fn test_an_event_written_is_read_back_the_same(arena: Arena$@) //<
             assert(!on, "a mark comes back")
         case .click
             assert(is_click(change), "a click comes back")
+        case .press(row, column)
+            assert(row == 3 && column == 2, "a press in a table comes back")
+        case .pick(row, column, index)
+            assert(row == 3 && column == 1 && index == 5, "a choice in a table comes back")
+        case .more
+            assert(body.slice().find_str("\"more\"").is_some(), "a log's request comes back")
+        case .answer(serial, button)
+            assert(serial == 6 && button == 1, "a dialog's answer comes back")
+        case .name(serial, text)
+            assert(serial == 6 && text.equals("C:\\logs\\ログ.txt"), "a file's name comes back")
+        case .done(serial, ok)
+            assert(serial == 7 && ok, "a copy's report comes back")
     verdict.pass("every kind of event written for a test is read back as it was.")
 
 fn test_a_stream_is_cut_into_whole_frames() //<
@@ -111,3 +174,19 @@ fn test_a_stream_is_cut_into_whole_frames() //<
             "a frame is the JSON between its start and its empty line")
     assert(seen == 2, "the comment and the frame cut short are not frames")
     verdict.pass("whole frames are read, and nothing else.")
+
+fn test_base64_is_read_back(arena: Arena$@) //<
+    //< What `std/base64` writes for an image, `unbase64` reads
+    verdict.start("[ksgui/wire] base64 is read back...")
+    defer $bytes: = List<|U8|>(null)
+    for n in Range.asc(4)
+        bytes.clear()
+        data: U8[] = "kans".sub(0, n)
+        assert(wire.unbase64(base64.encode(data, arena), bytes@) &&
+            bytes.slice().equals(data),
+            "a text of every length modulo 3 comes back, padding and all")
+    bytes.clear()
+    assert(!wire.unbase64("a", bytes@) && !wire.unbase64("a=bc", bytes@) &&
+        !wire.unbase64("ab!d", bytes@) && !wire.unbase64("=abc", bytes@),
+        "a text that is not base64 is refused")
+    verdict.pass("an image's bytes are read back from base64, and other text is refused.")

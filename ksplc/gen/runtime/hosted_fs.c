@@ -458,4 +458,9 @@ KSPL_LINK I32 kspl_lock_take(I64 handle, I32 wait) {
 KSPL_LINK void kspl_lock_close(I64 handle) {
     close((int)(handle - 1));
 }
+
+/* The drives that have a letter, as Windows's bit mask: none here, since POSIX has one root. */
+KSPL_LINK U32 kspl_drive_mask(void) {
+    return 0;
+}
 #endif /* the Windows half is hosted_fs_win.c */

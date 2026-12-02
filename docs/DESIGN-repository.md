@@ -193,8 +193,8 @@ flowchart LR
 
 | Where | What stands there |
 | :-- | :-- |
-| The top | The programs (`ksplc/`, `kssrv/`, `ksmd/`, `ksagent/`), `std/`, and the folders that serve the whole repository (`docs/`, `tests/`, `tools/`, `mk/`, `data/`) |
-| `lib/` | The libraries (`lib/ksai/`, `lib/ksdb/`, `lib/kspeg/`, `lib/kstls/`, `lib/kspng/`, `lib/kslocal/`, `lib/ksgui/`, `lib/ksos/`) |
+| The top | The programs (`ksplc/`, `ksmd/`, `ksagent/`), `std/`, and the folders that serve the whole repository (`docs/`, `tests/`, `tools/`, `mk/`, `data/`) |
+| `lib/` | The libraries (`lib/ksai/`, `lib/ksdb/`, `lib/kspeg/`, `lib/kstls/`, `lib/ksimage/`, `lib/kssrv/`, `lib/ksgui/`, `lib/ksos/`) |
 
 **`ksos` is a library although no package here imports it.** A firmware imports its kernel, drivers and ports, and builds them into one image. Its demos are such firmware, kept inside it.
 
@@ -232,7 +232,7 @@ flowchart LR
 
 * **One package or all.** `make debug-<name>` runs one package where `make debug` runs all. That shortens the wait for a first answer; what to run before pushing is `make ci`.
 * **Each package has a second door**, its `<package>/tests/main.kspl`, run by its own `Makefile`. `tools/` has none, so the root's `debug-tools` runs it; the `$(error)` in `mk/test.mk` stops make for a second folder like it. Each door passes its own compiler where a run takes one (`run_std(ksplc, arena)`), and both are compiled on every round.
-* **`kstls` and `kspng` have the second door alone**: their tests link libraries from outside the toolchain (OpenSSL, zlib), which `make debug` must not need.
+* **`kstls` and `ksimage` have the second door alone**: their tests link libraries from outside the toolchain (OpenSSL, zlib), which `make debug` must not need.
 
 **Each package's entry point is `<package>/tests/all.kspl`, and its opening comment says what the package's tests inspect.** Its suite runs every function named `test_…` in the files it imports ("8.5 Tests: functions named `test_`, run by a suite" in [`SPEC-programming-language.md`](SPEC-programming-language.md)). Adding a test touches no list; adding a file of tests adds one import line.
 
@@ -240,7 +240,7 @@ flowchart LR
 
 #### Where an unneeded `pub` is reported
 
-**[I0402] can be enabled for `ksmd/`, `lib/ksos/`, `ksagent/` and `tools/` as well as `ksplc/` and `kssrv/`, but not for the units distributed and used elsewhere (`std/`, `lib/ksdb/`, `lib/ksai/`, `lib/kstls/`, `lib/kspng/`, `lib/kslocal/`, `lib/ksgui/`).** Their `pub` is a contract with outside users that references inside the repository cannot judge. Read the header of `all.kspl` before adding.
+**[I0402] can be enabled for `ksmd/`, `lib/ksos/`, `ksagent/` and `tools/` as well as `ksplc/`, but not for the units distributed and used elsewhere (`std/`, `lib/ksdb/`, `lib/ksai/`, `lib/kstls/`, `lib/ksimage/`, `lib/kssrv/`, `lib/ksgui/`).** Their `pub` is a contract with outside users that references inside the repository cannot judge. Read the header of `all.kspl` before adding.
 
 **The diagnostic is turned off in one file, with its reason beside the switch.** In `ksplc/tests/prog/equiv.kspl`, `main`'s error type is seen from outside as the entry point's.
 
@@ -296,7 +296,7 @@ flowchart LR
 
 **Why a rule and not a name**: naming `std` would state a second time what its place states, and its list would always be empty. A settings file can be widened by editing it, where a rule of the language cannot.
 
-**Nor does `std` bind a C library from outside the toolchain.** It is plain KSPL over the runtime every program carries, so it builds anywhere. A binding to an outside library stands in its own package: OpenSSL in `kstls`, zlib in `kspng` (why is [`../lib/kstls/docs/DESIGN-bindings.md`](../lib/kstls/docs/DESIGN-bindings.md)).
+**Nor does `std` bind a C library from outside the toolchain.** It is plain KSPL over the runtime every program carries, so it builds anywhere. A binding to an outside library stands in its own package: OpenSSL in `kstls`, zlib in `ksimage` (why is [`../lib/kstls/docs/DESIGN-bindings.md`](../lib/kstls/docs/DESIGN-bindings.md)).
 
 **What it gives up**: a `std` passed with `--std-dir` cannot import the user's packages.
 
@@ -366,14 +366,14 @@ flowchart LR
 
 ### A page asks the local machine through one protocol
 
-**A page open in your browser (`ksmd`) reads and writes files on your computer by asking a small local server (`kssrv --local`).** It asks through one protocol, written in [`SPEC-local-server.md`](SPEC-local-server.md), and a secret token keeps other pages and programs out. The protocol belongs to neither package, so it is a seam with its own document ("A document's name says what it is for" above). The server is meant to be replaceable, so the document holds only the rules, and their grounds stand here.
+**A page open in your browser (`ksmd`) reads and writes files on your computer by asking a small local server (ksmd's, built on kssrv).** It asks through one protocol, written in [`SPEC-local-server.md`](SPEC-local-server.md), and a secret token keeps other pages and programs out. The protocol belongs to neither package, so it is a seam with its own document ("A document's name says what it is for" above). The server is meant to be replaceable, so the document holds only the rules, and their grounds stand here.
 
 The picture below shows one session from start to end.
 
 ```mermaid
 sequenceDiagram
     participant U as the person
-    participant S as kssrv --local
+    participant S as ksmd's server
     participant P as the page (ksmd)
     U->>S: start it
     S-->>U: one URL, the token as its fragment
@@ -405,7 +405,7 @@ Where else the token must not travel, and why, is "How the token gets across" in
 
 **What it gives up**: a person opens one URL once per start-up. `history.replaceState` keeps the token out of the browser's history.
 
-**The page named at launch can sit outside the root** (`kssrv --page=<file>`). The document is in the person's folder, and the page is with the server.
+**The page named at launch can sit outside the root** (`--page=<file>`). The document is in the person's folder, and the page is with the server.
 
 **The server stops when no page holds a connection open.** A server opened by a double-click has no console to stop it from. Closing the tab closes the held connection, which carries nothing to parse.
 
@@ -441,7 +441,7 @@ Where else the token must not travel, and why, is "How the token gets across" in
 
 ## Why one repository
 
-Kanso holds thirteen packages (`ksagent` / `ksai` / `ksdb` / `ksgui` / `kslocal` / `ksmd` / `ksos` / `kspeg` / `kspng` / `ksplc` / `kssrv` / `kstls` / `std`) in one repository. **This is the decision not to split.** Most changes touch more than one package, and the compiler cannot be built without the standard library.
+Kanso holds twelve packages (`ksagent` / `ksai` / `ksdb` / `ksgui` / `ksimage` / `ksmd` / `ksos` / `kspeg` / `ksplc` / `kssrv` / `kstls` / `std`) in one repository. **This is the decision not to split.** Most changes touch more than one package, and the compiler cannot be built without the standard library.
 
 ### What happens if it is split
 
@@ -491,7 +491,7 @@ Caution: **Get the order wrong and the seed is left holding a stale `std`.** `ma
 
 | Place | What it holds |
 | :-- | :-- |
-| `out/` itself | The programs a person runs or a document names, such as `ksplc_stage1.exe`, `kssrv.exe` and `ksmd.exe` |
+| `out/` itself | The programs a person runs or a document names, such as `ksplc_stage1.exe`, `serve_folder.exe` and `ksmd.exe` |
 | `out/gen/` | What a build writes for a later step: generated C and LLVM IR, `.libs` and `.deps` files, and the `.desktop` entry |
 | `out/test/` | A program built only for a gate, such as `test_debug.exe`, `debug_tools.exe` and `kssrv_llvm.exe` |
 | `out/log/` | Logs and reports: `make.log`, each gate's log under `ci/`, the comparisons `stage_diff_c.txt` and `ship_diff.txt`, and the repository's size `repo_stat.txt` |

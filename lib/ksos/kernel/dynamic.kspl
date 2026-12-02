@@ -135,6 +135,8 @@ impl Task
         //< To delete the current task, call Task.current().delete_dyn() (null does not mean
         //< "myself" as in FreeRTOS's vTaskDelete(NULL), which is tacit knowledge). If r did not
         //< come from create_dyn it does nothing, so no wrong pointer is freed.
+        //< Caution: **Drop every pointer to the task here.** The heap can give its address to the
+        //< next `create_dyn`, and a pointer kept would then reach that task, with no error.
         assert(r != null, "Task.delete_dyn: receiver must not be null")
         reap_pending()
         s: = task.irq_save()
@@ -168,7 +170,7 @@ impl sync.Sem
         s: = sync.Sem$@::heap.heap_alloc(sizeof(sync.Sem))
         s.init(initial)
         return s
-    fn destroy_dyn(r: Self$@)
+    fn destroy_dyn(r: Self$@) //< frees it; a pointer kept past this reaches the next one made there
         heap.heap_free(Void$@::r)
 
 impl sync.Mutex
@@ -176,7 +178,7 @@ impl sync.Mutex
         m: = sync.Mutex$@::heap.heap_alloc(sizeof(sync.Mutex))
         m.init()
         return m
-    fn destroy_dyn(r: Self$@)
+    fn destroy_dyn(r: Self$@) //< frees it; a pointer kept past this reaches the next one made there
         heap.heap_free(Void$@::r)
 
 impl sync.Event
@@ -184,7 +186,7 @@ impl sync.Event
         e: = sync.Event$@::heap.heap_alloc(sizeof(sync.Event))
         e.init()
         return e
-    fn destroy_dyn(r: Self$@)
+    fn destroy_dyn(r: Self$@) //< frees it; a pointer kept past this reaches the next one made there
         heap.heap_free(Void$@::r)
 
 // ============================ The message queue ============================
@@ -200,6 +202,6 @@ impl<|T|> sync.Queue<|T|>
         buf: = T$@::heap.heap_alloc(cap * sizeof(T))
         q.init(buf, cap)
         return q
-    fn destroy_dyn(r: Self$@)
+    fn destroy_dyn(r: Self$@) //< frees it; a pointer kept past this reaches the next one made there
         heap.heap_free(Void$@::r.get_buf())
         heap.heap_free(Void$@::r)

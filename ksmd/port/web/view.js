@@ -88,21 +88,18 @@ function ksmdView(ks) {
     return el;
   }
 
-  // A block left out of print and PDF is marked; a chart, a diagram, an image or an include has
-  // its toggle beside its Remove button, and a table has it in its right-click menu. A block of
-  // an included file has no toggle: that file is edited in its own tab.
+  // A block left out of print and PDF is marked. A chart, a diagram, an image or an include is a
+  // picture: one stop of Tab, whose commands stand in the Picture menu and its own right-click
+  // menu (`picture.js`), and no button on the page. A block of an included file is none: that
+  // file is edited in its own tab.
   function render(b) {
     const el = shape(b);
     el.classList.toggle("print-hidden", !!b.iv);
-    const remove = [ks.BLOCK.CHART, ks.BLOCK.IMAGE, ks.BLOCK.INCLUDE, ks.BLOCK.DIAGRAM].includes(b.k) && !b.included && el.querySelector(".block-remove");
-    if (remove) remove.before(printButton(!!b.iv));
     if (b.k === ks.BLOCK.CHART || b.k === ks.BLOCK.IMAGE) ks.drawings.attach(el, b);
+    const kind = { [ks.BLOCK.CHART]: "chart", [ks.BLOCK.IMAGE]: "image", [ks.BLOCK.DIAGRAM]: "diagram",
+      [ks.BLOCK.INCLUDE]: "include" }[b.k];
+    if (kind && !b.included) ks.picture.mark(el, kind, b);
     return el;
-  }
-
-  function printButton(left) {
-    return ks.button(left ? "Put back in print" : "Leave out of print", "block-print", left ?
-      "Show this block in print and PDF again" : "Keep this block while editing, and leave it out of print and PDF");
   }
 
   function shape(b) {
@@ -161,7 +158,6 @@ function ksmdView(ks) {
       case ks.BLOCK.IMAGE: {
         const el = unit("figure", "b figure");
         el.contentEditable = "false";
-        el.appendChild(removeButton("Remove this image from the document; the image file stays"));
         // Alt text names the image to a screen reader. An image with none only decorates, as Alt
         // text… says when it asks, so it is read as nothing: its file's name tells a listener
         // nothing of what it shows. The words standing in for it here are read as they show.
@@ -246,8 +242,8 @@ function ksmdView(ks) {
     el.setAttribute("role", "note");
     const head = unit("div", "include-head");
     head.textContent = `Included from ${b.path}.` +
-      (b.to === undefined ? " The included file is edited on its own." : "");
-    head.appendChild(removeButton("Remove this include from the document; the included file stays"));
+      (b.to === undefined ? " The included file is edited on its own." :
+        " Picture ▸ Edit the included file opens it in a tab of its own.");
     el.appendChild(head);
     // Opened from a file, the page shows the include's path alone (`b.to` is undefined).
     if (b.to !== undefined && b.why !== undefined) {
@@ -255,9 +251,7 @@ function ksmdView(ks) {
       why.textContent = `This include cannot be shown: ${problem(b)}`;
       el.appendChild(why);
     } else if (b.to !== undefined && b.inside !== undefined) {
-      const open = ks.button(`Edit ${b.to}`, "include-open", "Opens the included file in a tab of its own");
-      open.dataset.to = b.to;
-      head.appendChild(open);
+      el.dataset.to = b.to;
       const inside = unit("div", "inside");
       for (const nb of b.inside) inside.appendChild(render({ ...nb, included: true }));
       el.appendChild(inside);
@@ -265,7 +259,7 @@ function ksmdView(ks) {
     return el;
   }
 
-  // The button that removes a whole include or image block, which no text selection reaches.
+  // The button that removes a divider or a clause, which no text selection reaches.
   function removeButton(title) {
     return ks.button("Remove", "block-remove", title);
   }
@@ -282,22 +276,12 @@ function ksmdView(ks) {
     ks.act("ksmd_web_check", blocks().indexOf(list), Array.from(list.children).indexOf(li));
   });
 
-  // Leave out of print acts on the press, as a chart's Edit does: an open cell closes on the
-  // press, which draws the chart again, so a click would be lost. Enter and Space still click it.
-  function printToggle(e) {
-    const b = e.target.closest && e.target.closest(".block-print");
-    if (!b || b.closest(".include .inside")) return;
-    e.preventDefault();
-    const el = b.closest(".b");
+  // Leaves a block out of print and PDF, or puts it back (Picture ▸ Leave out of print).
+  function togglePrint(el) {
     const block = blocks().indexOf(el);
-    const on = el.classList.contains("print-hidden") ? 0 : 1;
-    ks.table.take();
-    if (block >= 0) ks.act("ksmd_web_invisible", block, on);
+    if (block < 0) return null;
+    return ks.act("ksmd_web_invisible", block, el.classList.contains("print-hidden") ? 0 : 1);
   }
-  ks.root.addEventListener("mousedown", printToggle, true);
-  ks.root.addEventListener("click", (e) => {
-    if (e.detail === 0) printToggle(e);
-  });
 
   ks.root.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".block-remove");
@@ -570,5 +554,5 @@ function ksmdView(ks) {
   }
 
   ks.view = { apply, showSelection, spotAt, pointIn, unitText, blocks, items, closest, u8len, u16At,
-    removeButton, removeBlock, caretIntoSight };
+    removeButton, removeBlock, caretIntoSight, togglePrint };
 }

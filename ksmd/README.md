@@ -25,10 +25,10 @@ After `make ksmd` from the repository root, `out/ksmd.exe --check notes.ksmd` pr
 
 ## Start ksmd on a folder by hand
 
-Without the launcher, start the local server yourself. The folder you name is the workspace: every document, include and image stays inside it.
+Without the launcher, start ksmd's server yourself. The folder you name is the workspace: every document, include and image stays inside it.
 
-1. From the repository root, run `make ksmd-web kssrv`.
-2. Run `./out/kssrv.exe 8090 <folder> --local --page=out/ksmd/web/ksmd.html`, with your folder in place of `<folder>`.
+1. From the repository root, run `make ksmd-web out/ksmd_server.exe`.
+2. Run `./out/ksmd_server.exe 8090 <folder> --page=out/ksmd/web/ksmd.html`, with your folder in place of `<folder>`.
 3. Open the whole URL it prints, `http://127.0.0.1:8090/#t=…`, in a browser. The part after `#` is the token; without it, the page reads no file.
 4. Choose File, Open (Ctrl+O), and choose a document in the dialog.
 
@@ -45,17 +45,17 @@ The page starts with an empty document. To open a source, run `ksmd.load(text)` 
 
 ## Write your own functions
 
-A document can call functions you write in KSPL, as it calls `sum`. They need the local server, so open the document through the launcher or a server started with `--builder` and `--allowed`. Nothing of a functions file is built or run until you allow that exact file.
+A document can call functions you write in KSPL, as it calls `sum`. They need ksmd's server, so open the document through the launcher or a server started with `--builder` and `--allowed`. Nothing of a functions file is built or run until you allow that exact file.
 
 "Your own functions" in [`ksmd/docs/SPEC-editing-page.md`](docs/SPEC-editing-page.md#your-own-functions) gives the steps, what a parameter takes, and what a cell shows. The design and its reasons are "Your own functions" in [`ksmd/docs/DESIGN-ksmd.md`](docs/DESIGN-ksmd.md#your-own-functions).
 
 ## Test the model, the editor and the page
 
-With `ksplc` installed, run `make test` in this folder; from the repository root, `make debug-ksmd` runs the same tests. They check the reader, the writer and their refusals, and includes, paths and saves in scratch folders under `out/tmp`. They check calculated values against results worked out by hand, and each editing action by the source it saves.
+With `ksplc` installed, run `make test` in this folder; from the repository root, `make debug-ksmd` runs the same tests. They check the reader, the writer and their refusals, and includes, paths and saves in scratch folders under `out/tmp`. They check calculated values against results worked out by hand, and each editing action by the source it saves. Last, they start ksmd's server and check the endpoints of a page's own functions (`tests/server_main.kspl`).
 
 `make test-ksmd-browser` from the root, or `make test-browser` here, drives the page in a headless Chromium through its own input events. It checks the source the page gives back. It wants `node` and a Chromium, as `.devcontainer/Dockerfile` installs them.
 
-The same run then serves the page with `kssrv --local` on a scratch workspace, and checks each file step against the bytes on disk. From the root, the server is built and passed in. Here, pass `KSSRV=<path to kssrv>`, or that part reports itself skipped.
+The same run then serves the page with ksmd's server on a scratch workspace, and checks each file step against the bytes on disk. From the root, the server is built and passed in. Here, run `make server` and pass `SERVER=out/ksmd_server.exe`, or that part reports itself skipped.
 
 `make test-ksmd-fuzz` from the root, or `make test-fuzz` here, feeds the reader broken documents on a fixed seed. Each one that reads is calculated and written back, and must read back the same. It wants a C compiler, and the address sanitizer's runtime where it holds one.
 
@@ -93,6 +93,7 @@ flowchart BT
 | :-- | :-- |
 | [ksmd/docs/SPEC-file-format.md](docs/SPEC-file-format.md) | The file format: every form a `.ksmd` file holds, and its limits |
 | [ksmd/docs/SPEC-commands.md](docs/SPEC-commands.md) | The launcher's commands: opening, listing and stopping servers, `--check` and `--markdown` |
+| [ksmd/docs/SPEC-server.md](docs/SPEC-server.md) | ksmd's server: its command line, and the endpoints of a page's own functions |
 | [ksmd/docs/DESIGN-ksmd.md](docs/DESIGN-ksmd.md) | Why the format is as it is; the model, editor and file lifecycle |
 | [ksmd/docs/DESIGN-page.md](docs/DESIGN-page.md) | The editing page: input, menus, tables on the page and its tools |
 | [examples/](examples/) | Prose, calculating tables, includes and literal syntax |
@@ -151,15 +152,16 @@ flowchart BT
 | [edit/editor_looks.kspl](edit/editor_looks.kspl) | The editor's looks of text, Clear format, and what stands at the selection |
 | [edit/editor_replace.kspl](edit/editor_replace.kspl) | The editor's replace action over prose and cells |
 | [port/desktop/](port/desktop/) | The `.ksmd` file icon: `ksmd.svg`, the `ksmd.ico` rendered from it, and `ksmd.rc`, which puts it into a Windows program |
-| [port/web/](port/web/) | The editing page: the wasm bridge and its scripts and style. The bridge is `bridge.kspl`, with its actions on tables and charts in `bridge_tables.kspl` and a person's own functions in `bridge_own.kspl`. What they all share, the memory, the open document and the result, is `bridge_session.kspl`. `view.kspl` shows blocks. `table.js` draws tables, and `cellbox.js` holds the cell open to edit. Each script is named for what it holds, such as `range.js`, `outline.js`, `drawings.js`, `settings.js`, `sizes.js`, `merge.js`, `find.js`, `file.js` and `touch.js`; `suggest.js`, `catalog.js` and `refs.js` help while a formula is typed. `local.js` says what the local server's answers mean; the requests themselves go through kssrv's client, `kssrv/page/client.js`. kssrv's `kssrv/page/bundle.kspl` makes the page one file |
+| [port/web/](port/web/) | The editing page: the wasm bridge and its scripts and style. The bridge is `bridge.kspl`, with its actions on tables and charts in `bridge_tables.kspl` and a person's own functions in `bridge_own.kspl`. What they all share, the memory, the open document and the result, is `bridge_session.kspl`. `view.kspl` shows blocks. `table.js` draws tables, and `cellbox.js` holds the cell open to edit. Each script is named for what it holds, such as `range.js`, `outline.js`, `drawings.js`, `settings.js`, `sizes.js`, `merge.js`, `find.js`, `file.js` and `touch.js`; `suggest.js`, `catalog.js` and `refs.js` help while a formula is typed. `local.js` says what the local server's answers mean; the requests themselves go through kssrv's client, `lib/kssrv/page/client.js`. kssrv's `lib/kssrv/page/bundle.kspl` makes the page one file |
 | [port/wasm.kspl](port/wasm.kspl) | Builds a KSPL entry file into a wasm32 module: the page's, and a person's own functions' |
 | [port/wasm_build.kspl](port/wasm_build.kspl) | Runs `port/wasm.kspl` for `ksmd/Makefile` to build the page's wasm |
-| [port/own_build.kspl](port/own_build.kspl) | Builds a file of a person's own functions for the page, run by the local server (`--builder`); `port/own/serve.kspl` is the module's fixed part |
+| [port/server.kspl](port/server.kspl) | ksmd's server: kssrv's local server and, with `--builder`, the endpoints of a page's own functions (`port/server_own.kspl`). It links no OpenSSL |
+| [port/own_build.kspl](port/own_build.kspl) | Builds a file of a person's own functions for the page, run by ksmd's server (`--builder`); `port/own/serve.kspl` is the module's fixed part |
 | [port/check.kspl](port/check.kspl) | What `ksmd --check` prints of a file: its refusal or its view's problems, and each formula's value; and what `ksmd --markdown` prints. `Disk` reads a workspace folder as the local server reads it |
 | [port/rows.kspl](port/rows.kspl) | A file's tables, each cell as the page shows it and each row with its line. Another package's test reads its specification's rows through it, and holds them to its code with `row_faults` |
 | [port/table_writer.kspl](port/table_writer.kspl) | Writes `calc/functions_table.kspl`, or checks that it is current (`make ksmd-functions`, `make debug-ksmd`) |
-| [tests/](tests/) | One file per subject, named for it, such as `document.kspl` for the reader and writer and `calculation.kspl` for values worked out by hand. `support.kspl` holds the helpers several files share. `main.kspl` checks source validation and runs them all. `measure.kspl` writes the three documents to measure. `fuzz_main.kspl` feeds broken documents to `read_prog.kspl`, from seeds such as `every_form.ksmd` |
-| [tests/browser/](tests/browser/) | The page in a headless Chromium over the DevTools protocol; `served.mjs` serves it with the local server (started by `kssrv.mjs`), and `measure.mjs` times it. `hostile.mjs` opens a document crafted to run script |
+| [tests/](tests/) | One file per subject, named for it, such as `document.kspl` for the reader and writer and `calculation.kspl` for values worked out by hand. `support.kspl` holds the helpers several files share. `main.kspl` checks source validation and runs them all. `measure.kspl` writes the three documents to measure. `fuzz_main.kspl` feeds broken documents to `read_prog.kspl`, from seeds such as `every_form.ksmd`. `server_main.kspl` starts ksmd's server and checks its own endpoints (`server_build.kspl`) |
+| [tests/browser/](tests/browser/) | The page in a headless Chromium over the DevTools protocol; `served.mjs` serves it with ksmd's server (started by `server.mjs`), and `measure.mjs` times it. `hostile.mjs` opens a document crafted to run script |
 
 ## Further reading
 
@@ -169,6 +171,7 @@ flowchart BT
 | [`ksmd/docs/SPEC-editing-page.md`](docs/SPEC-editing-page.md) | The reference: every task, command, key and function of the editing page | A person who writes documents in ksmd |
 | [`ksmd/docs/SPEC-file-format.md`](docs/SPEC-file-format.md) | The file format: every form a `.ksmd` file holds, what it means, and its limits | A person or a model writing a `.ksmd` file by hand |
 | [`ksmd/docs/SPEC-commands.md`](docs/SPEC-commands.md) | The launcher's commands: each option, what it prints, and its exit code | A person at a terminal, or a model that checks a file it wrote |
+| [`ksmd/docs/SPEC-server.md`](docs/SPEC-server.md) | ksmd's server: its command line, and the endpoints of a page's own functions | Whoever starts the server by hand, or calls it from their own code |
 | [`ksmd/docs/DESIGN-ksmd.md`](docs/DESIGN-ksmd.md) | Why the format is as it is, the model, the editor and the file lifecycle | Whoever changes ksmd |
 | [`ksmd/docs/DESIGN-page.md`](docs/DESIGN-page.md) | Why the editing page works the way it does | Whoever changes the page |
 | [`docs/DESIGN-principles.md`](../docs/DESIGN-principles.md) | How to weigh reuse and complexity | Whoever changes Kanso |

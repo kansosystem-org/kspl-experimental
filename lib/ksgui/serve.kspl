@@ -1,13 +1,13 @@
-//< The server a window's page talks to: three fixed files, the page's events, and one stream
+//< The server a window's page talks to: the page's fixed files, its events, and one stream
 //< **It listens on the loopback alone and follows `docs/SPEC-local-server.md`** for the host, the
-//< token and the guard headers, through `kslocal/guard`. What it serves is ksgui's own:
+//< token and the guard headers, through `kssrv/guard`. What it serves is ksgui's own:
 //< `lib/ksgui/docs/SPEC-page.md` sets it. Each connection has a thread, which only queues work for
 //< the window's thread and sends the frames that thread left (`ksgui/hub`).
-//< `start` also opens the page in a browser, as `kslocal/window` does for the launchers.
+//< `start` also opens the page in a browser, as `kssrv/window` does for the launchers.
 import "ksgui/hub" { Hub }
 import "ksgui/wire"
-import "kslocal/guard"
-import "kslocal/window"
+import "kssrv/guard"
+import "kssrv/window"
 import "std/chars"
 import "std/ds"
 import "std/fs"
@@ -20,9 +20,17 @@ import "std/strfmt" as _strfmt
 import "std/sys"
 import "std/thread" { Atomic_sz, Thread }
 
+embed "ksgui/page/clipboard.js" as clipboard_js
+embed "ksgui/page/dialog.js" as dialog_js
+embed "ksgui/page/image.js" as image_js
 embed "ksgui/page/ksgui.css" as page_css
 embed "ksgui/page/ksgui.html" as page_html
 embed "ksgui/page/ksgui.js" as page_js
+embed "ksgui/page/log.js" as log_js
+embed "ksgui/page/menu.js" as menu_js
+embed "ksgui/page/split.js" as split_js
+embed "ksgui/page/table.js" as table_js
+embed "ksgui/page/tabs.js" as tabs_js
 
 const SHOW_ENV: U8[] = "KSGUI_SHOW" //< set to anything, it makes `start` print the URL only
     //< **The whole URL goes out, token included, and no browser is started**, as the launchers'
@@ -289,7 +297,7 @@ priv fn refuse(conn: Conn$@, status: I32, why: U8[], arena: Arena$@) //<
 priv fn answer_request(conn: Conn$@, head: http.Request$@, got: Str$@, arena: Arena$@): Bool //<
     //< Answers the request whose head was read; whether the connection goes on
     //< **The host and the token are judged on the head, before the body is waited for**
-    //< ("Where it listens" in `docs/SPEC-local-server.md`). Only the three fixed files go out
+    //< ("Where it listens" in `docs/SPEC-local-server.md`). Only the page's fixed files go out
     //< without the token: they are the library's own bytes and hold nothing of the program.
     // An absolute target names no path of this server, so it ends as a 404 after the two checks.
     if !guard.names_this_server(head, .none)
@@ -333,8 +341,26 @@ priv struct Fixed //< one of the page's fixed files
 priv fn fixed_file(path: U8[]): Fixed? //< the fixed file at a path, or nothing
     if path.equals("/") || path.equals("/index.html")
         return .some(Fixed::{ .kind = "text/html; charset=utf-8", .bytes = page_html })
+    // The script's files: `ksgui.js`, and the file of each kind of part that it imports.
+    script: = "text/javascript; charset=utf-8"
     if path.equals("/ksgui.js")
-        return .some(Fixed::{ .kind = "text/javascript; charset=utf-8", .bytes = page_js })
+        return .some(Fixed::{ .kind = script, .bytes = page_js })
+    if path.equals("/clipboard.js")
+        return .some(Fixed::{ .kind = script, .bytes = clipboard_js })
+    if path.equals("/dialog.js")
+        return .some(Fixed::{ .kind = script, .bytes = dialog_js })
+    if path.equals("/image.js")
+        return .some(Fixed::{ .kind = script, .bytes = image_js })
+    if path.equals("/log.js")
+        return .some(Fixed::{ .kind = script, .bytes = log_js })
+    if path.equals("/menu.js")
+        return .some(Fixed::{ .kind = script, .bytes = menu_js })
+    if path.equals("/split.js")
+        return .some(Fixed::{ .kind = script, .bytes = split_js })
+    if path.equals("/table.js")
+        return .some(Fixed::{ .kind = script, .bytes = table_js })
+    if path.equals("/tabs.js")
+        return .some(Fixed::{ .kind = script, .bytes = tabs_js })
     if path.equals("/ksgui.css")
         return .some(Fixed::{ .kind = "text/css; charset=utf-8", .bytes = page_css })
     return .none

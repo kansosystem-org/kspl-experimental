@@ -128,8 +128,7 @@ body.read-only .menubar .read-only-mark {
   display: inline;
 }
 
-body.read-only :is(.block-remove, .block-print, .chart-edit, .fill-handle, .col-edge, .draw-tools,
-  .diagram-tools, .diagram .dg-handle) {
+body.read-only :is(.block-remove, .fill-handle, .col-edge, .diagram .dg-handle) {
   display: none;
 }
 
@@ -427,7 +426,22 @@ body.read-only :is(.block-remove, .block-print, .chart-edit, .fill-handle, .col-
   width: 100%;
 }
 
-/* The handle at a picture's lower right corner, which a drag widens or narrows the image by. */
+/* A picture: an image, a chart, a diagram or an included file (`picture.js`). The chosen one
+   shows a frame, as a chosen picture does in Word; its commands are the Picture menu's. */
+#doc > [data-picture] {
+  outline: none;
+}
+
+#doc > [data-picture].picked {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+/* The handle at a chosen image's lower right corner, which a drag widens or narrows it by. */
+.figure:not(.picked) .size-handle {
+  display: none;
+}
+
 .figure .size-handle {
   position: absolute;
   right: -5px;
@@ -461,12 +475,6 @@ body.read-only .figure .size-handle {
 
 .include-head {
   color: var(--muted);
-  font-size: 14px;
-}
-
-.include-open {
-  margin-left: 8px;
-  font: inherit;
   font-size: 14px;
 }
 

@@ -319,7 +319,8 @@ export function tools({ browser, page, media, js, settle, until, press, type, se
       const spot = (fx, fy) => ({ x: left + width * fx, y: top + height * fy });
       const mouse = async (type, p) => page("Input.dispatchMouseEvent",
         { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
-      await click('#doc .chart .draw-tools button[data-shape="rect"]');
+      await click("#doc .chart");
+      await menu("pic-rect");
       await mouse("mousePressed", spot(0.25, 0.25));
       await mouse("mouseMoved", spot(0.4, 0.4));
       await mouse("mouseReleased", spot(0.5, 0.5));
@@ -534,7 +535,8 @@ export function tools({ browser, page, media, js, settle, until, press, type, se
       const after = await bars();
       check(after !== before && Number(after.split(" ")[0]) > Number(after.split(" ")[1]),
         "an edit to the table draws the chart again", after);
-      await click("#doc .chart .chart-edit");
+      await click("#doc .chart");
+      await menu("pic-chart");
       await js(`(() => {
         const p = document.querySelector('.chart-panel');
         p.querySelector('.chart-kind').value = 'line';
@@ -546,8 +548,9 @@ export function tools({ browser, page, media, js, settle, until, press, type, se
       check(await js("!!document.querySelector('#doc .chart path') && " +
         "document.querySelector('#doc .chart figcaption').textContent === 'Costs'"),
       "a line chart draws a line, under its title");
-      await click("#doc .chart .block-remove");
-      await saves("Remove takes the chart away, and the table stays", `${H}${table.replace("| 3 |", "| 16 |")}`);
+      await click("#doc .chart");
+      await menu("pic-remove");
+      await saves("Picture, Remove takes the chart away, and the table stays", `${H}${table.replace("| 3 |", "| 16 |")}`);
     },
 
     // Notes on a cell and on a paragraph: added, shown, and resolved.
@@ -748,8 +751,9 @@ export function tools({ browser, page, media, js, settle, until, press, type, se
         "---\n\nEnd.\n");
       await menu("undo");
       await menu("table-chart");
-      await click("#doc .chart .block-print");
-      await saves("a chart's own button leaves it out of print",
+      await click("#doc .chart");
+      await menu("pic-print");
+      await saves("Picture, Leave out of print leaves a chosen chart out of print",
         `${H}Intro.\n\n${calc}${t}:::chart table="t" kind="bar" labels="a" values="b" invisible="printing"\n:::\n\n` +
         "---\n\nEnd.\n");
       check(await js("!document.querySelector('.files [data-cmd=\"print\"]').hidden"),

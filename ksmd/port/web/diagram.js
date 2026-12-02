@@ -1,7 +1,7 @@
 // ksmd page: a diagram, a drawing area of boxes and the arrows between them, as a screen
-// transition chart or a system's parts. Its tools draw a box, a diamond, a start or end dot, a
-// dashed group or a note by a drag across the area, and an arrow or a line by a drag from one
-// shape to another. An arrow is tied to its two shapes, so a moved shape keeps its arrows.
+// transition chart or a system's parts. Picture ▸ Draw's tools draw a box, a diamond, a start or
+// end dot, a dashed group or a note by a drag across the area, and an arrow or a line by a drag
+// from one shape to another (`picture.js`). An arrow is tied to its two shapes, so a moved shape keeps its arrows.
 // A press chooses a shape or an arrow. A drag moves the shape, its corner handle resizes it, and a
 // group carries the shapes inside it. A chosen arrow's handles bend it, and a double-click on a
 // bend takes it away. A double-click on a shape or an arrow writes its words; Mono gives a shape a
@@ -13,9 +13,6 @@
 "use strict";
 
 function ksmdDiagram(ks) {
-  const SHAPES = [["box", "Box"], ["diamond", "Diamond"], ["start", "Start"], ["end", "End"],
-    ["group", "Group"], ["note", "Note"]];
-  const LINKS = [["arrow", "Arrow"], ["line", "Line"]];
   // The colours offered for lines and words, and for grounds, as the writer keeps them. The first
   // of each is the page's own, which the file names by leaving the colour out.
   const COLOURS = [["", "Default"], ["#c00000", "Red"], ["#1f5fbf", "Blue"], ["#1a7f37", "Green"],
@@ -40,10 +37,10 @@ function ksmdDiagram(ks) {
 
   const node = ks.svg;
   const blockOf = (fig) => ks.view.blocks().indexOf(fig);
-  const editable = (fig) => !ks.readOnly && !!fig.querySelector(":scope > .diagram-tools");
+  const editable = (fig) => !ks.readOnly && fig.dataset.draws === "1";
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 
-  // Builds a diagram block from the view's JSON: its tools, its area and its caption.
+  // Builds a diagram block from the view's JSON: its area and its caption.
   function render(b) {
     const fig = ks.el("figure", "b figure diagram");
     fig.contentEditable = "false";
@@ -54,7 +51,7 @@ function ksmdDiagram(ks) {
       links: b.ln.map(([kind, from, to, text, color, via]) => ({ kind, from, to, text, color,
         via: Array.from({ length: via.length / 2 }, (_, i) => [via[2 * i], via[2 * i + 1]]) })),
     };
-    if (!b.included) fig.appendChild(tools());
+    if (!b.included) fig.dataset.draws = "1";
     const area = ks.el("div", "diagram-area");
     area.appendChild(node("svg", { class: "diagram-svg", tabindex: "-1", role: "img",
       "aria-label": b.cap || "Diagram" }));
@@ -66,43 +63,6 @@ function ksmdDiagram(ks) {
     }
     paint(fig);
     return fig;
-  }
-
-  function button(label, title, data) {
-    const b = ks.button(label, null, title);
-    Object.assign(b.dataset, data);
-    return b;
-  }
-
-  // A list to pick from: its name, which a screen reader says, and its tooltip, which says more.
-  function picker(cls, name, title, list, now) {
-    const pick = ks.el("select", cls);
-    pick.setAttribute("aria-label", name);
-    pick.title = title;
-    for (const [value, name] of list) pick.appendChild(new Option(name, value, false, value === now));
-    return pick;
-  }
-
-  function tools() {
-    const bar = ks.el("div", "diagram-tools");
-    for (const [kind, label] of SHAPES) {
-      bar.appendChild(button(label, `Draw a ${label.toLowerCase()}: drag across the area, or press once`,
-        { tool: kind }));
-    }
-    for (const [kind, label] of LINKS) {
-      bar.appendChild(button(label, `Draw ${kind === "arrow" ? "an arrow" : "a line"}: drag from one shape to another`,
-        { tool: kind }));
-    }
-    bar.appendChild(picker("diagram-colour", "Colour", "The colour of lines and words: of what is drawn next, and of the chosen part", COLOURS, colour));
-    bar.appendChild(picker("diagram-fill", "Fill", "The ground of shapes: of what is drawn next, and of the chosen shape", FILLS, fill));
-    for (const [act, label, title] of [["text", "Text…", "Write the chosen part's words; a double-click on it does too"],
-      ["mono", "Mono", "Give the chosen shape's words a fixed-width font, as a screen's mock-up"],
-      ["delete", "Delete", "Take the chosen part away; a shape's arrows go with it"],
-      ["caption", "Caption…", "Write the words under the diagram, numbered as a figure's"]]) {
-      bar.appendChild(button(label, title, { act }));
-    }
-    bar.appendChild(ks.view.removeButton("Remove this diagram from the document"));
-    return bar;
   }
 
   // Where a shape's border meets the line from its middle towards `p`.
@@ -365,7 +325,7 @@ function ksmdDiagram(ks) {
     const fig = e.target.closest && e.target.closest(".diagram");
     const svg = fig && e.target.closest("svg.diagram-svg");
     if (!svg || !fig.dg) {
-      if (chosen && !(e.target.closest && e.target.closest(".diagram-tools, .diagram-text"))) choose(null);
+      if (chosen && !(e.target.closest && e.target.closest(".diagram-text"))) choose(null);
       return;
     }
     e.preventDefault();
@@ -482,7 +442,6 @@ function ksmdDiagram(ks) {
 
   function stopTool() {
     tool = null;
-    for (const b of ks.root.querySelectorAll(".diagram-tools [data-tool]")) b.setAttribute("aria-pressed", "false");
     for (const f of ks.root.querySelectorAll(".diagram.drawing-now")) f.classList.remove("drawing-now");
   }
 
@@ -542,59 +501,60 @@ function ksmdDiagram(ks) {
     return send(fig, { ...fig.dg, cap: typed.replace(/\s+/g, " ").trim() });
   }
 
-  ks.root.addEventListener("click", (e) => {
-    const b = e.target.closest && e.target.closest(".diagram-tools button");
-    if (!b || ks.readOnly || b.classList.contains("block-remove")) return;
-    e.preventDefault();
-    const fig = b.closest(".diagram");
+  // Picture ▸ Draw: picks a tool for this diagram, or puts it down where it was picked already.
+  function pick(fig, kind) {
     const block = blockOf(fig);
-    if (b.dataset.tool) {
-      const same = tool && tool.block === block && tool.kind === b.dataset.tool;
-      stopTool();
-      if (!same) {
-        tool = { block, kind: b.dataset.tool };
-        b.setAttribute("aria-pressed", "true");
-        fig.classList.add("drawing-now");
-      }
-      return;
+    const same = tool && tool.block === block && tool.kind === kind;
+    stopTool();
+    if (!same) {
+      tool = { block, kind };
+      fig.classList.add("drawing-now");
     }
-    if (b.dataset.act === "caption") {
-      askCaption(fig);
-      return;
-    }
-    if (!chosen || chosen.block !== block) {
-      ks.say("Choose a shape or an arrow first: press on it.");
-      return;
-    }
-    if (b.dataset.act === "text") askText(fig);
-    else if (b.dataset.act === "delete") remove(fig);
-    else if (b.dataset.act === "mono") {
-      if (chosen.part !== "fig") {
-        ks.say("Mono gives a shape's words a fixed-width font. Choose a shape.");
-        return;
-      }
-      const d = fig.dg;
-      send(fig, { ...d, figs: d.figs.map((f, i) => (i === chosen.index ? { ...f, mono: !f.mono } : f)) },
-        { part: "fig", index: chosen.index });
-    }
-  });
+  }
 
-  ks.root.addEventListener("change", (e) => {
-    const pick = e.target;
-    if (!pick.classList || !(pick.classList.contains("diagram-colour") || pick.classList.contains("diagram-fill"))) return;
-    const isFill = pick.classList.contains("diagram-fill");
-    if (isFill) fill = pick.value;
-    else colour = pick.value;
-    const fig = pick.closest(".diagram");
-    if (!chosen || chosen.block !== blockOf(fig)) return;
+  // Whether a part of this diagram is chosen; where none is, it says to choose one.
+  function hasChosen(fig) {
+    if (chosen && chosen.block === blockOf(fig)) return true;
+    ks.say("Choose a shape or an arrow first: press on it.");
+    return false;
+  }
+
+  // Picture ▸ Mono: a fixed-width font for the chosen shape's words, or the page's own again.
+  function mono(fig) {
+    if (!hasChosen(fig)) return null;
+    if (chosen.part !== "fig") {
+      ks.say("Mono gives a shape's words a fixed-width font. Choose a shape.");
+      return null;
+    }
+    const d = fig.dg;
+    return send(fig, { ...d, figs: d.figs.map((f, i) => (i === chosen.index ? { ...f, mono: !f.mono } : f)) },
+      { part: "fig", index: chosen.index });
+  }
+
+  // Picture ▸ Colour and Fill: of what is drawn next, and of the chosen part.
+  function paintWith(fig, value, isFill) {
+    if (isFill) fill = value;
+    else colour = value;
+    if (!chosen || chosen.block !== blockOf(fig)) return null;
     const d = fig.dg;
     const keep = { part: chosen.part, index: chosen.index };
     if (chosen.part === "fig") {
-      send(fig, { ...d, figs: d.figs.map((f, i) => (i === keep.index ? { ...f, [isFill ? "fill" : "color"]: pick.value } : f)) }, keep);
-    } else if (!isFill) {
-      send(fig, { ...d, links: d.links.map((k, i) => (i === keep.index ? { ...k, color: pick.value } : k)) }, keep);
+      return send(fig, { ...d, figs: d.figs.map((f, i) => (i === keep.index ? { ...f, [isFill ? "fill" : "color"]: value } : f)) }, keep);
     }
-  });
+    if (isFill) return null;
+    return send(fig, { ...d, links: d.links.map((k, i) => (i === keep.index ? { ...k, color: value } : k)) }, keep);
+  }
+
+  // What the Picture menu ticks for this diagram: its tool, and the colour, the fill and Mono of
+  // the chosen part, or those of what is drawn next.
+  function state(fig) {
+    const block = blockOf(fig);
+    const d = fig.dg;
+    const part = chosen && chosen.block === block ? (chosen.part === "fig" ? d.figs[chosen.index] : d.links[chosen.index]) : null;
+    return { tool: tool && tool.block === block ? tool.kind : null,
+      colour: part ? part.color || "" : colour, fill: part ? (chosen.part === "fig" ? part.fill || "" : null) : fill,
+      mono: !!(part && chosen.part === "fig" && part.mono) };
+  }
 
   // Takes the chosen part away; a shape takes its arrows with it, and the others keep their ends.
   function remove(fig) {
@@ -652,5 +612,7 @@ function ksmdDiagram(ks) {
     return ks.act("ksmd_web_insert_diagram");
   });
 
-  ks.diagram = { render };
+  ks.diagram = { render, pick, mono, paintWith, state, COLOURS, FILLS,
+    text: (fig) => (hasChosen(fig) ? askText(fig) : null),
+    remove: (fig) => (hasChosen(fig) ? remove(fig) : null), caption: askCaption };
 }

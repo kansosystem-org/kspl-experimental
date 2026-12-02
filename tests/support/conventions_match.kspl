@@ -148,10 +148,10 @@ priv fn check_limits_table(arena: Arena$@)
         bad@, "change both, in the table's order")
 
 // ==========================================
-// kssrv's promises name the numbers its constants hold `kssrv/docs/SPEC-api.md` is what a client
-// relies on. Each limit it states is a constant in the source. One changed alone breaks it.
+// kssrv's promises name the numbers its constants hold `lib/kssrv/docs/SPEC-api.md` is what a
+// client relies on. Each limit it states is a constant in the source. One changed alone breaks it.
 // ==========================================
-priv const KSSRV_SPEC: U8[] = "kssrv/docs/SPEC-api.md"
+priv const KSSRV_SPEC: U8[] = "lib/kssrv/docs/SPEC-api.md"
 
 priv struct Promise //< one limit the spec states
     file: U8[] //< where the constant stands
@@ -161,19 +161,19 @@ priv struct Promise //< one limit the spec states
     after: U8[] //< and just after it
 
 priv const PROMISES: Promise[_] = ::{
-    Promise::{ .file = "kssrv/conn.kspl", .name = "MAX_CONNS", .unit = 1, .before = "**",
+    Promise::{ .file = "lib/kssrv/conn.kspl", .name = "MAX_CONNS", .unit = 1, .before = "**",
         .after = " connections are held at once." },
-    Promise::{ .file = "kssrv/conn.kspl", .name = "MAX_CONNS_PER_PEER", .unit = 1,
+    Promise::{ .file = "lib/kssrv/conn.kspl", .name = "MAX_CONNS_PER_PEER", .unit = 1,
         .before = "**Facing outward, ", .after = " at most.**" },
-    Promise::{ .file = "kssrv/main.kspl", .name = "IDLE_CONN_US", .unit = 1000000,
+    Promise::{ .file = "lib/kssrv/server.kspl", .name = "IDLE_CONN_US", .unit = 1000000,
         .before = "either way for ", .after = " seconds**" },
-    Promise::{ .file = "kssrv/main.kspl", .name = "REQUEST_TIME_US", .unit = 1000000,
+    Promise::{ .file = "lib/kssrv/server.kspl", .name = "REQUEST_TIME_US", .unit = 1000000,
         .before = "arrived whole ", .after = " seconds after its first byte**" },
-    Promise::{ .file = "kssrv/main.kspl", .name = "MAX_REQUEST_BODY", .unit = 1024, .before = "(",
-        .after = " KiB facing outward" },
-    Promise::{ .file = "kssrv/main.kspl", .name = "MAX_LOCAL_BODY", .unit = 1024 * 1024,
+    Promise::{ .file = "lib/kssrv/server.kspl", .name = "MAX_REQUEST_BODY", .unit = 1024,
+        .before = "(", .after = " KiB facing outward" },
+    Promise::{ .file = "lib/kssrv/server.kspl", .name = "MAX_LOCAL_BODY", .unit = 1024 * 1024,
         .before = ", ", .after = " MiB with `--local`)" },
-    Promise::{ .file = "kssrv/https.kspl", .name = "HANDSHAKE_TIME_US", .unit = 1000000,
+    Promise::{ .file = "lib/kssrv/link.kspl", .name = "HANDSHAKE_TIME_US", .unit = 1000000,
         .before = "finished ", .after = " seconds after the connection was accepted**" },
 }
 

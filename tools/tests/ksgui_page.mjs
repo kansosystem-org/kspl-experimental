@@ -14,7 +14,7 @@ import path from "path";
 import { accessible, planted } from "../../ksmd/tests/browser/axe.mjs";
 import { launch } from "../../ksmd/tests/browser/cdp.mjs";
 import { driver, verdict, wait, waitFor } from "../../ksmd/tests/browser/drive.mjs";
-import { request } from "../../ksmd/tests/browser/kssrv.mjs";
+import { request } from "../../ksmd/tests/browser/server.mjs";
 import { markupRunsNothing } from "../../ksmd/tests/browser/policy.mjs";
 import { started } from "../../ksmd/tests/browser/started.mjs";
 import { sectionTimes } from "../../ksmd/tests/browser/times.mjs";
@@ -24,7 +24,7 @@ const check = (ok, what, detail = "") => verdict.check(ok, what, detail);
 
 // The policy the page states for itself (`lib/ksgui/page/ksgui.html`): nothing runs or loads but
 // what the program's own server hands out.
-const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src blob:; " +
   "base-uri 'none'; form-action 'none'";
 
 // The part of that name: its control, or the element itself for a label.

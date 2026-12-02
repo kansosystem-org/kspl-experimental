@@ -681,6 +681,12 @@ impl Ast_node
                 defer ctx.resolving.const_type = outer_type
                 outer_deepest: = ctx.statics.deepest
                 ctx.statics.deepest = depth + 1
+                // **The initializer's names are read in its own file**: another file's
+                // `BYTES = WIDTH * HEIGHT / 8` names that file's `WIDTH`, which the reading file
+                // may not have.
+                reading_file: = ctx.file_name
+                ctx.set_current_file(decl_node.loc.file())
+                defer ctx.set_current_file(reading_file)
                 v: = expr_node.eval_constexpr_internal(ctx, depth + 1) catch e
                     ctx.statics.deepest = math.max(outer_deepest, ctx.statics.deepest)
                     // A cut below is waiting to be reported: it went through this constant.

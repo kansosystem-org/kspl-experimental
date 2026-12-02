@@ -318,7 +318,7 @@ struct Pkg_tests //< a package's own tests, as its own `make test` runs them
 priv const PKG_TESTS: Pkg_tests[_] = ::{ //<
     //< The packages whose tests are watched, each for what it reads or holds
     //< The compiler, library and editor hold borrowed views of owned buffers; a stale one is seen
-    //< even where the freed bytes stay. kssrv, kstls, kslocal, ksgui and ksos read the network,
+    //< even where the freed bytes stay. kssrv, kstls, ksgui and ksos read the network,
     //< ksagent office files, ksai model files and ksdb its own pages; kspeg is the engine every
     //< grammar runs on.
     Pkg_tests::{ .pkg = "ksplc", .entry = "ksplc/tests/main.kspl", .program = "", .ksplc = false,
@@ -327,17 +327,21 @@ priv const PKG_TESTS: Pkg_tests[_] = ::{ //<
         .work_folder = false, .own_folder = true },
     Pkg_tests::{ .pkg = "ksmd", .entry = "ksmd/tests/main.kspl", .program = "", .ksplc = false,
         .work_folder = false, .own_folder = false },
+    Pkg_tests::{ .pkg = "ksmd", .entry = "ksmd/tests/server_main.kspl",
+        .program = "ksmd/port/server.kspl", .ksplc = false, .work_folder = true,
+        .own_folder = false },
     Pkg_tests::{ .pkg = "ksagent", .entry = "ksagent/tests/main.kspl",
         .program = "ksagent/main.kspl", .ksplc = false, .work_folder = true, .own_folder = false },
     Pkg_tests::{ .pkg = "lib/ksdb", .entry = "lib/ksdb/tests/main.kspl", .program = "",
         .ksplc = false, .work_folder = false, .own_folder = false },
-    Pkg_tests::{ .pkg = "kssrv", .entry = "kssrv/tests/main.kspl", .program = "kssrv/main.kspl",
-        .ksplc = false, .work_folder = true, .own_folder = false },
+    Pkg_tests::{ .pkg = "lib/kssrv", .entry = "lib/kssrv/tests/main.kspl",
+        .program = "lib/kssrv/tests/server.kspl", .ksplc = false, .work_folder = true,
+        .own_folder = false },
+    Pkg_tests::{ .pkg = "lib/kssrv", .entry = "lib/kssrv/tests/units.kspl", .program = "",
+        .ksplc = false, .work_folder = false, .own_folder = false },
     Pkg_tests::{ .pkg = "lib/kstls", .entry = "lib/kstls/tests/main.kspl", .program = "",
         .ksplc = false, .work_folder = false, .own_folder = false },
-    Pkg_tests::{ .pkg = "lib/kspng", .entry = "lib/kspng/tests/main.kspl", .program = "",
-        .ksplc = false, .work_folder = false, .own_folder = false },
-    Pkg_tests::{ .pkg = "lib/kslocal", .entry = "lib/kslocal/tests/main.kspl", .program = "",
+    Pkg_tests::{ .pkg = "lib/ksimage", .entry = "lib/ksimage/tests/main.kspl", .program = "",
         .ksplc = false, .work_folder = false, .own_folder = false },
     Pkg_tests::{ .pkg = "lib/ksgui", .entry = "lib/ksgui/tests/main.kspl", .program = "",
         .ksplc = false, .work_folder = false, .own_folder = false },
@@ -362,13 +366,17 @@ priv fn sanitize_pkg_tests(work: U8[], arena: Arena$@) //<
     $builds: = List<|Pkg_build|>(arena)
     for t in PKG_TESTS
         dir: = fs.join(harness.root(), t.pkg, arena)
+        // **A package's second entry is named by its file**, so its builds and logs keep apart.
+        label: =
+            (t.pkg if t.entry.ends_with("/tests/main.kspl")
+            else t.entry.sub(0, t.entry.len - 5))
         for llvm in Bool[]::{ false, true }
             // One name per build in work's own folder: lib/ksdb is lib_ksdb.
-            stem: = arena.text().s(t.pkg.replace("/", "_", arena)).s("_llvm" if llvm else "_c")
+            stem: = arena.text().s(label.replace("/", "_", arena)).s("_llvm" if llvm else "_c")
                 .take()
             builds
                 .push(Pkg_build::{ .tests = t, .stem = stem, .at = orders.len,
-                .name = arena.text().s(t.pkg).s("'s own tests, built through ")
+                .name = arena.text().s(label).s("'s own tests, built through ")
                 .s(backend_name(llvm)).s(", run with nothing the sanitizers report").take() })
             orders
                 .push(harness_sanitizer.Order::{ .dir = dir,

@@ -86,7 +86,7 @@ export function keyboard({ js, until, press, type, click, menu, load, saves, ope
         (await names()).replace(/-1/g, "").length === 1,
         "Right moves to the next name, which becomes the stop of Tab", `${first} ${second}`);
       await press("End");
-      check(await js("document.activeElement.textContent") === "Table", "End goes to the last name");
+      check(await js("document.activeElement.textContent") === "Picture", "End goes to the last name");
       await press("Home");
       check(await js("document.activeElement.textContent") === first, "Home to the first");
       await press("ArrowUp");
@@ -332,6 +332,30 @@ export function keyboard({ js, until, press, type, click, menu, load, saves, ope
       await press("F2");
       await press("Enter", SHIFT);
       check(await focus() === "-1:1", "and so does Shift+Enter in an open name", await focus());
+    },
+
+    // A picture by keys alone: Tab reaches it and chooses it, Shift+F10 opens its Picture menu,
+    // Edit chart… there opens the panel, and Esc on the picture goes back to the text.
+    async pictureKeys() {
+      await load(`${H}Text.\n\n:::table name="t"\n| "a" |\n| 1 |\n:::\n\n` +
+        ':::chart table="t" kind="bar" labels="a" values="a"\n:::\n');
+      await js("document.querySelector('#doc .chart').focus()");
+      check(await js("document.querySelector('#doc .chart').classList.contains('picked')"),
+        "the focus on a chart chooses it, and a frame shows round it");
+      await press("F10", SHIFT);
+      check(await js("!document.querySelector('.menu.context').hidden && " +
+        "document.querySelector('.menu.context').getAttribute('aria-label') === 'Picture'"),
+      "Shift+F10 on a chosen chart opens its Picture menu");
+      await js(`document.querySelector('.menu.context [data-cmd="pic-chart"]').focus()`);
+      await press("Enter");
+      check(await js("!!document.querySelector('.chart-panel') && !document.querySelector('.chart-panel').hidden " +
+        "&& document.activeElement.classList.contains('chart-kind')"),
+      "Enter on Edit chart… opens its panel");
+      await press("Escape");
+      await js("document.querySelector('#doc .chart').focus()");
+      await press("Escape");
+      check(await focus() === "doc" && !(await js("!!document.querySelector('#doc .picked')")),
+        "Esc on the chart lets it go and gives the text the focus", await focus());
     },
 
     // An image with no alt text only decorates, and is not read as its file's name.

@@ -14,7 +14,7 @@ Put a test next to what it checks. A test that looks inside one package lives in
 | What the test checks | Where it goes | What runs it |
 | :-- | :-- | :-- |
 | The inside of one package (its functions, called directly) | That package's `tests/`, reached through `<package>/tests/all.kspl` | `make debug` (not the suites here) |
-| kssrv's programs, or ksai's examples | Their own folder, with no `all.kspl`: they build their programs and start them | That folder's `make test`: `make debug-kssrv` / `make debug-ksai` from here, `make test-extract` in CI |
+| kssrv's servers, or ksai's examples | Their own folder: they build their programs and start them | That folder's `make test`: `make debug-kssrv` / `make debug-ksai` from here, `make test-extract` in CI |
 | Only the compiler, from outside | ksplc's folder ([ksplc](../../ksplc/README.md)) | `make test-<name>` |
 | More than one package | `tests/suite/` | `make test-<name>` |
 

@@ -63,7 +63,7 @@
 
 **The specification's claims are compiled.** `test-spec-claims` compiles code that [`SPEC-programming-language.md`](SPEC-programming-language.md) calls refused or allowed, in pairs. `test-negative` checks that wrong programs are refused, and `test-conventions` checks that each diagnostic code has an input that shows it.
 
-**The two server specifications' claims are sent to a real server.** `test-server-claims` reads the tables of requests in [`SPEC-local-server.md`](SPEC-local-server.md) and in kssrv's own [`SPEC-api.md`](../kssrv/docs/SPEC-api.md). It sends each row to kssrv, started in the mode the rows name. Each answer must match its row and carry the headers every answer carries. The suite also checks the sentences on the address, the printed line and the token's form. A failure names the specification's line.
+**The two server specifications' claims are sent to a real server.** `test-server-claims` reads the tables of requests in [`SPEC-local-server.md`](SPEC-local-server.md) and in kssrv's own [`SPEC-api.md`](../lib/kssrv/docs/SPEC-api.md). It sends each row to kssrv's tests' server, started in the mode the rows name. Each answer must match its row and carry the headers every answer carries. The suite also checks the sentences on the address, the printed line and the token's form. A failure names the specification's line.
 
 **The other packages' specifications are held to their rows inside their own tests.** Each run reads its specification and names its line on a failure.
 
@@ -81,7 +81,7 @@
 
 **A count is not a time.** It repeats to about one part in a million on one machine, and to a few parts in a hundred on another C library. It does not see a cache miss, a branch mispredicted or a slower system call. So a change that slows only memory access passes, and so does a slowdown in code that the workload does not reach.
 
-**What is not covered**: the compiler's count is taken on a small program, not on its own build, which takes several minutes under Cachegrind. kssrv is counted over plain HTTP on one connection at a time: HTTPS, many clients at once and large files are not counted. The language server's latency is not measured. ksai's benchmarks and ksmd's `make measure` run by hand, with no baseline to judge against.
+**What is not covered**: the compiler's count is taken on a small program, not on its own build, which takes several minutes under Cachegrind. kssrv is counted over plain HTTP on one connection at a time: HTTPS, many clients at once and large files are not counted. The language server's latency is not measured. ksai's benchmarks, ksmd's `make measure` and ksgui's `make measure-ksgui` run by hand, with no baseline to judge against.
 
 ### Compatibility
 
@@ -107,11 +107,11 @@
 
 **Failure is a value that cannot be ignored.** A function that can fail returns `T!E`, and the compiler refuses a result left untaken. Warning Zero holds through `lint` and `test-c-warnings`, and `test-lint-gate` shows that `lint` can fail.
 
-**The tools that run long recover or refuse in a bounded way.** The language server restarts its worker after a crash or a hang (`test-lsp`; [`SPEC-tools.md`](../ksplc/docs/SPEC-tools.md)). kssrv bounds each connection's time and the number of connections, and counts its own heap ([`DESIGN-server.md`](../kssrv/docs/DESIGN-server.md)). ksdb's tests cut the power at each write in turn, and check that every finished record reads back.
+**The tools that run long recover or refuse in a bounded way.** The language server restarts its worker after a crash or a hang (`test-lsp`; [`SPEC-tools.md`](../ksplc/docs/SPEC-tools.md)). kssrv bounds each connection's time and the number of connections, and counts its own heap ([`DESIGN-server.md`](../lib/kssrv/docs/DESIGN-server.md)). ksdb's tests cut the power at each write in turn, and check that every finished record reads back.
 
 **The memory and thread gates run on Linux.** `test-sanitize` runs the tests of every package in `PKG_TESTS` (`tests/suite/sanitize_test.kspl`) under the address, leak and undefined-behaviour sanitizers, on both backends. `test-race` runs the threaded programs once under ThreadSanitizer. `test-holes` checks that each known way to break memory or threads keeps its verdict. `test-fuzz` fuzzes ksplc, std's readers, kssrv's paths, ksai and ksos's network receive path on a fixed seed. It also fuzzes ksmd's document reader, kspeg's grammar reader and engine, ksdb's log on a damaged medium, and both halves of kstls. `make fuzz-long` goes deeper by hand.
 
-**What is not covered**: `test-race` sees one schedule per run (its note in "What each platform runs" in [`SPEC-gates.md`](SPEC-gates.md)). A panic ends kssrv, and the OS's service manager starts it again. That is a decision ([A panic ends the server; the service manager restarts it](../kssrv/docs/DESIGN-server.md#a-panic-ends-the-server-the-service-manager-restarts-it) in kssrv's design). No gate runs kssrv under a service manager.
+**What is not covered**: `test-race` sees one schedule per run (its note in "What each platform runs" in [`SPEC-gates.md`](SPEC-gates.md)). A panic ends kssrv, and the OS's service manager starts it again. That is a decision ([A panic ends the server; the service manager restarts it](../lib/kssrv/docs/DESIGN-server.md#a-panic-ends-the-server-the-service-manager-restarts-it) in kssrv's design). No gate runs kssrv under a service manager.
 
 ### Security
 

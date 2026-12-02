@@ -207,9 +207,9 @@ pub const GATES: Gate[_] = ::{
     Gate::{ .log = "ksagent_chat", .args = "test-ksagent-chat", .par = .serial, .verdict = true,
         .shard = .a, .macos = false, .stops = false, .early = false,
         .fails = "tools/tests/chat_page.mjs#otherTab" },
-    // ksgui's example panel, run as a program and used through its page in Chromium
-    // (`tools/tests/ksgui_page.mjs`). **Linux and Windows**, as the other browser gates; in job
-    // b, which ended first.
+    // ksgui's two examples and its fixture, each run as a program and used through its page in
+    // Chromium (`tools/tests/ksgui_page.mjs`, `ksgui_bench.mjs`). **Linux and Windows**, as the
+    // other browser gates; in job b, which ended first.
     Gate::{ .log = "ksgui_browser", .args = "test-ksgui-browser", .par = .serial, .verdict = true,
         .shard = .b, .macos = false, .stops = false, .early = false,
         .fails = "tools/tests/ksgui_page.mjs#refusals" },

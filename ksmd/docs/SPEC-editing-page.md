@@ -36,7 +36,7 @@
 
 | Part | What it does |
 | :-- | :-- |
-| Menu bar | Every command: File, Edit, View, Insert, Format and Table |
+| Menu bar | Every command: File, Edit, View, Insert, Format, Table and Picture |
 | Quick access bar | One row of the tools you chose. View ▸ Quick access bar… chooses them; a right-click on a command adds it or takes it off |
 | Formula bar | The chosen cell's address and its whole text, as `C2  =hex_to_dec(B2)`; a range shows `C2:D5`. Press in it to edit the cell there (The formula bar below) |
 | Status bar | One line at the foot, which says where you work (The status bar below) |
@@ -112,11 +112,14 @@
 
 **A paste takes the clipboard's plain text.** Where the clipboard also held formatting, the page says it was not kept. Rows of tab-separated values pasted into text make a table, where each line that holds text holds a tab. Text with a line that holds no tab pastes as paragraphs, so text copied across a table keeps its lines before and after it.
 
+* **Where the clipboard also holds HTML, the rows make a table only if that HTML holds a table.** A spreadsheet's copy does. A word processor's numbered heading copies as its number, a tab and its title, with no table in its HTML, so it pastes as text.
+* **Plain text alone makes a table from two rows up.** One line with a tab pastes as text.
+
 **A copy or a cut of text takes its plain text.** A table in it gives its cells as tab-separated rows, as a copy of all its cells does. An image gives its alt text and caption. A chart, a diagram, a divider and an included file give nothing.
 
-**An image goes in by Insert ▸ Image…, a paste, or a drop.** It takes a PNG or a JPEG, and asks nothing. The file is written in the document's data folder, such as `OfficeMemo-data/image-1.png`, so the document needs a file first. Caption… in the image's tools gives it a caption, which a reference can name. Alt text… gives it a description for someone who cannot see it. A screen reader passes over an image with none, as decoration.
+**An image goes in by Insert ▸ Image…, a paste, or a drop.** It takes a PNG or a JPEG, and asks nothing. The file is written in the document's data folder, such as `OfficeMemo-data/image-1.png`, so the document needs a file first. Picture ▸ Caption… gives it a caption, which a reference can name. Alt text… gives it a description for someone who cannot see it. A screen reader passes over an image with none, as decoration.
 
-**Insert ▸ Include… shows another document's blocks in place.** Its Edit button opens that document in a tab of its own.
+**Insert ▸ Include… shows another document's blocks in place.** Picture ▸ Edit the included file opens that document in a tab of its own.
 
 **A document's data folder holds the files ksmd writes for it.** It stands beside the document, named for it: `OfficeMemo.ksmd` keeps its images in `OfficeMemo-data/`. Insert ▸ Include… and Insert ▸ Functions file… offer a new file there too. A file you choose elsewhere is used where it stands.
 
@@ -410,11 +413,18 @@ A function returns `F64`, `I64`, `Bool`, `U8[]` or `Value`. It may throw a `Calc
 
 ## Charts, images and drawing
 
-**Table ▸ Table ▸ Insert chart puts a bar chart of the table after it.** Its Edit button sets bars or lines, series in columns or rows, the labels, the columns drawn and a title.
+**A picture's commands stand in the Picture menu**, and a right-click on the picture opens them there. A picture is an image, a chart, a diagram or an included file.
 
-**An image and a chart have the tools Rectangle, Arrow, Line, Pen, a colour, Text… and Delete.** Drag across the picture to draw; press a shape to choose it and drag to move it. Pen draws where the pointer goes. With `Shift` held, a rectangle is a square, and a line or an arrow keeps to a multiple of 45 degrees.
+* **Press a picture to choose it.** A frame shows round it. `Tab` also reaches each picture in turn.
+* **On a chosen picture, `Shift`+`F10` or the menu key opens its menu.** `Esc` goes back to the text.
+* **A command the chosen picture cannot take is greyed.** With no picture chosen, every one is.
+* **Picture ▸ Remove takes the picture out, and Leave out of print keeps it off paper.**
 
-**To change an image's size, drag the square at its lower right corner, or press Width… and type a percent of the text width.** An empty answer fits it to the text again. **To show two images side by side, give each a width that adds up to 100% or less, such as 45% each.**
+**Table ▸ Table ▸ Insert chart puts a bar chart of the table after it.** Picture ▸ Edit chart… sets bars or lines, series in columns or rows, the labels, the columns drawn and a title.
+
+**Picture ▸ Draw on an image or a chart holds Rectangle, Arrow, Line and Pen.** Colour, Text… and Delete shape stand under it. Drag across the picture to draw; press a shape to choose it and drag to move it. Pen draws where the pointer goes. With `Shift` held, a rectangle is a square, and a line or an arrow keeps to a multiple of 45 degrees.
+
+**To change an image's size, drag the square at its lower right corner.** Or choose Picture ▸ Width…, and type a percent of the text width. An empty answer fits it to the text again. **To show two images side by side, give each a width that adds up to 100% or less, such as 45% each.**
 
 ## Diagrams
 
@@ -422,18 +432,18 @@ A function returns `F64`, `I64`, `Bool`, `U8[]` or `Value`. It may throw a `Calc
 
 | To | Do |
 | :-- | :-- |
-| Draw a shape | Press its tool, then drag across the area, or press once for its own size |
-| Join two shapes | Press Arrow or Line, then drag from one shape to the other |
+| Draw a shape | Choose its tool in Picture ▸ Draw, then drag across the area, or press once for its own size |
+| Join two shapes | Choose Picture ▸ Draw ▸ Arrow or Line, then drag from one shape to the other |
 | Move a shape | Drag it; its arrows follow. A group carries the shapes inside it |
 | Resize a shape | Drag the square at its lower right corner while it is chosen |
 | Resize the area | Drag the square at the area's lower right corner |
 | Bend an arrow | Choose it, then drag a dot halfway along it. Two presses on a bend take it away |
-| Write a shape's or an arrow's words | Press it twice, or Text…. `Ctrl`+`Enter` takes the words, and `Esc` drops them |
-| Show a screen's mock-up | Mono, for a fixed-width font |
-| Colour it | The colour list for lines and words, the ground list for a shape's fill |
+| Write a shape's or an arrow's words | Press it twice, or Picture ▸ Text…. `Ctrl`+`Enter` takes the words, and `Esc` drops them |
+| Show a screen's mock-up | Picture ▸ Mono, for a fixed-width font |
+| Colour it | Picture ▸ Colour for lines and words, Picture ▸ Fill for a shape's ground |
 | Move a shape by one pixel | An arrow key; ten pixels with `Shift` |
 | Take it away | `Delete`; a shape's arrows go with it |
-| Number it as a figure | Caption… |
+| Number it as a figure | Picture ▸ Caption… |
 
 **On paper, a diagram wider than the page shrinks to the page's width.**
 
@@ -456,7 +466,7 @@ A function returns `F64`, `I64`, `Bool`, `U8[]` or `Value`. It may throw a `Calc
 * **Rows a filter or a group hides stay hidden on paper.**
 * **A table wider than the paper prints smaller.** While you work in it, the status bar says so: "Page 2 of 5 · this table prints at 72%".
 * **Each page's header holds the time of the print and the document's name**; the footer holds the page's number.
-* **A chart, an image, an include or a diagram is left out of print by its Leave out of print button.** A table is left out by the Table flyout's item.
+* **A chart, an image, an include or a diagram is left out of print by Picture ▸ Leave out of print.** A table is left out by the Table flyout's item.
 
 ## Limits
 
@@ -627,5 +637,42 @@ A function returns `F64`, `I64`, `Bool`, `U8[]` or `Value`. It may throw a `Calc
 | Table ▸ Export as CSV |  |
 | Table ▸ Leave out of print |  |
 | Table ▸ Remove table |  |
+
+### Picture
+
+| Command | Key |
+| :-- | :-- |
+| Draw ▸ Rectangle |  |
+| Draw ▸ Box |  |
+| Draw ▸ Diamond |  |
+| Draw ▸ Start |  |
+| Draw ▸ End |  |
+| Draw ▸ Group |  |
+| Draw ▸ Note |  |
+| Draw ▸ Arrow |  |
+| Draw ▸ Line |  |
+| Draw ▸ Pen |  |
+| Colour ▸ Default |  |
+| Colour ▸ Red |  |
+| Colour ▸ Blue |  |
+| Colour ▸ Green |  |
+| Colour ▸ Brown |  |
+| Colour ▸ Black |  |
+| Fill ▸ No fill |  |
+| Fill ▸ Yellow |  |
+| Fill ▸ Blue |  |
+| Fill ▸ Green |  |
+| Fill ▸ Red |  |
+| Fill ▸ Grey |  |
+| Text… |  |
+| Mono |  |
+| Delete shape |  |
+| Edit chart… |  |
+| Width… |  |
+| Caption… |  |
+| Alt text… |  |
+| Edit the included file |  |
+| Leave out of print |  |
+| Remove |  |
 
 **A table's right-click menu holds Cut, Copy, Copy formula, Paste and Paste values, then the Table menu's groups.** They are Rows, Columns, Look, Size, Fill, Sort, Filter, Number format, Group, AutoSum, Note, Table.

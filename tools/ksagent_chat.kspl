@@ -2,7 +2,7 @@
 //< Asks about a folder in one command: the model server, the chat page and its answers, until Ctrl+C
 //< It uses the model server answering at the port, or starts one and stops it at the end
 //< (`tools/model_server.kspl`). It reuses the chat server running for the folder, or starts
-//< `kssrv --local` with the chat page (`tools/opener.kspl`), and hands the URL to the browser. It
+//< ksagent's server with the chat page (`tools/opener.kspl`), and hands the URL to the browser. It
 //< then runs `ksagent watch` on the folder in the foreground. **This is a leaf**: neither ksagent
 //< nor kssrv knows the other. **Every choice is made here, and `--help` names each default**, so
 //< `make chat` only writes every option out ("A run target writes every option out" in
@@ -75,7 +75,7 @@ fn main(): I32 //< asks about a folder: the model server, the chat page, then `k
     p.parse_or_exit()
     where: = opener.where_from(sys.args().get(0), aim.KSAGENT, arena)
     if where.server.len == 0
-        say().s("kssrv not found (run `make chat` first)\n")
+        say().s("ksagent_server not found (run `make chat` first)\n")
         return 1
     fs.mkdir_all(where.tmp) catch {}
     if opener.tending(p)

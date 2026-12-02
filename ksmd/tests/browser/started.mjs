@@ -1,7 +1,7 @@
 // A program started for a check, and the URL of its local server read from what it prints.
 // Every program here that serves a page prints one line that holds
 // `http://127.0.0.1:<port>/#t=<token>` ("How the token gets across" in docs/SPEC-local-server.md):
-// kssrv (`kssrv.mjs`), the launchers (`tools/tests/chat_page.mjs`) and a ksgui program
+// ksmd's server (`server.mjs`), the launchers (`tools/tests/chat_page.mjs`) and a ksgui program
 // (`tools/tests/ksgui_page.mjs`). This is the one reader of that line.
 import { spawn } from "child_process";
 import fs from "fs";

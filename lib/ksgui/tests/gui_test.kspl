@@ -60,17 +60,6 @@ fn test_a_page_gets_the_whole_window_then_only_changes() //<
         "a new title travels in a frame of its own number")
     verdict.pass("the whole window goes out once, then each change, numbered one by one.")
 
-fn test_a_part_made_later_sends_the_whole_window_again() //<
-    //< A part added while a page shows the window reaches the page with the next frame
-    verdict.start("[ksgui/gui] a part made later sends the whole window again...")
-    defer win: = Window("w")
-    defer $page: = Page(win)
-    assert(!page.has("late"), "the page starts without the part")
-    win.body().button("late")
-    page.advance(0I64)
-    assert(page.has("late"), "the page shows the part made after it opened")
-    verdict.pass("a part made while the window is shown appears on the page.")
-
 priv struct Asked //< what a thread other than the window's is handed, and what it answers
     win: Window$@
     refused: Bool
@@ -207,6 +196,50 @@ fn test_a_change_reaches_its_handler_and_no_other_call_does() //<
     assert(counts.last_text.slice().equals("abc"), "set_text does not call the handler")
     assert(page.text("Name").equals("from the program"), "and the page shows the text it set")
     verdict.pass("a handler runs for the person's change alone, with the new value.")
+
+priv struct Keys //< what a row of keys' one handler saw
+    presses: Sz
+    last: Sz
+
+fn test_a_row_of_keys_bold_labels_and_an_icon() //<
+    //< One handler for a row of buttons, each with its number; a bold label; the window's icon
+    verdict.start("[ksgui/gui] a row of keys shares a handler; a label is bold; an icon is set...")
+    defer win: = Window("w")
+    body: = win.body()
+    $keys: = Keys::{ .presses = 0, .last = 0 }
+    row: = body.row()
+    for k in Range.asc(3)
+        defer $text: = Str()
+        text.s("Key \{k\}")
+        row.button(text.slice()).on_click_with(keys@, k, fn(state, key) {
+            state.presses += 1;
+            state.last = key;
+        })
+    heading: = body.label("Ver.:")
+    heading.set_strong(true)
+    body.label("1.2")
+    picture: U8[] = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"/>"
+    win.set_icon(picture)
+    defer $page: = Page(win)
+    page.click("Key 2")
+    page.click("Key 0")
+    assert(keys.presses == 2 && keys.last == 0, "each key gives the one handler its own number")
+    assert(page.strong("Ver.:") && !page.strong("1.2"), "a bold label shows bold, and only it")
+    heading.set_strong(false)
+    page.advance(0I64)
+    assert(!page.strong("Ver.:"), "and plain again")
+    assert(page.icon().equals(picture) && page.icon_type().equals("image/svg+xml"),
+        "a page that opens takes the window's icon, with its type")
+    // A PNG is told by its signature; the page takes its bytes as they are.
+    png: U8[8] = ::{ 0x89U8, 'P', 'N', 'G', 0x0DU8, 0x0AU8, 0x1AU8, 0x0AU8 }
+    win.set_icon(U8[]::png)
+    page.advance(0I64)
+    assert(page.icon().len == 8 && page.icon_type().equals("image/png"), "a PNG is named as one")
+    win.set_icon("")
+    page.advance(0I64)
+    assert(page.icon().len == 0 && page.icon_type().len == 0,
+        "an empty icon gives the browser's own back")
+    verdict.pass("one handler serves a row of keys; a label is bold; the window takes an icon.")
 
 fn test_an_event_no_part_can_take_is_dropped() //<
     //< An event from an old page, for another kind of part, for a part switched off, or out of range

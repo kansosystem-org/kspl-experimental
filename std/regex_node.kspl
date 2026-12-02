@@ -6,6 +6,7 @@
 // **Both** compiling and matching (`regex.kspl`) build on this, so the tree lives below both:
 // otherwise, splitting either one out would make it import `regex.kspl` back.
 // ==========================================
+import "std/chars"
 import "std/ds" { List }
 import "std/mem" + { dealloc }
 
@@ -106,6 +107,44 @@ fn set_range( //< adds every byte in a range to a `[...]` set
 )
     for $c: Sz = lo; c <= Sz::hi; c += 1
         node.set[c] = true
+
+fn fold_case_alts( //< makes every letter under these alternatives match in either case
+    //< **ASCII letters only**: a literal letter becomes a set of its two cases, and a set takes
+    //< the other case of each letter it holds. A negated set then leaves out both cases.
+    alts: List<|List<|Rx_node$@|>|>@, //< the alternatives to fold; their nodes change in place
+)
+    for i in Range.asc(alts.len)
+        seq: = alts.get(i)
+        for k in Range.asc(seq.len)
+            fold_case_node(seq.get(k))
+
+priv fn fold_case_node(node: Rx_node$@) //< `fold_case_alts` for one node and what is under it
+    if node == null
+        return
+    switch node.kind
+    case .lit
+        if node.ch.is_alpha()
+            letter: = node.ch
+            node.kind = .class
+            for i in Range.asc(BYTE_COUNT)
+                node.set[i] = false
+            node.set[letter.to_lower()] = true
+            node.set[letter.to_upper()] = true
+    case .class
+        for c in Range.asc(26)
+            lower: = 'a' + U8::c
+            upper: = 'A' + U8::c
+            both: = node.set[lower] || node.set[upper]
+            node.set[lower] = both
+            node.set[upper] = both
+    case .group
+        fold_case_alts(node.alts@)
+    case .repeat
+        fold_case_node(node.sub)
+    default {}
+    // `.group_repeat`'s `sub` is a group that its own walk folds, once.
+    if node.kind == .group_repeat
+        fold_case_node(node.sub)
 
 fn free_rx_alts( //< frees a group's alternatives and every node under them
     //< It frees the Lists too. Walk .alts only for the .group kind (for others it is

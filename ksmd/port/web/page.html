@@ -83,7 +83,8 @@
     <button type="button" class="zoom-in" title="Zoom in (Ctrl+Alt+=)" aria-label="Zoom in">+</button>
   </span>
 </footer>
-<script>const KSMD_WASM_BASE64 = "__KSMD_WASM_BASE64__";</script>
+<script>const KSMD_WASM_BASE64 = "__KSMD_WASM_BASE64__";
+const KSMD_ICON_BASE64 = "__KSMD_ICON_BASE64__";</script>
 <script src="commands.js"></script>
 <script src="handlers.js"></script>
 <script src="view.js"></script>
@@ -97,6 +98,7 @@
 <script src="drawings.js"></script>
 <script src="diagram.js"></script>
 <script src="images.js"></script>
+<script src="picture.js"></script>
 <script src="settings.js"></script>
 <script src="merge.js"></script>
 <script src="notes.js"></script>
@@ -130,9 +132,18 @@
 <script src="core.js"></script>
 <script>
   "use strict";
-  // The page is one file (`kssrv/page/bundle.kspl`), so it opens from a file, and the local
+  // The page is one file (`lib/kssrv/page/bundle.kspl`), so it opens from a file, and the local
   // server hands it out alone.
   const ksmdBytes = Uint8Array.from(atob(KSMD_WASM_BASE64), (c) => c.charCodeAt(0));
+  // The page's icon is a `.ksmd` file's own (`port/desktop/ksmd.svg`), so the browser's tab, and
+  // the window of its own with the taskbar's button, show ksmd's. Without one they show the
+  // browser's globe. It goes in as a blob, the one source of images the page's policy allows.
+  const icon = document.createElement("link");
+  icon.rel = "icon";
+  icon.type = "image/svg+xml";
+  icon.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(KSMD_ICON_BASE64), (c) => c.charCodeAt(0))],
+    { type: "image/svg+xml" }));
+  document.head.appendChild(icon);
   ksmdStart(document.getElementById("doc"), document.querySelector(".menubar"),
     document.getElementById("status"), ksmdBytes).then((api) => {
     window.ksmd = api;

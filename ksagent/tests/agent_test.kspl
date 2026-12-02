@@ -560,15 +560,20 @@ fn test_full_reads_stop_at_the_room_the_conversation_has(work: U8[], arena: Aren
     for i in Range.asc(s.bodies.len)
         largest =
             s.bodies.get(i).len if s.bodies.get(i).len > largest else largest
+    // Where the agent stopped early, the line that ends its answer says why.
+    ended: = answer.ended_line(a@, arena)
     verdict.check(arena.text().s("every request fits the cap (largest \{largest\} bytes)").take(),
-        s.bodies.len == 4 && largest <= agent.MAX_REQUEST_BYTES, "")
+        s.bodies.len == 4 && largest <= agent.MAX_REQUEST_BYTES,
+        arena.text().s("\{s.bodies.len\} requests; the answer ended: ").s(ended).take())
     verdict.check("the answer after three reads goes through, checked",
-        a.sources.len == 1 && answer.ended_line(a@, arena).len == 0, a.text)
-    verdict.check("the second read stops where the room ends, and says to answer",
-        s.bodies.get(2).find_str("the conversation has room for no more lines").is_some(),
-        s.bodies.get(2).sub_from(s.bodies.get(2).len - 600))
-    verdict.check("the third read is refused, and the model is told to answer",
-        s.bodies.get(3).find_str("no room left for what a tool gives back").is_some(), "")
+        a.sources.len == 1 && ended.len == 0,
+        arena.text().s(a.text).s(" | ").s(ended).take())
+    if s.bodies.len == 4 // a run cut short is named above; the checks below need every request
+        verdict.check("the second read stops where the room ends, and says to answer",
+            s.bodies.get(2).find_str("the conversation has room for no more lines").is_some(),
+            s.bodies.get(2).sub_from(s.bodies.get(2).len - 600))
+        verdict.check("the third read is refused, and the model is told to answer",
+            s.bodies.get(3).find_str("no room left for what a tool gives back").is_some(), "")
     stub.release(s)
 
 fn test_the_request_cap_still_stops_a_long_reply(work: U8[], arena: Arena$@)

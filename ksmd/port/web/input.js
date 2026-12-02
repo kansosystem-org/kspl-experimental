@@ -278,7 +278,12 @@ function ksmdInput(ks) {
     // table, with lines before and after it, so pastes as paragraphs, not as rows.
     const g = ks.range.grid(text);
     const empty = (row) => row.length === 1 && row[0] === "";
-    if (g && g.some((row) => row.length > 1) && g.every((row) => row.length > 1 || empty(row))) {
+    const rows = g && g.every((row) => row.length > 1 || empty(row)) ? g.filter((row) => row.length > 1).length : 0;
+    // A word processor's numbered heading copies as "2.2<TAB>Title", and its HTML holds no table.
+    // So where the clipboard holds HTML, that HTML must hold a table, as a spreadsheet's does.
+    // Text alone makes a table from two rows up.
+    const html = data ? data.getData("text/html") : "";
+    if (rows > 0 && (html ? /<table[\s>]/i.test(html) : rows >= 2)) {
       ks.sync();
       ks.act("ksmd_web_paste_table", ks.put(JSON.stringify(g)));
       return;

@@ -100,11 +100,12 @@ Each row is a bug or attack that other libraries are known for. It says what `st
 
 ### Known holes, and what would fill them
 
-Two known problems are not handled.
+Three known problems are not handled.
 
 | File | What is not handled | Why it stays open | What would fill it |
 | :-- | :-- | :-- | :-- |
 | `thread` | **Nothing says which types can cross threads**, so a non-atomic count or a raw pointer gets handed over casually | A constraint on `spawn`'s arguments would miss sharing through a global. The grounds are "Why data races are not prevented by the type system" in [`../../docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md#why-data-races-are-not-prevented-by-the-type-system) | Nothing is planned. What exists is a choice by type name (`Rc` / `Arc`, `Mutex<\|T\|>` / a plain value) |
+| none | **A stale reference reads a new occupant silently.** A program keeps a pointer or a slot number past a free, and the next object made there takes its place, with no error | No code here keeps one. kssrv's connection table guards by hand: each connection carries a `serial` (`open_serial` in `lib/kssrv/conn.kspl`). ksos's objects made on the heap (`create_dyn`, `init_dyn`) say in their comments that a pointer goes with its object | A pool of generational handles: a handle holds a slot and a generation, and a free raises the generation, so an old handle finds nothing. A fixed capacity allocates nothing, for ksos. **What would reopen it**: a second real need beside kssrv's. An example is ksos firmware that deletes objects at run time and keeps references to them. kssrv's `serial` then moves onto the pool |
 | `Map` | **Hash flooding.** An attacker sends many keys chosen to land in the same slot, so every lookup slows to a crawl. PHP, Python, Ruby and Java all issued CVEs and added hash randomization | No attacker's key reaches a `Map` in std or in the packages that take keys from outside. Their files use none, except where a line marks its keys as coming from a file the user chose to run, such as a model. `http` keeps its headers in a linked list, and `json` sorts a large object's keys to find a repeat. **All of std is held to it**: a library file cannot know where its caller's bytes come from. Only `ds` itself and std's tests are left out. `make test-conventions` holds which folders those are. It reads text, so a `Map` reached with no `Map<\|` written escapes it and still breaks the rule. **When that check fails, design the hash seed then** | Decided already. A string's `hash` is FNV-1a plus extra mixing with a fixed seed. `Hashable`'s `hash(r: Self): U32` changes to take a seed per `Map`. Randomization by default is ruled out: an iteration order that changes per run would make the generated C differ per run. That breaks self-hosting's check that the compiler, built twice, gives identical outputs |
 
 ## Memory and ownership
@@ -737,6 +738,13 @@ Three words are used below:
 | 8 | done |
 
 A search keeps the ways alive at the current byte in a list, in the order the pattern prefers them. It carries every way whose step matches the byte to the next byte's list. It follows the steps that read no byte until each way stands on one that does. **Two ways that reach the same state at the same byte have the same future**, so the later one is dropped. So a list holds at most one way per state, and a byte costs at most one visit to each state. This is Thompson's construction run as a *Pike VM*, the engine behind RE2, Go's `regexp` and Rust's `regex`.
+
+### Ignoring case changes the tree, not the search
+
+**`compile_ignoring_case` folds ASCII letters once, in the tree** (`fold_case_alts` in `std/regex_node.kspl`). A letter becomes a set of its two cases, and a set takes the other case of each letter it holds. So `[^a]` leaves out `A` too. The program and the search are those of any pattern, so the time stays linear.
+
+* **Only ASCII letters fold**, as `str`'s and `chars`'s case functions do. A byte past ASCII matches itself alone, as `compile` already reads it.
+* **A flag in the pattern (`(?i)`) is not read.** It would be a second way to say the same, inside a text a person types.
 
 **The answer is the one a search with steps back would give** (*leftmost-first*). The earliest start wins; from it, the match the pattern's order prefers, so `a|ab` on `ab` matches `a`. Every start runs in the same pass, at lower priority than the ways already alive. When a way reaches `done`, the ways after it are dropped, and those before it go on and can replace the match.
 

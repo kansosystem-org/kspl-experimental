@@ -1,7 +1,7 @@
 // What a page's Content-Security-Policy must hold, for each page that lets only its own scripts
 // run: ksmd's page (`main.mjs`, `hostile.mjs`) and ksagent's chat page
 // (`tools/tests/chat_page.mjs`). The build writes one hash for each script (`__SCRIPT_HASHES__` in
-// `kssrv/page/bundle.kspl`); these checks hold the built page and the browser to it.
+// `lib/kssrv/page/bundle.kspl`); these checks hold the built page and the browser to it.
 import crypto from "crypto";
 import fs from "fs";
 import { check } from "./drive.mjs";

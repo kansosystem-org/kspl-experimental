@@ -4,7 +4,8 @@
 "use strict";
 
 // The commands' handlers, by name. The file that does a command's work registers it (`ks.handle`),
-// with what the command needs: a chosen cell of a table (`table`), whether Repeat does it again
+// with what the command needs: a chosen cell of a table (`table`), a chosen picture (`picture`:
+// an image, a chart, a diagram or an included file; `picture.js`), whether Repeat does it again
 // (`repeat`), whether Read-only leaves it (`looks`), when else it can act (`when`, given the chosen
 // cell), and whether it runs as the browser's own, before an open cell is taken (`direct`). So a
 // command's work stands in one file, `commands.js` says what it is called, and this file only
@@ -14,7 +15,8 @@ function ksmdHandlers(ks) {
   ks.handle = (names, run, how = {}) => {
     for (const name of [].concat(names)) {
       if (handlers.has(name)) throw new Error(`The command ${name} has two handlers.`);
-      handlers.set(name, { run, table: !!how.table, repeat: !!how.repeat, looks: !!how.looks,
+      handlers.set(name, { run, table: !!how.table, picture: !!how.picture, repeat: !!how.repeat,
+        looks: !!how.looks,
         when: how.when || null, direct: !!how.direct });
     }
   };
@@ -148,6 +150,14 @@ function ksmdCommands(ks) {
   const command = (name, h) => {
     ks.flush();
     if (!ks.table.take()) return null;
+    if (h.picture) {
+      const p = ks.picture.chosen();
+      if (!p) {
+        ks.say("Choose a picture first: press on it.");
+        return null;
+      }
+      return h.run(name, p);
+    }
     if (!h.table) return h.run(name);
     const c = chosen();
     if (!c) {
@@ -330,6 +340,8 @@ function ksmdCommands(ks) {
   ks.stateNow = () => {
     const on = {};
     for (const name of Object.keys(STATED)) on[name] = false;
+    // A chosen picture's tool, colour, fill and Mono (`picture.js`).
+    if (ks.picture && ks.picture.chosen()) return Object.assign(on, ks.picture.state());
     const c = ks.where === "cell" ? chosen() : null;
     if (c) {
       const wrap = ks.view.blocks()[c.block];
@@ -520,6 +532,16 @@ function ksmdCommands(ks) {
         continue;
       }
       const h = ks.handler(name);
+      if (h && h.picture) {
+        const p = ks.picture.chosen();
+        el.disabled = !p || ks.readOnly || (!!h.when && !h.when(p));
+        if (name === "pic-print") {
+          const text = p && p.fig.classList.contains("print-hidden") ? "Put back in print" : "Leave out of print";
+          label(el, text);
+          if (el.closest(".quick")) el.title = text;
+        }
+        continue;
+      }
       if (!h || !h.table) {
         el.disabled = ks.readOnly && !(h && h.looks);
         continue;

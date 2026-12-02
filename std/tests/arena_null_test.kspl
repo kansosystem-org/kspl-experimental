@@ -17,6 +17,7 @@ import "std/regex" { Regex }
 import "std/seq"
 import "std/str" + { Str }
 import "std/subproc"
+import "std/sys"
 import "std/tests/mem_test" { back_to }
 import "std/tests/sys_test"
 import "std/url"
@@ -273,6 +274,9 @@ fn test_null_arena_work_is_freed() //< a function frees the work it does not ret
     $names: = fs.read_dir(made, null) catch panic("the directory is listed")
     assert(names.len == 3, "read_dir with a null arena")
     freed_all(names@)
+    $roots: = fs.drives(null)
+    assert(roots.len == 0 if !sys.is_windows() else roots.len > 0, "drives with a null arena")
+    freed_all(roots@)
     $all: = fs.walk_files(copy, fs.skip_none, null) catch panic("the copy is walked")
     assert(all.len == 2, "walk_files with a null arena")
     freed_all(all@)

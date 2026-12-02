@@ -335,6 +335,7 @@ function ksmdStart(root, bar, status, wasmBytes) {
     ksmdDrawings(ks);
     ksmdImages(ks);
     ksmdDiagram(ks);
+    ksmdPicture(ks);
     ksmdSettings(ks);
     ksmdMerge(ks);
     ksmdNotes(ks);

@@ -296,7 +296,7 @@ The repository has three layers. From the top:
 | Layer | Contents | Role |
 | :-- | :-- | :-- |
 | index | The root `README.md`, `docs/` | Shows where everything is. **May point downward** |
-| implementation | `ksplc/` / `std/` / `lib/ksai/` / `lib/kspeg/` / `lib/ksos/` / `kssrv/` / `lib/ksdb/` / `lib/kstls/` / `lib/kspng/` / `lib/kslocal/` / `lib/ksgui/` / `ksmd/` / `ksagent/` | References among them go **only in the direction of import** (`ksplc→std`, `ksai→std`, `kspeg→std`, `ksos→std`, `kssrv→std`, `ksdb→std`, `kstls→std`, `kspng→std`, `kslocal→std`, `ksgui→std`, `ksmd→std`, `ksagent→std`, `ksplc→kspeg`, `ksos→ksai`, `kssrv→ksai`, `kssrv→kstls`, `kssrv→kslocal`, `ksgui→kslocal`, `ksos→ksdb`, `ksmd→kssrv`, `ksagent→kssrv`, `ksagent→kstls`) |
+| implementation | `ksplc/` / `std/` / `lib/ksai/` / `lib/kspeg/` / `lib/ksos/` / `lib/kssrv/` / `lib/ksdb/` / `lib/kstls/` / `lib/ksimage/` / `lib/ksgui/` / `ksmd/` / `ksagent/` | References among them go **only in the direction of import** (`ksplc→std`, `ksai→std`, `kspeg→std`, `ksos→std`, `kssrv→std`, `ksdb→std`, `kstls→std`, `ksimage→std`, `ksgui→std`, `ksmd→std`, `ksagent→std`, `ksplc→kspeg`, `ksos→ksai`, `kssrv→ksai`, `kssrv→kstls`, `ksgui→kssrv`, `ksos→ksdb`, `ksmd→kssrv`, `ksagent→kssrv`, `ksagent→kstls`) |
 | leaf | `tests/` / `tools/` | Point upward only |
 
 The chart shows the shape with a few of the packages; the table above is the full list of directions.
@@ -316,11 +316,11 @@ flowchart BT
 
 `ksos→ksdb` exists because `ksos` keeps an append-only record inside a device. **Do not create the reverse.**
 
-`ksmd→kssrv` and `ksagent→kssrv` exist because both pages are built with kssrv's browser client for the local server, and kssrv owns that protocol. kssrv names neither page. `ksagent→kstls` exists because ksagent reaches an https model server through kstls's TLS client.
+`ksmd→kssrv` and `ksagent→kssrv` exist because each has a server of its own, built on kssrv. Both pages are built with kssrv's browser client for the local server. kssrv owns that protocol, and names neither program. `ksagent→kstls` exists because ksagent reaches an https model server through kstls's TLS client.
 
-`kssrv→kslocal` exists because kslocal holds what guards a server for local use, and how a page opens in a browser window of its own. A second program that serves its own page on the loopback needs both, and a library cannot import `kssrv` or `tools/`. kslocal imports `std` alone.
+`kssrv→kstls` exists for HTTPS alone, in one file of kssrv (`lib/kssrv/https.kspl`). A server that does not import that file links no OpenSSL.
 
-`ksgui→kslocal` exists because a ksgui program is such a second program: its window is a page that it serves on the loopback. ksgui takes the guard and the browser window from kslocal, and holds neither itself.
+`ksgui→kssrv` exists because a ksgui program's window is a page that it serves on the loopback. ksgui takes kssrv's guard and its browser window, and holds neither itself. It serves its own fixed files, so it does not use kssrv's server.
 
 Caution: **Do not create sideways references between packages.** A pointer from `std/` to `ksplc/` or `lib/ksos/` has no dependency behind it, so moving either end goes unnoticed.
 

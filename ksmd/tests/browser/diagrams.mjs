@@ -46,13 +46,16 @@ export function diagrams({ page, js, settle, press, type, click, menu, load, sav
       await menu("diagram");
       check(/:::diagram size="800,400"\n:::\n/.test(await source()), "Insert, Diagram puts an empty diagram in",
         await source());
-      await click('#doc .diagram [data-tool="box"]');
+      await click("#doc .diagram");
+      await menu("pic-box");
       await dragIn(40, 40, 200, 120);
-      await click('#doc .diagram [data-tool="box"]');
+      await click("#doc .diagram");
+      await menu("pic-box");
       await pressIn(400, 200);
       check(await parts() === 'box id="s1" at="40,40" size="160,80"|box id="s2" at="400,200" size="160,80"',
         "the Box tool draws a box by a drag, and one of its own size by a press", await parts());
-      await click('#doc .diagram [data-tool="arrow"]');
+      await click("#doc .diagram");
+      await menu("pic-arrow");
       await dragIn(100, 80, 470, 240);
       check((await parts()).endsWith('|arrow from="s1" to="s2"'), "the Arrow tool joins the two shapes it is dragged between",
         await parts());
@@ -70,7 +73,7 @@ export function diagrams({ page, js, settle, press, type, click, menu, load, sav
       await press("Enter", CTRL);
       check((await parts()).includes('box id="s1" at="40,40" size="160,80" text="MENU\\n1.SET"'),
         "its words take the lines typed", await parts());
-      await click('#doc .diagram [data-act="mono"]');
+      await menu("pic-mono");
       check((await parts()).includes('text="MENU\\n1.SET" font="mono"'), "Mono gives them a fixed-width font",
         await parts());
       await pressIn(560, 250);

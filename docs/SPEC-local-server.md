@@ -1,6 +1,6 @@
 # The local server's protocol
 
-**This document sets the protocol between a page in a browser and a small program on the same machine, the *local server*.** The page asks it to read and write files, which a browser lets a page open only through a window a person chooses. The server also serves the page, so the same-origin rule does not block the requests. **It starts one program at most**: the builder named when it starts, closed to the one file it builds. It builds only a file whose exact bytes the person allowed ("Building a page's own functions"). On a server that started others, every request a page can make would be running code.
+**This document sets the protocol between a page in a browser and a small program on the same machine, the *local server*.** The page asks it to read and write files, which a browser lets a page open only through a window a person chooses. The server also serves the page, so the same-origin rule does not block the requests. **It starts no program.** On a server that started one, every request a page can make would be running code. A program's own server may add endpoints of its own, behind every rule here. ksmd's adds one closed build of a page's own functions, which its own specification sets.
 
 **It describes no single implementation**: the server is meant to be replaceable, so only the rules live here.
 
@@ -46,9 +46,9 @@ Caution: **Do not inspect only the last level**: a link on a folder would pass u
 * an open that the kernel itself keeps inside the root's folder (on Linux, `openat2` with `RESOLVE_BENEATH`);
 * file functions that pass on the file already opened rather than the path's text, so that nothing looks the path up a second time.
 
-**There is exactly one exception: the page named by the person who launches the server** (`kssrv --page=<file>`), returned for `/` and `/index.html`. Only one regular file can be named. A folder would be a second root the refusals do not cover, and a FIFO's or a device's read never ends.
+**There is exactly one exception: the page named by the person who launches the server** (`--page=<file>`), returned for `/` and `/index.html`. Only one regular file can be named. A folder would be a second root the refusals do not cover, and a FIFO's or a device's read never ends.
 
-* **Naming it is the launching person's judgment.** Without `--local` that file is served to other machines, so it is a choice as weighty as choosing the root.
+* **Naming it is the launching person's judgment.** A server facing outward serves that file to other machines, so it is a choice as weighty as choosing the root.
 * **Do not start up when the named file does not exist**: a later 404 leaves nobody able to tell why the page is blank.
 * **Do not start a local server without a named page.** Otherwise the root's own `index.html` answers `/`, and the URL with the token opens it. Any file a person put in the root would then hold the token and every file in the root.
 
@@ -86,9 +86,11 @@ The token goes nowhere else either:
 
 ## Only five things can be asked for
 
-A page can read and write files, watch whether a file changed, and list a folder. It can also keep the server running or stop it, and build its own functions once the person allows them.
+A page can read and write files, watch whether a file changed, and list a folder. It can also keep the server running or stop it.
 
-**Do not add another endpoint that starts a program**, for debugging, completion or a plugin. Every one turns a request a page can make into running code. The build is the one exception, and only within the limits of "Building a page's own functions".
+**A program's own server may add endpoints of its own.** They pass every check here first: the token, the host, and the path under the root. Each such program's own specification sets them.
+
+**Do not add an endpoint that starts a program**, for debugging, completion or a plugin. Every one turns a request a page can make into running code. ksmd's build of a page's own functions is the one exception: closed to the one file it builds, and only for bytes the person allowed.
 
 ### Files
 
@@ -183,33 +185,6 @@ A page, or any program holding the token, can stop the server at once.
 
 **A server is stopped by this request, not by a signal to its process.**
 
-### Building a page's own functions
-
-A page whose document names a file of functions in KSPL asks the server to build it. The page then runs the result in the browser's sandbox, with no access to anything outside the page.
-
-**Nothing is built until the person allows that exact file.** The server keeps the allows, and refuses to build any other file, whatever the page asks.
-
-| Request | Response |
-| :-- | :-- |
-| `GET /api/allow?path=<p>` | `{"allowed":true}` when the person allowed the bytes the file holds now, else `{"allowed":false}`. 404 when the server has no builder, or no such file |
-| `POST /api/allow?path=<p>` | Allows the bytes that `X-Kanso-If-Content` names, the 64-character lowercase SHA-256 digest of the file. `{"allowed":true}`. 409 when the file holds other bytes, 400 when the digest is missing or malformed |
-| `DELETE /api/allow?path=<p>` | Takes the allow back. `{"allowed":false}` |
-| `POST /api/build?path=<p>` | The built module, typed `application/wasm`. 403 with `{"error":<message>}` when the person has not allowed the bytes the file holds. 422 with `{"error":<message>}` when the file does not build. 404 when the server has no builder, or no such file |
-
-* **An allow holds for one file and its exact bytes.** A file whose bytes changed since is not allowed, so the page asks again.
-* **Only the person's own act on the page sends a POST.** The token keeps every other program out. Nothing a document holds makes the page send one.
-* **The record of allows stands outside the root**, in a file named when the server starts (`--allowed`). It holds the SHA-256 of each file's path and of its allowed bytes. A page, or a document's folder, cannot write it through the file endpoints.
-* **The server does not start with a record under the root.** Both paths are made absolute and compared step by step, with ASCII case ignored. A link is not followed, so whoever starts the server names no record that a link leads into the root.
-* **A record that cannot be read allows nothing.**
-
-**The server builds only through a builder named when it starts**, by whoever starts it, never by a request. With no builder named, the endpoint does not exist (404). A server facing outward has none.
-
-**The builder gets the digest of the allowed bytes**, and builds only bytes that match it. A file changed between the server's check and the builder's read is refused, not built.
-
-**The build is closed**: it reads the one file named, the standard library, and the sources the builder ships. A path in that file that climbs out of its folder, or names anything else, fails the build. **So does any way to C in it**: `extern`, `##link`, assembler text and the attributes that hand text to the C side. The assembler and the linker would otherwise read files the paths never name. So a request reads nothing the token does not already reach, and the result is code for the page's sandbox, not for the machine.
-
-**The server answers once the build ends**, at most 60 seconds later. It handles no other request in that time.
-
 ## How it refuses
 
 Each refusal comes back as one of the HTTP status codes below. **A refusal must not be silent**: every refusal says what happened.
@@ -218,12 +193,11 @@ Each refusal comes back as one of the HTTP status codes below. **A refusal must 
 | :-- | :-- |
 | 400 | A malformed request (a `Host` given twice included), or a malformed `%XX` |
 | 401 | No token, or it does not match. **It comes before every answer about a path other than the page's** (403 and 404 alike). So a request without the token learns nothing of the names under the root |
-| 403 | It pointed outside the root, wrote to or listed a name that starts with `.`, or named a `Host` other than the loopback. Or it asked to build a file whose bytes the person has not allowed |
-| 404 | A name that does not exist, an unknown endpoint, or a build with no builder named |
+| 403 | It pointed outside the root, wrote to or listed a name that starts with `.`, or named a `Host` other than the loopback |
+| 404 | A name that does not exist, or an unknown endpoint |
 | 405 | A `HEAD`, `DELETE`, and so on to the file endpoint |
-| 409 | The conditional write no longer matches the file, or its target is not a regular file. Or a write's folders do not stand, or its file is marked read-only, or an allow names bytes the file does not hold |
+| 409 | The conditional write no longer matches the file, or its target is not a regular file. Or a write's folders do not stand, or its file is marked read-only |
 | 413 | The body exceeded the ceiling |
-| 422 | The file named for a build does not build; `error` holds the builder's message |
 | 500 | It could not be written or replaced |
 
 ## The answers, request by request
@@ -339,8 +313,6 @@ The digest in two rows is the SHA-256 of `note`, the bytes `note.txt` holds at t
 | :-- | :-- | :-- | :-- | :-- |
 | `GET /api/run` | the token | — | — | 404 |
 | `POST /api/exec` | the token | — | — | 404 |
-| `GET /api/allow?path=note.txt` | the token | — | — | 404 |
-| `POST /api/build?path=note.txt` | the token | — | — | 404 |
 
 ## When it is not connected
 
@@ -351,6 +323,6 @@ A client that requires file access stops startup and tells the user to open the 
 ## Further reading
 
 * [`README.md`](README.md) — which reader each document here is for.
-* [kssrv](../kssrv/README.md) — the server that answers.
+* [kssrv](../lib/kssrv/README.md) — the library each local server here is built on.
 * [ksmd](../ksmd/README.md) — the document editor, whose page is a client.
 * [ksagent](../ksagent/README.md) — the folder's question answerer, whose chat page is another client.

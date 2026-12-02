@@ -2,7 +2,7 @@
 //< Opens one `.ksmd` document in ksmd, from a double click or a command line
 //< It finds the document's workspace and that workspace's port (`tools/opener_aim.kspl`).
 //< `tools/opener.kspl` then reuses the server running for that workspace, or starts
-//< `kssrv --local` on the port or the next free one, and hands the URL to the browser.
+//< ksmd's server on the port or the next free one, and hands the URL to the browser.
 //< `--list`, `--stop=<folder>` and `--stop-all` tend the servers it left. `--check` starts nothing:
 //< it prints what ksmd refuses in the document and what its formulas give (`ksmd/port/check.kspl`).
 //< `--markdown` prints the document as File, Copy as Markdown copies it.
@@ -62,7 +62,7 @@ fn main(): I32 //< opens one document in ksmd, starting the server and the brows
     $where: = opener.where_from(sys.args().get(0), aim.KSMD, arena)
     where.window = !tab
     if where.server.len == 0
-        say().s("kssrv not found (`make ksmd` first)\n")
+        say().s("ksmd_server not found (`make ksmd` first)\n")
         return 1
     // **The writer creates the folder** (not every run goes through make); the lock stands there.
     fs.mkdir_all(where.tmp) catch {}

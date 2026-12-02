@@ -91,6 +91,10 @@ struct Genllvm_ctx
         //< std/fs), it can appear in the IR only once. C allows repeated prototypes. But LLVM
         //< rejects a second `declare` of the same name, or one beside a `define`, as a
         //< redefinition.
+    embed_lens: Map<|Sz, Sz|>$@ //<
+        //< The byte count of each `embed` whose file is read, keyed by its declaration's address
+        //< A global's initializer that names an embed writes the count (emit_llvm_embed_value in
+        //< gen/llvm/decl.kspl).
 
 impl Genllvm_ctx
     fn new(out: Writer, ctx: Sema_ctx$@, source_map: Map<|U8[], U8$[]|>$@): Genllvm_ctx$@
@@ -105,6 +109,7 @@ impl Genllvm_ctx
         trait_method_idx_cache: = base_core.arena
             .create(Map<|Sz, Map<|U8[], I32|>$@|>(base_core.arena))
         extern_declared: = base_core.arena.create(Map<|U8[], I32|>(base_core.arena))
+        embed_lens: = base_core.arena.create(Map<|Sz, Sz|>(base_core.arena))
         return base_core.arena
             .create(Genllvm_ctx::{ .out = out, .sema = ctx, .env = ctx.env,
             .source_map = source_map, .scratch = scratch, .reg_counter = 1, .label_counter = 1,
@@ -114,7 +119,8 @@ impl Genllvm_ctx
             .current_ret_is_sret = false, .is_terminated = false,
             .emit = Emit_state::{ .alloca_out = alloca_out, .body_out = body_out,
             .target = .direct }, .had_error = false,
-            .trait_method_idx_cache = trait_method_idx_cache, .extern_declared = extern_declared })
+            .trait_method_idx_cache = trait_method_idx_cache, .extern_declared = extern_declared,
+            .embed_lens = embed_lens })
 
     fn get_or_add_raw_literal(r: Self$@, text: U8[]): I32 //<
         //< It adds a raw name (a file name and the like) to the string pool

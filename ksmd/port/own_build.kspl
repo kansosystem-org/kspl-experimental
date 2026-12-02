@@ -32,7 +32,7 @@ import "std/sys"
 
 priv const PERSON: U8[] = "own/functions.kspl" //< the person's file in the scratch folder
 priv const SERVER_MS: I64 = 60000I64 //< how long the local server waits for one build
-    //< It is the 60 s of "Building a page's own functions" in `docs/SPEC-local-server.md`. Past it,
+    //< It is the 60 s of "Building a page's own functions" in `ksmd/docs/SPEC-server.md`. Past it,
     //< the server kills this program, and the scratch folder stays.
 priv const LIMIT_MS: I64 = SERVER_MS - 10000I64 //< how long every step may take together
     //< **It ends before the server's limit**, so this program removes its own scratch folder. The

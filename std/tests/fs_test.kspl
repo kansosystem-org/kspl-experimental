@@ -829,3 +829,18 @@ fn test_fs_bare_drive() //< a bare drive (`C:`) is that drive's working folder, 
     for name in by_dot.slice()
         assert(by_drive.slice().contains(name), "a bare drive lists the working folder's names")
     verdict.pass("A bare drive lists that drive's working folder, as joining onto it names.")
+
+fn test_fs_drives() //< the drives' roots, from Windows's mask of letters
+    //< **Checked on every OS** through the mask: Windows's answer is only a list of letters.
+    verdict.start("[Fs] the drives' roots...")
+    defer arena: = Arena(4 * 1024)
+    mask: U32 = 0x0200_000D // A, C, D and Z
+    $roots: = fs.drives_of(mask, arena)
+    assert(roots.len == 4 && roots[0].equals("A:\\") && roots[1].equals("C:\\") &&
+        roots[2].equals("D:\\") && roots[3].equals("Z:\\"),
+        "each bit of the mask is a drive, A first")
+    assert(fs.drives_of(0, arena).len == 0, "no bit is no drive")
+    here: = fs.drives(arena)
+    assert(here.len == 0 if !sys.is_windows() else here.len > 0,
+        "off Windows no drive is listed; on Windows at least the system's")
+    verdict.pass("Each letter of the mask is a drive's root, and only Windows has drives.")

@@ -1,8 +1,8 @@
 // ksmd page: the shapes drawn over an image or a chart, as a layer over its picture. A shape
 // stands in the picture's own pixels (a chart's frame is 640 by 300), so it stays on what it
 // points at however wide the page shows the picture.
-// A person picks Rectangle, Arrow, Line or Pen in the picture's tools and drags across the picture;
-// Pen draws a free line where the pointer goes. With Shift held, a rectangle is a square, and a
+// A person picks Picture ▸ Draw ▸ Rectangle, Arrow, Line or Pen and drags across the picture
+// (`picture.js`); Pen draws a free line where the pointer goes. With Shift held, a rectangle is a square, and a
 // line or an arrow keeps to a multiple of 45 degrees, as in Word. A
 // press on a shape chooses it: a drag moves it, Text… gives a rectangle its words, and Delete
 // takes it away. Each change sends the whole list as the clause's `draw` lines, so the file's
@@ -15,7 +15,6 @@ function ksmdDrawings(ks) {
   const CHART = [640, 300];
   // The largest coordinate the file's reader takes (`MAX_SPOT` in `ksmd/model/model.kspl`).
   const MAX_SPOT = 20000;
-  const SHAPES = [["rect", "Rectangle"], ["arrow", "Arrow"], ["line", "Line"], ["pen", "Pen"]];
   // The most points a pen line keeps (`MAX_PEN_POINTS` in `ksmd/model/model.kspl`), and the least
   // distance in the picture's pixels between two it keeps, so a slow hand makes no needless points.
   const MAX_POINTS = 500;
@@ -51,7 +50,7 @@ function ksmdDrawings(ks) {
     return [clamp(((e.clientX - r.left) * w) / r.width, maxX), clamp(((e.clientY - r.top) * h) / r.height, maxY)];
   }
 
-  // Adds the layer, and the tools where the page edits, to a rendered image or chart.
+  // Adds the layer to a rendered image or chart, and marks it as one the page edits.
   function attach(fig, b) {
     fig.drawings = (b.dr || []).map(([shape, x1, y1, x2, y2, color, text, points]) =>
       ({ shape, x1, y1, x2, y2, color, text,
@@ -60,29 +59,8 @@ function ksmdDrawings(ks) {
     if (!pic) return;
     // The layer takes the focus while a shape is chosen (`choose`), never by Tab.
     pic.appendChild(node("svg", { class: "drawings", "aria-hidden": "true", tabindex: "-1" }));
-    if (!b.included) fig.insertBefore(tools(fig), fig.firstChild);
+    if (!b.included) fig.dataset.draws = "1";
     paint(fig);
-  }
-
-  function tools(fig) {
-    const bar = ks.el("div", "draw-tools");
-    for (const [shape, label] of SHAPES) {
-      const b = ks.button(label, null, `Draw a ${label.toLowerCase()} over the picture: drag across it`);
-      b.dataset.shape = shape;
-      bar.appendChild(b);
-    }
-    const pick = ks.el("select", "draw-colour");
-    pick.setAttribute("aria-label", "Colour");
-    pick.title = "The colour of new shapes, and of the chosen one";
-    for (const [value, name] of COLOURS) pick.appendChild(new Option(name, value, false, value === colour));
-    bar.appendChild(pick);
-    for (const [name, label, title] of [["text", "Text…", "Write words inside the chosen rectangle"],
-      ["delete", "Delete", "Take the chosen shape away"]]) {
-      const b = ks.button(label, null, title);
-      b.dataset.act = name;
-      bar.appendChild(b);
-    }
-    return bar;
   }
 
   // Draws the shapes, and `extra` where a drag shows one not yet sent.
@@ -176,56 +154,69 @@ function ksmdDrawings(ks) {
     return !!el && (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA");
   }
 
-  ks.root.addEventListener("click", (e) => {
-    const b = e.target.closest && e.target.closest(".draw-tools button");
-    if (!b || ks.readOnly) return;
-    e.preventDefault();
-    const fig = b.closest(".figure, .chart");
-    if (b.dataset.shape) {
-      tool = tool && tool.fig === fig && tool.shape === b.dataset.shape ? null : { fig, shape: b.dataset.shape };
-      for (const t of ks.root.querySelectorAll(".draw-tools button[data-shape]")) {
-        t.setAttribute("aria-pressed", String(!!tool && t === b));
-      }
-      fig.classList.toggle("drawing-now", !!tool);
-      return;
-    }
+  // Picture ▸ Draw: picks a tool for this picture, or puts it down where it was picked already.
+  function pick(fig, shape) {
+    tool = tool && tool.fig === fig && tool.shape === shape ? null : { fig, shape };
+    for (const f of ks.root.querySelectorAll(".drawing-now")) f.classList.remove("drawing-now");
+    if (tool) fig.classList.add("drawing-now");
+  }
+
+  // The chosen shape's place in this picture's list, or -1 after saying to choose one.
+  function chosenIn(fig) {
     const at = chosen && chosen.block === blockOf(fig) ? chosen.index : -1;
     if (at < 0 || at >= fig.drawings.length) {
       ks.say("Choose a shape first: press on it.");
-      return;
+      return -1;
     }
-    if (b.dataset.act === "delete") {
-      chosen = null;
-      send(fig, fig.drawings.filter((_, i) => i !== at));
-      return;
-    }
+    return at;
+  }
+
+  // Picture ▸ Delete shape.
+  function remove(fig) {
+    const at = chosenIn(fig);
+    if (at < 0) return null;
+    chosen = null;
+    return send(fig, fig.drawings.filter((_, i) => i !== at));
+  }
+
+  // Picture ▸ Text…: the words inside the chosen rectangle.
+  function words(fig) {
+    const at = chosenIn(fig);
+    if (at < 0) return null;
     const d = fig.drawings[at];
     if (d.shape !== "rect") {
       ks.say("Only a rectangle holds words. Choose a rectangle.");
-      return;
+      return null;
     }
     const typed = window.prompt("Words inside the rectangle. Leave it empty for none.", d.text);
-    if (typed === null) return;
-    send(fig, fig.drawings.map((x, i) => (i === at ? { ...x, text: typed.replace(/\s+/g, " ").trim() } : x)), at);
-  });
+    if (typed === null) return null;
+    return send(fig, fig.drawings.map((x, i) => (i === at ? { ...x, text: typed.replace(/\s+/g, " ").trim() } : x)), at);
+  }
 
-  ks.root.addEventListener("change", (e) => {
-    if (!e.target.classList || !e.target.classList.contains("draw-colour")) return;
-    colour = e.target.value;
-    const fig = e.target.closest(".figure, .chart");
+  // Picture ▸ Colour: the colour of new shapes, and of the chosen one.
+  function paintWith(fig, value) {
+    colour = value;
     if (chosen && chosen.block === blockOf(fig) && chosen.index < fig.drawings.length) {
       const color = colour === COLOURS[0][0] ? "" : colour;
-      send(fig, fig.drawings.map((x, i) => (i === chosen.index ? { ...x, color } : x)), chosen.index);
+      return send(fig, fig.drawings.map((x, i) => (i === chosen.index ? { ...x, color } : x)), chosen.index);
     }
-  });
+    return null;
+  }
+
+  // What the Picture menu ticks for this picture: its tool, and the colour in use.
+  function state(fig) {
+    const at = chosen && chosen.block === blockOf(fig) && chosen.index < fig.drawings.length ? chosen.index : -1;
+    const shown = at >= 0 ? fig.drawings[at].color || COLOURS[0][0] : colour;
+    return { tool: tool && tool.fig === fig ? tool.shape : null, colour: shown };
+  }
 
   // A press on the picture draws with the chosen tool, or chooses the shape under it and moves
   // it; a press elsewhere lets the chosen shape go.
   ks.root.addEventListener("pointerdown", (e) => {
     const fig = e.target.closest && e.target.closest(".figure, .chart");
     const pic = fig && e.target.closest(".picture");
-    if (!pic || ks.readOnly || !frameOf(fig) || fig.querySelector(".draw-tools") === null) {
-      if (chosen && !(e.target.closest && e.target.closest(".draw-tools"))) choose(null, null);
+    if (!pic || ks.readOnly || !frameOf(fig) || fig.dataset.draws !== "1") {
+      if (chosen) choose(null, null);
       return;
     }
     const at = spot(fig, e);
@@ -361,5 +352,5 @@ function ksmdDrawings(ks) {
     for (const f of ks.root.querySelectorAll(".figure, .chart")) paint(f);
   });
 
-  ks.drawings = { attach };
+  ks.drawings = { attach, pick, remove, words, paintWith, state, COLOURS };
 }

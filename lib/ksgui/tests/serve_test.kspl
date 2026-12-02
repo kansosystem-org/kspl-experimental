@@ -5,7 +5,7 @@
 import "ksgui/gui" + { Label, Window }
 import "ksgui/hub" { Hub }
 import "ksgui/serve"
-import "kslocal/guard"
+import "kssrv/guard"
 import "std/channel" { Channel }
 import "std/chars"
 import "std/ds"
@@ -70,7 +70,7 @@ priv fn posted(port: I32, token: U8[], body: U8[], arena: Arena$@): http.Respons
         .s(body).take(), arena)
 
 fn test_the_page_goes_out_with_no_token_and_guarded(arena: Arena$@) //<
-    //< The three fixed files need no token; every answer carries the guard's headers
+    //< The page's fixed files need no token; every answer carries the guard's headers
     verdict.start("[ksgui/serve] the page goes out with no token, and guarded...")
     $queue: = Hub() catch panic("the test's queue")
     server: = serve.start(queue@) catch panic("the test's server starts")
@@ -85,10 +85,16 @@ fn test_the_page_goes_out_with_no_token_and_guarded(arena: Arena$@) //<
         page.headers.find("Content-Security-Policy").unwrap_or("").equals("frame-ancestors 'none'")
         && page.headers.find("Referrer-Policy").unwrap_or("").equals("no-referrer"),
         "the answer refuses frames and sniffing, and sends no referrer")
-    script: = get(port, "/ksgui.js", "", arena)
-    assert(script.status == 200 &&
-        script.headers.find("Content-Type").unwrap_or("").starts_with("text/javascript"),
-        "the page's script is served as a script")
+    for path in U8[][]::{ "/ksgui.js", "/image.js", "/log.js", "/table.js" }
+        script: = get(port, path, "", arena)
+        assert(script.status == 200 &&
+            script.headers.find("Content-Type").unwrap_or("").starts_with("text/javascript") &&
+            (U8[]::script.body).len > 0, "each file of the page's script is served as a script")
+    // The script names the files it imports as they are served, each beside itself.
+    main_script: = get(port, "/ksgui.js", "", arena)
+    for name in U8[][]::{ "\"./image.js\"", "\"./log.js\"", "\"./table.js\"" }
+        assert((U8[]::main_script.body).find_str(name).is_some(),
+            "the page's script imports each kind's file by the path the server answers")
     look: = get(port, "/ksgui.css", "", arena)
     assert(look.status == 200 &&
         look.headers.find("Content-Type").unwrap_or("").starts_with("text/css"),

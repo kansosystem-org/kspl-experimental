@@ -1,10 +1,10 @@
 import "ksai/tests/all" as ksai_all
 import "ksdb/tests/all" as ksdb_all
 import "ksgui/tests/all" as ksgui_all
-import "kslocal/tests/all" as kslocal_all
 import "ksos/tests/all" as ksos_all
 import "kspeg/tests/all" as kspeg_all
 import "ksplc/tests/all" as ksplc_all
+import "kssrv/tests/all" as kssrv_all
 import "std/fs"
 import "std/io"
 import "std/mem" { Arena }
@@ -13,8 +13,9 @@ import "std/verdict"
 import "tools/tests/all" as tools_all
 
 // ==========================================
-// The entry point for `make debug`: every package's tests but kssrv's, kstls's, ksmd's and
-// ksagent's, in one program. kssrv, kstls and ksagent link OpenSSL, which macOS's runner lacks.
+// The entry point for `make debug`: every package's tests but kstls's, ksmd's and ksagent's, and
+// kssrv's unit tests without its server's, in one program. kssrv's HTTPS, kstls and ksagent link
+// OpenSSL, which a machine may lack.
 // **This is the only place that calls more than one package's `tests/all`**; each package's own
 // `<package>/tests/main.kspl` calls its own, for `make debug-<name>`.
 // Caution: **Do not move the individual tests here**: they would need `pub` to inspect the inside
@@ -44,7 +45,7 @@ fn main(): I32 //< the exit code is the checks' verdict (`verdict.finish`)
     tools_all.run_tools(arena)
     ksai_all.run_ksai()
     ksdb_all.run_ksdb()
-    kslocal_all.run_kslocal()
+    kssrv_all.run_kssrv()
     ksgui_all.run_ksgui()
     kspeg_all.run_kspeg()
     ksos_all.run_ksos()

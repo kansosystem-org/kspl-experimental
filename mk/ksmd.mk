@@ -11,6 +11,17 @@ ksmd_make = $(call pkg_make,ksmd) OUT=../$(OUT_DIR)/ksmd
 KSMD_BUILDER_EXE := $(OUT_DIR)/ksmd_own_build.exe
 KSMD_BUILDER_SRCS := $(wildcard ksmd/*/*.kspl ksmd/*/*/*.kspl)
 
+# **ksmd's server**: kssrv's local server and the endpoints of a page's own functions
+# (`ksmd/port/server.kspl`). It links no OpenSSL. **A file with the sources it was built from**, so
+# the gates that each want it build it once.
+KSMD_SERVER_EXE := $(OUT_DIR)/ksmd_server.exe
+$(KSMD_SERVER_EXE): $(STAGE1_EXE) $(call kspl_unrecorded,$(GEN_DIR)/ksmd_server)
+	$(stop_ksmd_servers)
+	@echo "# BUILDING ksmd's server ($(KSMD_SERVER_EXE))"
+	$(call kspl_build,ksmd/port/server.kspl,ksmd_server,--emit-deps=$(GEN_DIR)/ksmd_server.deps)
+	$(call kspl_dep_rules,$@,$(GEN_DIR)/ksmd_server)
+-include $(GEN_DIR)/ksmd_server.d
+
 ## Run|ksmd-web|Build the ksmd editing page (out/ksmd/web/ksmd.html) and its wasm
 ksmd-web: $(STAGE1_EXE)
 	@$(ksmd_make) web
@@ -23,9 +34,9 @@ ksmd-functions: $(STAGE1_EXE)
 ksmd-reference:
 	node ksmd/port/web/reference.mjs
 
-## Gates|test-ksmd-browser|Edit ksmd documents in a headless Chromium through real input events, and open and save files through kssrv --local
-test-ksmd-browser: $(STAGE1_EXE) $(KSSRV_EXE) $(KSMD_BUILDER_EXE)
-	@$(ksmd_make) test-browser KSSRV=../$(KSSRV_EXE) BUILDER=../$(KSMD_BUILDER_EXE)
+## Gates|test-ksmd-browser|Edit ksmd documents in a headless Chromium through real input events, and open and save files through ksmd's server
+test-ksmd-browser: $(STAGE1_EXE) $(KSMD_SERVER_EXE) $(KSMD_BUILDER_EXE)
+	@$(ksmd_make) test-browser SERVER=../$(KSMD_SERVER_EXE) BUILDER=../$(KSMD_BUILDER_EXE)
 # Where the browser's whole log is copied when it never answers (`launch` in ksmd/tests/browser/cdp.mjs).
 test-ksmd-browser: export KANSO_BROWSER_LOG := $(abspath $(LOG_DIR))/browser/test-ksmd-browser.log
 # Where every section's seconds are written (`sectionTimes` in ksmd/tests/browser/times.mjs): beside
@@ -33,8 +44,8 @@ test-ksmd-browser: export KANSO_BROWSER_LOG := $(abspath $(LOG_DIR))/browser/tes
 test-ksmd-browser: export KANSO_SECTION_TIMES := $(abspath $(SUITE_LOG_DIR))/ksmd-browser-sections.times
 
 ## Run|measure-ksmd|Time opening, editing and saving ksmd documents from a typical one to a large one, in KSPL and in a headless Chromium
-measure-ksmd: $(STAGE1_EXE) $(KSSRV_EXE)
-	@$(ksmd_make) measure KSSRV=../$(KSSRV_EXE)
+measure-ksmd: $(STAGE1_EXE) $(KSMD_SERVER_EXE)
+	@$(ksmd_make) measure SERVER=../$(KSMD_SERVER_EXE)
 
 # ==========================================
 # Opening a `.ksmd` from the desktop (`make ksmd`)
@@ -70,7 +81,7 @@ $(KSMD_BUILDER_EXE): $(STAGE1_EXE) $(KSMD_BUILDER_SRCS)
 	@echo "# built -> $(KSMD_BUILDER_EXE)"
 
 ## Run|ksmd-open|Open one `.ksmd` document in a browser (`FILE=` is wanted)
-ksmd-open: ksmd-web $(KSSRV_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE)
+ksmd-open: ksmd-web $(KSMD_SERVER_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE)
 	@test -n $(call shq,$(FILE)) || { echo "usage: make ksmd-open FILE=<path to a .ksmd document>"; exit 1; }
 	./$(KSMD_EXE) $(call shq,$(FILE))
 
@@ -79,9 +90,9 @@ ksmd-open: ksmd-web $(KSSRV_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE)
 KSMD_LAUNCH_WORK := $(TMP_DIR)/ksmd_launch_test
 
 ## Gates|test-ksmd-open|Start the ksmd launcher on scratch workspaces: the workspace, its port, reuse, a taken port, two opens at once, the refusals and `--check`
-test-ksmd-open: $(KSSRV_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE)
+test-ksmd-open: $(KSMD_SERVER_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE)
 	rm -rf "$(KSMD_LAUNCH_WORK)"
-	./$(STAGE1_EXE) run tools/tests/ksmd_launch.kspl $(KSMD_EXE) $(KSSRV_EXE) $(KSMD_BUILDER_EXE) \
+	./$(STAGE1_EXE) run tools/tests/ksmd_launch.kspl $(KSMD_EXE) $(KSMD_SERVER_EXE) $(KSMD_BUILDER_EXE) \
 		"$(KSMD_LAUNCH_WORK)"
 
 KSMD_DESKTOP := $(GEN_DIR)/ksmd.desktop
@@ -152,7 +163,7 @@ test-ksmd-desktop: | $(OUT_DIR)
 	$(call desktop_check,$(KSMD_DESKTOP),$(KSMD_MIME),$(KSMD_ICON),$(KSMD_MIME_TYPE),ksmd,$(KSMD_REQUIRE_DESKTOP))
 
 ## Run|ksmd|Build the page, the server and the launcher, and make a `.ksmd` open on a double-click
-ksmd: ksmd-web $(KSSRV_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE) test-ksmd-desktop
+ksmd: ksmd-web $(KSMD_SERVER_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE) test-ksmd-desktop
 	@echo "# built -> $(KSMD_DESKTOP)"
 	@echo "# built -> $(KSMD_MIME)"
 	@echo "# $(KSMD_ASSOC_LEAD)"
@@ -174,7 +185,7 @@ KSMD_TIED_ENTRY := $(if $(KSMD_TIE_DIR),$(GEN_DIR)/installed/$(notdir $(KSMD_DES
 ifeq ($(PLATFORM),linux)
 ## Build-and-install|install-desktop|Make `.ksmd` files open on a double-click, with their icon (Linux; `make install` does it too)
 install-desktop: export ABS_HELP := $(install_abs_help)
-install-desktop: ksmd-web $(KSSRV_EXE) $(KSMD_EXE) test-ksmd-desktop
+install-desktop: ksmd-web $(KSMD_SERVER_EXE) $(KSMD_EXE) test-ksmd-desktop
 	@echo "# TYING .ksmd TO ITS LAUNCHER under $(DESKTOP_DATA)"
 	@case '$(DESKTOP_DATA)' in /*) ;; *) printf '%s\n' "$$ABS_HELP"; exit 1;; esac
 	$(if $(KSMD_TIE_DIR),$(call desktop_entry,$(KSMD_TIED_ENTRY),ksmd,$(notdir $(KSMD_EXE)),$(notdir $(KSMD_ICON)),$(KSMD_MIME_TYPE);,$(KSMD_REQUIRE_DESKTOP),"$(KSMD_TIE_DIR)"))

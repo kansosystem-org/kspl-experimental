@@ -19,8 +19,8 @@ export function menus({ browser, js, until, press, type, select, click, clickBel
     })()`);
     const names = await js("Array.from(document.querySelectorAll('.menubar .top-menu:not([hidden]) > .menu-name'))" +
       ".map((b) => b.textContent).join(' ')");
-    check(names === "File Edit View Insert Format Table",
-      "opened from a file, the menu bar holds File (for Print), Edit, View, Insert, Format and Table", names);
+    check(names === "File Edit View Insert Format Table Picture",
+      "opened from a file, the menu bar holds File (for Print), Edit, View, Insert, Format, Table and Picture", names);
     const missing = await js("Array.from(document.querySelectorAll('.menubar .menu [data-cmd], .menubar .sub-name'))" +
       ".filter((b) => !b.querySelector('svg.glyph path, svg.glyph text, svg.glyph circle')).map((b) => b.textContent)");
     check(missing.length === 0, "every item of every menu carries its icon", missing.join(", "));
@@ -451,17 +451,61 @@ export function menus({ browser, js, until, press, type, select, click, clickBel
     const mixed = await source();
     check(!mixed.includes(":::table") && ["Before", "Item", "Count", "Pens", "After"].every((w) => mixed.includes(w)),
       "text with a line that holds no tab pastes as text, and keeps the rows' text", mixed);
+    // Word copies a numbered heading as "2.2<TAB>Title", with HTML that holds no table.
+    const pasteWith = (types) => js(`(() => {
+      const data = new DataTransfer();
+      for (const [k, v] of Object.entries(${JSON.stringify(types)})) data.setData(k, v);
+      document.querySelector("#doc").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    })()`);
+    const plainly = async (types, what) => {
+      await load(`${H}Text\n`);
+      await select(0, 0, 4);
+      await pasteWith(types);
+      const got = await source();
+      check(!got.includes(":::table") && got.includes("2.2") && got.includes("Board"), what, got);
+    };
+    await plainly({ "text/plain": "2.2\tBoard\r\n", "text/html": "<h2>2.2<span>\t</span>Board</h2>" },
+      "a heading from a word processor, a number and a tab before it, pastes as text");
+    await plainly({ "text/plain": "2.2\tBoard\r\n3.1\tLink\r\n", "text/html": "<h2>2.2\tBoard</h2><h2>3.1\tLink</h2>" },
+      "so do two such headings, since their HTML holds no table");
+    await plainly({ "text/plain": "2.2\tBoard" }, "one line with a tab and no HTML pastes as text");
+    await load(`${H}Text\n`);
+    await select(0, 0, 4);
+    await pasteWith({ "text/plain": "Item\tCount\r\n", "text/html": "<table><tr><td>Item</td><td>Count</td></tr></table>" });
+    check((await source()).includes(":::table"), "one row copied from a spreadsheet, with an HTML table, makes a table", await source());
   },
 
-  // Whole blocks removed by their button, a range dragged across cells, the page's width, and the
-  // right-click menu's flyouts.
+  // Whole blocks removed by Picture ▸ Remove, a range dragged across cells, the page's width, and
+  // the right-click menu's flyouts.
   async blocksAndView() {
     await load(`${H}One\n\n:::include path="notes.ksmd"\n:::\n\n:::image src="a.png" alt=""\n:::\n\nTwo\n`);
-    await click("#doc .include .block-remove");
-    await saves("an include's Remove button takes the include out, with no text editor",
+    // A picture carries no button; the Picture menu holds its commands, greyed where they cannot act.
+    check(await js("document.querySelectorAll('#doc > [data-picture] button').length") === 0,
+      "no button stands on a picture");
+    // The menu sets its items' state as it opens.
+    const offered = () => js("Array.from(document.querySelectorAll('.menubar [data-cmd^=\"pic-\"]'))" +
+      ".filter((b) => !b.disabled).map((b) => b.dataset.cmd).join()");
+    await click("#doc p");
+    await click('.top-menu:has([data-cmd="pic-remove"]) > .menu-name');
+    check(await offered() === "", "with no picture chosen, every Picture command is greyed", await offered());
+    await press("Escape");
+    await click("#doc .figure");
+    await click('.top-menu:has([data-cmd="pic-remove"]) > .menu-name');
+    check(await offered() === "pic-rect,pic-arrow,pic-line,pic-pen,pic-colour-red,pic-colour-blue," +
+      "pic-colour-green,pic-colour-black,pic-text,pic-delete,pic-width,pic-caption,pic-alt,pic-print,pic-remove",
+    "a chosen image offers its own commands, and the diagram's are greyed", await offered());
+    await press("Escape");
+    check(await js("document.querySelector('#doc .figure').classList.contains('picked')"),
+      "a press on an image chooses it, and a frame shows round it");
+    await click("#doc p");
+    check(await js("!document.querySelector('#doc .picked')"), "a press in the text lets it go");
+    await click("#doc .include");
+    await menu("pic-remove");
+    await saves("Picture, Remove takes a chosen include out, with no text editor",
       `${H}One\n\n:::image src="a.png" alt=""\n:::\n\nTwo\n`);
-    await click("#doc .figure .block-remove");
-    await saves("and an image's", `${H}One\n\nTwo\n`);
+    await rightClick("#doc .figure");
+    await click('.menu.context [data-cmd="pic-remove"]');
+    await saves("and an image's right-click menu holds Remove too", `${H}One\n\nTwo\n`);
     await menu("undo");
     await menu("undo");
     check((await source()).includes(':::include path="notes.ksmd"'), "undo brings them back");

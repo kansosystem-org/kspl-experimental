@@ -645,4 +645,10 @@ KSPL_LINK I32 kspl_lock_take(I64 handle, I32 wait) {
 KSPL_LINK void kspl_lock_close(I64 handle) {
     CloseHandle((HANDLE)(intptr_t)handle);
 }
+
+/* The drives that have a letter: bit 0 is A, bit 25 is Z. **It touches no drive**, so an empty
+ * card reader or a lost network drive costs nothing here. Only a listing of one reaches it. */
+KSPL_LINK U32 kspl_drive_mask(void) {
+    return (U32)GetLogicalDrives();
+}
 #endif

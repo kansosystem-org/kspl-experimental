@@ -234,7 +234,7 @@ export function own(helpers) {
             { method: "POST", headers: { Authorization: "Bearer " + sessionStorage.getItem("ksmd.token") } })
             .then((r) => r.text(), (e) => "no answer: " + e.message)`);
           // Once on Windows the request got no answer at all. The server's last lines say why.
-          const log = answer.startsWith("no answer: ") ? ` | kssrv: ${(read(path.join(ctx.work, "kssrv.log")) || "")
+          const log = answer.startsWith("no answer: ") ? ` | server: ${(read(path.join(ctx.work, "server.log")) || "")
             .trim().split("\n").slice(-6).join(" / ")}` : "";
           check(!(await d.js("document.documentElement.outerHTML")).includes(secret) && !answer.includes(secret) &&
             !answer.startsWith("no answer: "), "and nothing of the file outside reaches the page", answer + log);

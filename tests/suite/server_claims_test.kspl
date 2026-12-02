@@ -20,7 +20,7 @@ import "std/strfmt" as _strfmt
 import "std/verdict"
 import "tests/support/harness"
 
-priv const SPECS: U8[][2] = ::{ "docs/SPEC-local-server.md", "kssrv/docs/SPEC-api.md" } //<
+priv const SPECS: U8[][2] = ::{ "docs/SPEC-local-server.md", "lib/kssrv/docs/SPEC-api.md" } //<
     //< The specifications, from the root
 priv const RUN: U8[] = "claims" //< the run of kssrv's tests that reads them (`SPEC_RUN` there)
 
@@ -39,7 +39,7 @@ priv fn built(work: U8[], arena: Arena$@): U8[] //< kssrv, built here; empty whe
     //< **Only a link that fails can skip, and only where `KSTLS_REQUIRE_LIBS` is not `1`**: kssrv
     //< links OpenSSL for HTTPS. Linux's image holds it, so there it fails.
     name: = "kssrv builds for the specification's checks"
-    src: = fs.join(harness.root(), "kssrv/main.kspl", arena)
+    src: = fs.join(harness.root(), "lib/kssrv/tests/server.kspl", arena)
     exe: = fs.join(work, "kssrv.exe", arena)
     // -O0: the run sends a few dozen requests, so optimising costs more time than it saves.
     r: = ksplc_harness.ksplc(U8[][]::{ "--cflags=-O0", src, exe })
@@ -61,7 +61,7 @@ priv fn run_claims(exe: U8[], spec: U8[], work: U8[], arena: Arena$@): verdict.R
     //< **From the root, with `spec` as given**: a failure then names the file as `SPECS` does.
     return ksplc_harness
         .run(ksplc_harness
-        .ksplc_argv(U8[][]::{ "run", "kssrv/tests/main.kspl", exe, work, RUN,
+        .ksplc_argv(U8[][]::{ "run", "lib/kssrv/tests/main.kspl", exe, work, RUN,
         arena.text().s("--spec=").s(spec).take() }))
 
 priv fn line_number(text: U8[], at: Sz): Sz //< the line, from 1, that holds byte `at`

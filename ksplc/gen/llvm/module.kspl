@@ -66,6 +66,12 @@ priv fn emit_type_decls(root: Ast_node@, cg: Genllvm_ctx$@)
 
 priv fn emit_globals(root: Ast_node$@, cg: Genllvm_ctx$@)
     mark_defined_c_names(root, cg)
+    // Every embed first: a global's initializer that names one writes its byte count, which is
+    // known once the file is read.
+    for raw in root.children
+        child: = raw.unwrap_top_level()
+        if child.is_emittable() && child.kind_id == .k_decl_embed
+            child.emit_llvm_embed_decl(cg)
     for raw in root.children
         child: = raw.unwrap_top_level()
         if !child.is_emittable()
@@ -74,8 +80,6 @@ priv fn emit_globals(root: Ast_node$@, cg: Genllvm_ctx$@)
             child.emit_llvm_extern_decl(cg)
         else if child.kind_id == .k_decl_var || child.kind_id == .k_decl_const
             child.emit_llvm_global_var(cg)
-        else if child.kind_id == .k_decl_embed
-            child.emit_llvm_embed_decl(cg)
     cg.s("\n")
 
 priv fn mark_defined_c_names(root: Ast_node@, cg: Genllvm_ctx$@) //<

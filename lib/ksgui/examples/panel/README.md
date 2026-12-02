@@ -67,4 +67,5 @@ page.advance(500I64) // ten ticks of the clock, with no wait
 ## Further reading
 
 * [ksgui](../../README.md) introduces the library and its first program.
+* [The valve bench](../bench/README.md) is the larger example: it uses every kind of part.
 * [`lib/ksgui/docs/SPEC-api.md`](../../docs/SPEC-api.md) sets what each call guarantees.

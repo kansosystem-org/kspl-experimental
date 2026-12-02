@@ -610,7 +610,7 @@ Undo and redo put back the selection each step started or ended with. A new acti
 
 ## The file lifecycle
 
-**ksmd reaches files through the repository's local server, `kssrv --local`, started on one workspace folder.** A page in a browser cannot read a folder, so it asks the server for each file by its path from the root ([`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md)). The server reaches files, and knows nothing of the document. Its one other request builds a document's own functions ("Your own functions"). ksmd adds no server of its own.
+**ksmd reaches files through its own server, `ksmd_server`, started on one workspace folder.** It is kssrv's local server, with two endpoints added. A page in a browser cannot read a folder, so it asks the server for each file by its path from the root ([`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md)). The server reaches files, and knows nothing of the document. Its two added endpoints build a document's own functions ("Your own functions"; [`SPEC-server.md`](SPEC-server.md)). Every other request is the shared local server's.
 
 | Guarantee | What holds it |
 | :-- | :-- |
@@ -624,7 +624,7 @@ Undo and redo put back the selection each step started or ended with. A new acti
 
 **The page builds the assembled view itself, in rounds.** An assembly over what the page holds names the files it still lacks (`Fetched` in `ksmd/files/fetched.kspl`). The page fetches them and assembles again, one round per level of includes. So the browser applies `assemble_loaded`'s rules, and a refusal that the server gives stands as that file's.
 
-**An include shows its file's blocks in place, and they do not edit there.** Its Edit button opens the included file in a tab of its own, with its own undo, save and draft.
+**An include shows its file's blocks in place, and they do not edit there.** Picture ▸ Edit the included file opens it in a tab of its own, with its own undo, save and draft.
 
 ### Saving
 
@@ -693,10 +693,10 @@ Undo and redo put back the selection each step started or ended with. A new acti
 * **A file chosen elsewhere is used where it stands.** The folder is only where a new file goes by default; a clause may name any file in the workspace.
 * **A document renamed or saved elsewhere keeps the folder's old name.** Its clauses name the files by their paths, which Save As writes again (`ksmd/port/web/save_as.kspl`), so nothing breaks.
 * **The write never replaces a file**: a name already taken goes on to the next number.
-* **The page asks nothing as the image goes in.** It goes in with no alternate text, as one that only decorates. Alt text… in the image's tools gives it a description later, and Caption… a caption that a reference names. A question on every image was asked more often than it was answered, and put the work before the picture.
+* **The page asks nothing as the image goes in.** It goes in with no alternate text, as one that only decorates. Picture ▸ Alt text… gives it a description later, and Caption… a caption that a reference names. A question on every image was asked more often than it was answered, and put the work before the picture.
 * **It needs the local server and a document saved once**, for the image needs a folder to go in.
 * **Only PNG and JPEG go in, up to the server's 8 MiB.** An image never goes into a table cell.
-* **Undo takes the clause out, and the file stays**, as the Remove button leaves it.
+* **Undo takes the clause out, and the file stays**, as Picture ▸ Remove leaves it.
 
 ### What the file lifecycle leaves out
 

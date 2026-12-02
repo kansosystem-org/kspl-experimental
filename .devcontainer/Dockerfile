@@ -16,9 +16,9 @@ RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
 #   one `x86_64-w64-mingw32-gcc` names; Wine, which would run its output, is left out for its size,
 #   so no CI job runs that output: note 19 in `docs/SPEC-gates.md` says how to run it by hand)
 #   BLAS=1: libopenblas-dev · test-ksos-qemu: qemu-system-arm · bare metal: gcc-arm-none-eabi
-#   kstls's own test (test-extract) and kssrv, which links OpenSSL for HTTPS (make kssrv,
-#   test-ksmd-browser, test-ksmd-open, test-ksagent-chat): libssl-dev
-#   kspng's own test (test-extract), which links zlib for PNG's compression: zlib1g-dev
+#   kstls's own test (test-extract), and kssrv's tests and ksagent, which link OpenSSL for HTTPS
+#   (make serve-folder, make ksagent, test-ksagent-chat): libssl-dev
+#   ksimage's own test (test-extract), which links zlib for PNG's compression: zlib1g-dev
 #   test-ksmd-browser: nodejs
 #   test-pytools: python3-numpy (without it, the Linux round fails)
 #   test-ksmd-desktop: desktop-file-utils, shared-mime-info, libglib2.0-bin (gio)

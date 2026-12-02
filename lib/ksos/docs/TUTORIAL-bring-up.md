@@ -22,7 +22,7 @@ Each *stage* builds a small test program, copies it onto the car, and watches fo
 | The LED matrix module (it takes the ultrasonic module's connector) | The I2C check and the car's face | 5c |
 | A PC that can share its connection with the car's USB adapter (the steps here are Windows's) | The network stages | 6a |
 | Python (`python -m http.server`) | A web server for the car to call | 6c |
-| kssrv built on the PC (`make kssrv`) | The server that hands the car its policy | 7 |
+| serve_folder built on the PC (`make serve-folder`) | The server that hands the car its policy | 7 |
 
 ## Words used in this guide
 
@@ -43,7 +43,7 @@ Each *stage* builds a small test program, copies it onto the car, and watches fo
 | CDC-NCM | A kind of USB device that looks like a network adapter to the PC ("USB Ethernet") |
 | frame, MAC, ARP, ICMP, TCP, HTTP | The network layers. A *frame* is one packet on the wire, sent to a *MAC* (hardware) address. *ARP* finds the MAC for an IP address. *ICMP* carries `ping`. *TCP* is a connection over IP, and *HTTP* runs over TCP |
 | atomic operation | A read-and-change of memory that nothing can interrupt. The RP2040's CPU has no instruction for it, so ksos uses the chip's hardware lock (the SIO *spinlock*) |
-| kssrv | Kanso's web server, run on the PC in stages 7 and 9 |
+| serve_folder | Kanso's file server, the example of the kssrv library, run on the PC in stages 7 and 9. Its log lines start with `kssrv:` |
 | policy | The small neural network and its tables that turn the car's sensor readings into the next manoeuvre |
 | manoeuvre | One of the car's moves that the policy picks: `stop`, `forward`, `back`, `strafe_left` / `strafe_right` (sideways), `creep`, and the turns that follow the line (`track_left` / `track_right`, each also hard). Backing off at point-blank range is not one: the firmware decides it before the policy (`EMERGENCY_MM`) |
 | the record | An append-only log kept in the flash's last 64KB by [ksdb](../../ksdb/README.md) |
@@ -62,7 +62,7 @@ flowchart LR
     S2b --> S4["4, 5a, 5b, 5c: the sensors"]
     S2b --> B["6d, 8, 10: heap, record, LEDs"]
     S2b --> N["6a, 6b, 6c: a network over USB"]
-    N --> D["7: receiving a policy from kssrv"]
+    N --> D["7: receiving a policy from serve_folder"]
     S3 --> D
     D --> S9["9: starting with no PC"]
     B --> S9
@@ -84,9 +84,9 @@ flowchart LR
 | [6b](#stage-6b--passing-8023-frames--ping) | 802.3 frames through `Link` in `lib/ksos/net/link.kspl` | ping from the PC |
 | [6c](#stage-6c--running-tcp-and-http-on-real-hardware) | TCP / HTTP | A server on the PC |
 | [6d](#stage-6d--heap-and-atomics-on-armv6-m) | The heap and the atomics (`alloc` / `Arc` / `std/http`) | The `[heap]` lines |
-| [7](#stage-7--receiving-a-policy-then-deciding-alone) | Deciding in the car on a policy received once | The wheels keep moving with `kssrv.exe` down |
+| [7](#stage-7--receiving-a-policy-then-deciding-alone) | Deciding in the car on a policy received once | The wheels keep moving with `serve_folder.exe` down |
 | [8](#stage-8--leaving-a-record-inside-the-device) | An append-only record in the flash's last 64KB | `boot #N` grows each power cycle |
-| [9](#stage-9--the-car-keeps-its-policy-and-starts-alone) | Starting with no PC, on the policy kept in the car | With no kssrv, the wheels turn at power-on |
+| [9](#stage-9--the-car-keeps-its-policy-and-starts-alone) | Starting with no PC, on the policy kept in the car | With no serve_folder, the wheels turn at power-on |
 | [10](#stage-10--showing-the-state-as-ws2812-light) | The WS2812 LEDs as a window needing no cable | The `[led]` colours, by eye |
 | [12](#stage-12--driving-it-from-the-ir-remote-alone) | Driving by the IR remote alone | The keys change how it drives |
 | [13](#stage-13--checking-the-whole-car-in-one-run) | Every part above in one run, with a verdict for each | The summary line |
@@ -419,7 +419,7 @@ Caution: **The car's address is fixed at 192.168.137.50, with no DHCP.** `rx=` g
 ```mermaid
 sequenceDiagram
     participant Car
-    participant PC as kssrv on the PC
+    participant PC as serve_folder on the PC
     Note over Car,PC: at start-up
     Car->>PC: GET /pilot_policy.safetensors
     PC->>Car: the policy (the weights, the manoeuvre table, the preprocessing constants)
@@ -434,20 +434,20 @@ Caution: **Lift the wheels off**: a hand is too slow to catch a start in an unin
 
 **Plug in the ultrasonic module, not the LED matrix.** Lifted, the reflective sensors see nothing and read `line=7` ("a junction or an end"), so the answer is always `stop`. To see the other manoeuvres, slip white paper under the reflective sensors (`line=0`).
 
-**The car applies its safety timeouts outside the policy** ("The safety timeouts of each firmware" below). **kssrv is needed only while the policy is received**: it serves the folder holding `lib/ksos/demo/cortex_m/pilot_policy.safetensors`, with the sharing as in stage 6c.
+**The car applies its safety timeouts outside the policy** ("The safety timeouts of each firmware" below). **serve_folder is needed only while the policy is received**: it serves the folder holding `lib/ksos/demo/cortex_m/pilot_policy.safetensors`, with the sharing as in stage 6c.
 
 ### How to proceed
 
-1. On the PC, build and start kssrv, then build the car's firmware:
+1. On the PC, build and start serve_folder, then build the car's firmware:
 
    ```
-   make kssrv                     # on the PC side (only while it is being received)
-   ./out/kssrv.exe 8080 lib/ksos/demo/cortex_m   # on the PC side: serves the policy file
+   make serve-folder              # on the PC side (only while it is being received)
+   ./out/serve_folder.exe 8080 lib/ksos/demo/cortex_m   # on the PC side: serves the policy file
    make ksos-rp2040-car-pilot    # the car side's UF2
    ```
 
 2. Write `ksos_rp2040_car_pilot.uf2`, replug, and open the Serial Monitor. The buzzer sounds only until enumeration: **one beep, then silence** is going well (the other counts are in the table after these steps).
-3. The wheels do not move until the first line below appears (if it does not, check kssrv and the sharing):
+3. The wheels do not move until the first line below appears (if it does not, check serve_folder and the sharing):
 
    ```
    [car] policy on board, link closed — deciding here from now on   <- it was received
@@ -496,9 +496,9 @@ Caution: **Do not unplug USB, and keep the wheels lifted.** Unplugging loses the
 
 #### How to confirm that it is deciding for itself
 
-1. **Start the car with kssrv up.** In the other order the car gets no policy and never moves.
-2. **Then shut down the `kssrv.exe` process.** Do not pull the USB cable, which also carries the console where `n` and `us` are read.
-3. `fetch_policy` sends `Connection: close`, so kssrv shows `conn #N closed` and the loop sends nothing after.
+1. **Start the car with serve_folder up.** In the other order the car gets no policy and never moves.
+2. **Then shut down the `serve_folder.exe` process.** Do not pull the USB cable, which also carries the console where `n` and `us` are read.
+3. `fetch_policy` sends `Connection: close`, so serve_folder shows `conn #N closed` and the loop sends nothing after.
 4. **`n` growing, and the wheels turning, are the evidence.**
 
 The only path to the wheels (`apply`) is `one_round` inside `if ready && !halted`. The car also runs on the battery with the cable off, but then only the wheels can be seen.
@@ -511,7 +511,7 @@ The only path to the wheels (`apply`) is `one_round` inside `if ready && !halted
 | :-- | :-- | :--: | :--: | :-- |
 | The battery under `BATTERY_LOW_MV` on `LOW_ROUNDS` **consecutive** laps (`lib/ksos/demo/rp2040/common/battery.kspl`) (a motor's inrush dips it for an instant) | Stops | ✅ | — | Switch the battery off and on ("Bringing it back when the battery stopped it" above) |
 | The distance under `EMERGENCY_MM` (100mm) | Backs off | ✅ | — | By itself, once the distance grows |
-| No policy received, and none in the record | Never moves | ✅ | — | Receive one from kssrv (stage 9) |
+| No policy received, and none in the record | Never moves | ✅ | — | Receive one from serve_folder (stage 9) |
 | A remote button while it runs | Stops | ✅ any button | ✅ ▶ or 9 only | `car-pilot`: hold a key about a second, then let go ("How to stop it when it drives itself" in stage 9) |
 | 60 seconds of driving (`MAX_DRIVING_ROUNDS`) | Stops. The only one that works while nobody watches | ✅ | — | As for the remote |
 | A held key let go: no repeat for `HOLD_TIMEOUT_US` (250ms, `lib/ksos/demo/rp2040/common/stops.kspl`) | Stops | — | ✅ | Press the key again ("It runs only while a key is held" in stage 12) |
@@ -570,9 +570,9 @@ The only path to the wheels (`apply`) is `one_round` inside `if ready && !halted
 
 ## Stage 9 — the car keeps its policy and starts alone
 
-**Stage 7's car needs kssrv at every start. Here the received policy is kept in the record (stage 8's region), so the car decides with it even with no link.** The observations are kept too.
+**Stage 7's car needs serve_folder at every start. Here the received policy is kept in the record (stage 8's region), so the car decides with it even with no link.** The observations are kept too.
 
-1. **The first time**, store the policy: start kssrv as in stage 7, then write the firmware:
+1. **The first time**, store the policy: start serve_folder as in stage 7, then write the firmware:
 
    ```sh
    make ksos-rp2040-car-pilot     # -> out/ksos_rp2040/ksos_rp2040_car_pilot.uf2
@@ -590,7 +590,7 @@ The only path to the wheels (`apply`) is `one_round` inside `if ready && !halted
    car t=10 dist=0250mm line=0 bat=7.412V drive=(35,0,0) n=10 us=9098 emerg=0 drop=0 rec=3
    ```
 
-2. **From the second time on**, start it without kssrv (USB can stay connected). Expected:
+2. **From the second time on**, start it without serve_folder (USB can stay connected). Expected:
 
    ```
    [car] last run ended at dist=0180mm bat=7.301V line=0 drive=(35,0,0)
@@ -598,22 +598,22 @@ The only path to the wheels (`apply`) is `one_round` inside `if ready && !halted
    [car] policy on board, link closed — deciding here from now on
    ```
 
-**The verdict is the wheels turning without kssrv.** The path to the wheels opens only with a policy, so turning proves the policy was read from the record.
+**The verdict is the wheels turning without serve_folder.** The path to the wheels opens only with a policy, so turning proves the policy was read from the record.
 
 | What can be seen | How |
 | :-- | :-- |
 | The policy was stored | `policy stored on board`, the first time |
 | It starts with no PC | `no fresh policy — using the one stored on board`, and the wheels turn |
-| An unchanged policy is not rewritten | With kssrv up on a later start, `policy unchanged — kept the stored one` |
+| An unchanged policy is not rewritten | With serve_folder up on a later start, `policy unchanged — kept the stored one` |
 | The observations survived the power | `last run ended at ...` (the previous run's last) at start-up |
 | The observations grow | `rec=` on the report line |
 | Recording stopped | A reason, as in `rec=N(stopped: full)` (a full region is not erased: the policy would go with it) |
 
 **Observations are kept only for laps where the manoeuvre changed, plus a heartbeat every 5 seconds** (16 bytes each).
 
-**Swapping firmware erases the record once.** Stage 8's probe shares the region, told apart by the marker record. So `records erased` appears once after another firmware ran, and the policy must be stored again with kssrv.
+**Swapping firmware erases the record once.** Stage 8's probe shares the region, told apart by the marker record. So `records erased` appears once after another firmware ran, and the policy must be stored again with serve_folder.
 
-Started with no kssrv up:
+Started with no serve_folder up:
 
 ```
 [car] last run ended at dist=471mm bat=7.268V line=7 drive=(0,0,0)
@@ -835,7 +835,7 @@ If the colours start going wrong, doubling `BIT_COUNTS` in `lib/ksos/drivers/rp2
 | C / 3 | `F20DFF00` / `A15EFF00` | `0D` / `5E` | Light following / line tracking |
 | 6 | `A55AFF00` | `5A` | **No obstacle dodging** (below): a refusing beep |
 
-1. Store a policy in the record first: run `make ksos-rp2040-car-pilot` once with kssrv up (stage 9).
+1. Store a policy in the record first: run `make ksos-rp2040-car-pilot` once with serve_folder up (stage 9).
 2. Plug in the LED matrix, not the ultrasonic module.
 3. Write the firmware and open the Serial Monitor:
 
@@ -891,7 +891,7 @@ car t=10 mode=manual drive=(0,0,0) servo=90 line=7 ws=0 face=71 trk=0 keys=0 ir=
 
 This firmware has **no line rules of its own**. It asks the stored policy (`pilot_policy`) to `decide` every 10ms when the three bits changed, as stage 7 does; `trk=` counts it. Each 9ms decision drops IR frames, so it never asks twice for one observation.
 
-Caution: **Run `make ksos-rp2040-car-pilot` once with kssrv up first.** With no policy in the record, `3` returns a refusing beep.
+Caution: **Run `make ksos-rp2040-car-pilot` once with serve_folder up first.** With no policy in the record, `3` returns a refusing beep.
 
 ### Plug in the LED matrix, not the ultrasonic
 
@@ -917,7 +917,7 @@ Freenove's tutorial drives at 50 to 80%. **To raise the speed, change `motor.CAP
 car-check: 16 pass, 1 fail, 1 skipped
 ```
 
-**Run it once the stages it covers work on their own.** Each part's row below names its stage, where a FAIL is fixed. The check needs no kssrv and no policy.
+**Run it once the stages it covers work on their own.** Each part's row below names its stage, where a FAIL is fixed. The check needs no serve_folder and no policy.
 
 ### What to prepare
 

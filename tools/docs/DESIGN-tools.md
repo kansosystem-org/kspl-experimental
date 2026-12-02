@@ -22,14 +22,14 @@ Every package keeps a plain text list of the names it publishes, its *API record
 
 ## The desktop opener
 
-Double-clicking a `.ksmd` document runs ksmd's opener, [`../ksmd.kspl`](../ksmd.kspl). It makes sure a local kssrv server is running for the document's workspace, then makes the browser open the document's page. It chooses only the folder to serve and the port to start from; the rest is [`../opener.kspl`](../opener.kspl). ksagent's chat opener shares it ("Opening the chat page" below). The steps that tie the file type to it are "Opening a `.ksmd` document on a double-click" in [`docs/HOWTO-set-up-a-project.md`](../../docs/HOWTO-set-up-a-project.md#opening-a-ksmd-document-on-a-double-click).
+Double-clicking a `.ksmd` document runs ksmd's opener, [`../ksmd.kspl`](../ksmd.kspl). It makes sure ksmd's server is running for the document's workspace, then makes the browser open the document's page. It chooses only the folder to serve and the port to start from; the rest is [`../opener.kspl`](../opener.kspl). ksagent's chat opener shares it ("Opening the chat page" below). The steps that tie the file type to it are "Opening a `.ksmd` document on a double-click" in [`docs/HOWTO-set-up-a-project.md`](../../docs/HOWTO-set-up-a-project.md#opening-a-ksmd-document-on-a-double-click).
 
 ```mermaid
 sequenceDiagram
     participant U as the user
     participant O as the opener
     participant R as the saved record
-    participant S as kssrv
+    participant S as ksmd's server
     participant B as the browser
     U->>O: double-clicks a .ksmd
     O->>R: take the lock; is a server for this folder listed?
@@ -47,16 +47,16 @@ sequenceDiagram
 
 ### Where the double-click opener lives
 
-**The opener is a leaf** ([`../opener.kspl`](../opener.kspl)), because only a leaf can know both the server and the page. (A *leaf* is a folder such as `tools/` that can point at every package but that no package points at.) `kssrv` knowing the `?doc=` shape, or `ksmd` knowing how the server is started, would be a sideways reference ("Reference direction between documents" in [`docs/SPEC-documents.md`](../../docs/SPEC-documents.md)).
+**The opener is a leaf** ([`../opener.kspl`](../opener.kspl)), because it serves two packages' pages: ksmd's and ksagent's. (A *leaf* is a folder such as `tools/` that can point at every package but that no package points at.) Each package has its own server, and the opener starts the one its `App` names. Holding the opener in ksmd would leave ksagent's launcher to point sideways at ksmd ("Reference direction between documents" in [`docs/SPEC-documents.md`](../../docs/SPEC-documents.md)).
 
 **Which folder is served, and from where the page comes:**
 
 | Decision | Why |
 | :-- | :-- |
-| **The page is served from outside the root** (`kssrv --page=<file>`), not copied into the user's folder. | Copying a 2MB page into the folder at every opening would fail on a read-only folder. |
+| **The page is served from outside the root** (`--page=<file>`), not copied into the user's folder. | Copying a 2MB page into the folder at every opening would fail on a read-only folder. |
 | **The folder served is the document's workspace** ("Opening a `.ksmd` document" below). | Serving only the document's folder would leave the files it includes unreachable. |
 | **The served folder is remembered as an absolute path.** | `.` and `/home/me/devel` are one folder but two strings, and would start two servers on the same folder. |
-| **A folder that holds the server's `tmp/` gets no builder, and the run says why.** | The record of allowed files stands in `tmp/`, and a page could write it there. kssrv refuses such a record, so with the builder named the server would not start at all. |
+| **A folder that holds the server's `tmp/` gets no builder, and the run says why.** | The record of allowed files stands in `tmp/`, and a page could write it there. ksmd's server refuses such a record, so with the builder named it would not start at all. |
 
 Why that one named page file gives the client no more reach is "Where it listens" in [`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md).
 
@@ -64,8 +64,8 @@ Why that one named page file gives the client no more reach is "Where it listens
 
 * **A running server is reused, but only one serving the same folder, never one picked by its port number.** One server per document would multiply, and a server for another folder cannot read the document. So the saved record holds a list of servers (`state_text` in `tools/opener_aim.kspl`).
 * **The record drops a server when it stops answering, never at a count.** Cut at a count, it would drop a server still running, which `--list` and `--stop-all` then cannot reach. On Windows its program file would stay locked against the build.
-* **When the named port is taken, the next one is tried**, tested with the same binding kssrv uses. Giving up after one would make every document in another folder fail to open.
-* **A server counts as alive only when it accepts the token.** Any program can be listening on an open port. On a local server, `/api/status` needs the token, so a 200 means the peer is kssrv.
+* **When the named port is taken, the next one is tried**, tested with the same binding the server uses. Giving up after one would make every document in another folder fail to open.
+* **A server counts as alive only when it accepts the token.** Any program can be listening on an open port. On a local server, `/api/status` needs the token, so a 200 means the peer is our server.
 
 **Several documents opened at once** (each starts its own opener, at the same moment):
 
@@ -77,13 +77,13 @@ Why that one named page file gives the client no more reach is "Where it listens
 **Keeping the token secret:**
 
 * **The token is kept in files that only their owner can read**: the record (`out/tmp/ksmd.state`), the server's log and the page handed to the browser. Each is created with mode 0600 (`fs.write_unique`), and replaced with `fs.replace_file`'s owner-only rule (`write_owned` in [`../opener_aim.kspl`](../opener_aim.kspl)). On Windows no mode is set, and the folder decides who can read them.
-* **The token never goes on a command line**, where `ps` shows it to every user on the machine. The opener reads it from the line kssrv prints once at start-up. It hands it to the browser inside a page ("The browser is handed a page, never the URL" below).
+* **The token never goes on a command line**, where `ps` shows it to every user on the machine. The opener reads it from the line the server prints once at start-up. It hands it to the browser inside a page ("The browser is handed a page, never the URL" below).
 * **The token is put out only with `--show` or `--list`**, which a person asks for at a terminal. A double-click sends the opener's output where others can read it, such as the system journal. So when it opens a document without `--show`, the opener puts out the URL without its fragment.
 
 **Starting the browser:**
 
-* **The opener tries the environment's tools in turn, and always says how to open the page by hand.** Where one tool is absent, nothing happens and nothing says so. Each environment has its own list (`tabs_for` in `lib/kslocal/window.kspl`). On POSIX, `uname -s` tells macOS from the others.
-* **ksmd's opener tries a window of the page's own first, and kslocal starts it** (`kslocal/window`; [kslocal](../../lib/kslocal/README.md)). Where no Chrome or Edge starts, the opener goes on to the tools above, which open a tab. ksmd's `--tab` asks for the tab at once.
+* **The opener tries the environment's tools in turn, and always says how to open the page by hand.** Where one tool is absent, nothing happens and nothing says so. Each environment has its own list (`tabs_for` in `lib/kssrv/window.kspl`). On POSIX, `uname -s` tells macOS from the others.
+* **ksmd's opener tries a window of the page's own first, and kssrv's window starts it** (`kssrv/window`; [`lib/kssrv/docs/DESIGN-local.md`](../../lib/kssrv/docs/DESIGN-local.md)). Where no Chrome or Edge starts, the opener goes on to the tools above, which open a tab. ksmd's `--tab` asks for the tab at once.
 * **On POSIX, a tool is looked up on the PATH before it is started.** Starting even a missing tool creates the child there, and the failure shows only inside it.
 * **Do not mix the environments' tools in one list.** On Windows a tool counts as handed over as soon as it starts, so MSYS2's `xdg-open` first would report success without starting any browser. Likewise, on Debian and Ubuntu `open` can be `openvt`, so Linux's list does not hold macOS's `open`.
 * **On Windows, the page goes to `explorer.exe`**, which opens one file with the program the system holds for its type: the default browser for `.html`. Its path is written with `\`.
@@ -93,9 +93,9 @@ Why that one named page file gives the client no more reach is "Where it listens
 
 **How it is installed and checked:**
 
-* **The file association points at the built executable** (`out/ksmd.exe`, built by `make ksmd`, or the copy `make install` puts in), which finds kssrv beside itself. Started by a double-click, `ksplc run ...` would run in home or `/`, where neither `std/` nor `out/` can be found.
+* **The file association points at the built executable** (`out/ksmd.exe`, built by `make ksmd`, or the copy `make install` puts in), which finds ksmd's server beside itself. Started by a double-click, `ksplc run ...` would run in home or `/`, where neither `std/` nor `out/` can be found.
 * **It looks beside its own executable first, as the OS names it** (`sys.exe_path`), then beside argv[0], then in `out/`. Started through PATH, argv[0] holds the bare name, and through the link `make install` puts in `bin/`, it names the link's folder.
-* **`make install` copies the folder in the shape of `out/`**: the launcher, kssrv, and the page under `ksmd/web/`. So one search finds both, and no second layout is kept in step. It stops the installed servers first and replaces the folder whole, as `make` does before it rebuilds them.
+* **`make install` copies the folder in the shape of `out/`**: the launcher, ksmd's server, and the page under `ksmd/web/`. So one search finds both, and no second layout is kept in step. It stops the installed servers first and replaces the folder whole, as `make` does before it rebuilds them.
 * **The opener exits once the URL is passed to a browser, and the server stays** for the next opening. Only with `--show` does it wait and pass the server's output through (`tools/tests/ksmd_launch.kspl` uses that).
 * **The document to double-click is an example the tree keeps**, [`ksmd/examples/overview.ksmd`](../../ksmd/examples/overview.ksmd), which `make ksmd` names. It holds a table that calculates and an include, so the opened page shows both working.
 
@@ -109,7 +109,7 @@ Why that one named page file gives the client no more reach is "Where it listens
 
 ### The browser is handed a page, never the URL
 
-**The URL carries the token, so the browser is started on a small page, which moves on to the URL at once** (`page_text` in [`../../lib/kslocal/window.kspl`](../../lib/kslocal/window.kspl)). A browser's command line is open to every user while the starter runs, and the browser keeps it among its own arguments.
+**The URL carries the token, so the browser is started on a small page, which moves on to the URL at once** (`page_text` in [`../../lib/kssrv/window.kspl`](../../lib/kssrv/window.kspl)). A browser's command line is open to every user while the starter runs, and the browser keeps it among its own arguments.
 
 The page moves on with a `refresh`, and the fragment (the part after `#`) travels with it. So the page reads the token as from a URL typed by hand. The page offers the link too, for a browser that does not follow a `refresh`.
 
@@ -149,7 +149,7 @@ Note: The server's output and the browser's are written beside the opener, under
 
 ### Opening a `.ksmd` document
 
-**ksmd's opener is a program of its own, `tools/ksmd.kspl`, built as `out/ksmd.exe`.** ksmd is a library and a page, with no program to add an `open` command to. Only a leaf may know both kssrv and ksmd's page.
+**ksmd's opener is a program of its own, `tools/ksmd.kspl`, built as `out/ksmd.exe`.** ksmd's server serves, and the launcher opens: it finds the workspace, reuses or starts the server, and starts the browser. Only a leaf may share that with ksagent's launcher.
 
 ksmd needs a workspace that holds the document's includes, and one port for it on every run ("Opening a document from the desktop" in [`ksmd/docs/DESIGN-ksmd.md`](../../ksmd/docs/DESIGN-ksmd.md)). The rules are in [`../opener_aim.kspl`](../opener_aim.kspl), each checked alone. Those a table can hold are rows of [`SPEC-opener-aim.ksmd`](SPEC-opener-aim.ksmd), which [`../tests/aim_rows_test.kspl`](../tests/aim_rows_test.kspl) checks. [`../tests/ksmd_aim_test.kspl`](../tests/ksmd_aim_test.kspl) checks the rest.
 
@@ -190,7 +190,7 @@ ksmd needs a workspace that holds the document's includes, and one port for it o
 | **The opener takes the check, not a program of its own** | `ksmd` is already the command a person and a model know, with its workspace rules. A second program would need its own build, install and association |
 | **It is the option `--check`, not a word before the document** | A document named `check` still opens. The modes already are options (`--list`, `--stop-all`) |
 | **The reading and calculating stay in ksmd** | The page and the check then cannot differ. The opener adds only the workspace and the date |
-| **It needs neither kssrv nor the page** | It reads the workspace itself, through `fs.join_under`, as the server does. So it works where the page cannot be built |
+| **It needs neither the server nor the page** | It reads the workspace itself, through `fs.join_under`, as the server does. So it works where the page cannot be built |
 | **A wrong command line ends with code 2**, as `argparse` does | A caller tells a mistyped command from a file with a problem (code 1) |
 
 **The check takes its own options alone**, as each mode does: `--show`, `--list` and `--stop` beside it are refused. `--today` is refused without it.
@@ -205,7 +205,7 @@ ksmd needs a workspace that holds the document's includes, and one port for it o
 
 | Decision | Why |
 | :-- | :-- |
-| **A leaf starts the server and `ksagent watch` together** | kssrv does not know ksagent, and ksagent takes only kssrv's browser client from it ("Reference direction between documents" in [`docs/SPEC-documents.md`](../../docs/SPEC-documents.md)). A page may start no program |
+| **A leaf starts the server and `ksagent watch` together** | Neither ksagent's server nor `ksagent watch` starts the other, and a program starts no second program it does not own ("Reference direction between documents" in [`docs/SPEC-documents.md`](../../docs/SPEC-documents.md)). A page may start no program |
 | **The chat opener keeps its own note** (`ksagent_chat.state`) | A ksmd server and a chat server for one folder serve different pages, so neither may be reused for the other |
 | **A new chat server looks for a free port from 30000** | ksmd's workspaces take 20000 to 29999, and the chat page keeps no draft, so its port needs not stay the same |
 | **The page is built beside the server** (`out/ksagent/chat.html`) | The page is served from outside the root, as ksmd's is. The build puts kssrv's client for the local server inside it, so it is one file, as ksmd's page is |
@@ -239,7 +239,7 @@ flowchart TD
 
 | Decision | Why |
 | :-- | :-- |
-| **The launcher starts the model server, though a page may start no program** | The person's own command starts it, once, before any page opens. No page request reaches it ("It starts one program at most" in [`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md)) |
+| **The launcher starts the model server, though a page may start no program** | The person's own command starts it, once, before any page opens. No page request reaches it ("It starts no program" in [`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md)) |
 | **It chooses the server itself: `llama-server` where it starts from PATH, otherwise `chat_server`** | The person makes no choice. `llama-server` uses the graphics card. `chat_server` needs nothing from outside, so the command works without llama.cpp, slowly, and says so |
 | **Starting `llama-server` is the test of whether it is on PATH** | The runtime looks a bare name up in PATH alone, on every OS. A second lookup could disagree with it |
 | **Where neither `llama-server` nor a built `chat_server` is there, the launcher stops and names `make chat-server NATIVE=1`** | Installing llama.cpp is the better way. A build that started by itself would commit the person to answers that take minutes. A program that make started would also need make's name and settings to build |

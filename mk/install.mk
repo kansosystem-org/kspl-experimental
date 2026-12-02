@@ -139,7 +139,7 @@ cp -R lib "$$lib_stage/new"; rm -rf "$$lib_stage/new"/*/out; \
 if [ -f "$(KSMD_INSTALL_MARK)" ]; then \
     ksmd_stage=$$(mktemp -d "$(PREFIX)/lib/kspl/.kspl-install.XXXXXX"); \
     page="$$ksmd_stage/new/$(patsubst $(OUT_DIR)/%,%,$(KSMD_PAGE))"; mkdir -p "$${page%/*}"; \
-    cp "$(KSMD_EXE)" "$(KSSRV_EXE)" "$(KSMD_BUILDER_EXE)" "$(KSMD_ICON)" "$$ksmd_stage/new/"; \
+    cp "$(KSMD_EXE)" "$(KSMD_SERVER_EXE)" "$(KSMD_BUILDER_EXE)" "$(KSMD_ICON)" "$$ksmd_stage/new/"; \
     cp "$(KSMD_PAGE)" "$$page"; \
     for f in $(KSMD_INSTALL_SRCS); do \
         mkdir -p "$$ksmd_stage/new/src/$${f%/*}" && cp "$$f" "$$ksmd_stage/new/src/$$f" || exit 1; \
@@ -157,7 +157,7 @@ committed=1
 endef
 
 # --- ksmd beside ksplc (make install) ---
-# **The folder has the shape of `out/`**: the launcher, kssrv beside it, and the page under
+# **The folder has the shape of `out/`**: the launcher, its server beside it, and the page under
 # `ksmd/web/` (`KSMD` in `tools/opener_aim.kspl`). The launcher finds them from its own path, so a
 # second layout would need a second search. `tmp/` comes beside them when it first runs. The builder
 # of a page's own functions comes too, with ksmd's sources under `src/`, which it builds with the
@@ -172,18 +172,17 @@ KSMD_PAGE := $(OUT_DIR)/ksmd/web/ksmd.html
 KSMD_INSTALL_MARK := $(GEN_DIR)/install_ksmd.ok
 
 # **Where ksmd cannot be built it is a note**, so `ksplc` still installs with a C compiler and Make
-# alone. The page needs clang's wasm32 tools, and kssrv needs OpenSSL; building ksplc needs
-# neither. `ksmd/Makefile`'s `web-tools` and the root's `kssrv-libs` each say what is missing.
+# alone. The page needs clang's wasm32 tools, which building ksplc does not; `ksmd/Makefile`'s
+# `web-tools` says what is missing. ksmd's server links no OpenSSL, so it needs nothing more.
 define install_ksmd_probe
 	@rm -f "$(KSMD_INSTALL_MARK)"; ok=1; \
 	tools=$$($(MAKE) --no-print-directory -C ksmd web-tools 2>&1) || ok=0; \
-	libs=$$($(MAKE) --no-print-directory kssrv-libs 2>&1) || ok=0; \
 	if [ "$$ok" = 1 ]; then \
-		$(MAKE) --no-print-directory ksmd-web $(KSSRV_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE) && \
+		$(MAKE) --no-print-directory ksmd-web $(KSMD_SERVER_EXE) $(KSMD_EXE) $(KSMD_BUILDER_EXE) && \
 		mkdir -p "$(GEN_DIR)" && touch "$(KSMD_INSTALL_MARK)"; \
 	else \
 		echo "# note: ksmd is not installed: what it needs cannot be built here."; \
-		printf '%s\n' "$$tools" "$$libs" | sed -e '/^make/d' -e '/^$$/d' -e 's/^/#   /'; \
+		printf '%s\n' "$$tools" | sed -e '/^make/d' -e '/^$$/d' -e 's/^/#   /'; \
 		echo "#   Install what is named, then run make install again"; \
 	fi
 endef

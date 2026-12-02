@@ -31,7 +31,7 @@ printf '%%ksmd 2\n' > ~/ksmd-try/trip.ksmd
 make ksmd-open FILE=$HOME/ksmd-try/trip.ksmd
 ```
 
-The browser opens the page. The menu bar reads File, Edit, View, Insert, Format and Table, and the document's name, `trip.ksmd`, stands at its right. The folder `~/ksmd-try` is the document's workspace: every file it names stays inside it.
+The browser opens the page. The menu bar reads File, Edit, View, Insert, Format, Table and Picture, and the document's name, `trip.ksmd`, stands at its right. The folder `~/ksmd-try` is the document's workspace: every file it names stays inside it.
 
 ## 3. Write a heading and a paragraph
 
@@ -59,14 +59,14 @@ Both totals show `240`. Open a total's cell with two presses, and it shows its f
 
 ## 5. Draw a chart of the table
 
-Press a cell of the table, and choose Table ▸ Table ▸ Insert chart. A bar chart of the prices, labelled Train and Hotel, appears after the table. Its Edit button changes what it draws.
+Press a cell of the table, and choose Table ▸ Table ▸ Insert chart. A bar chart of the prices, labelled Train and Hotel, appears after the table. Press the chart, then choose Picture ▸ Edit chart… to change what it draws.
 
 ## 6. Draw a diagram
 
 1. Press at the end of the line `Costs for the spring trip.`, and choose Insert ▸ Diagram. An empty drawing area appears under that line.
-2. Press Box in the area's tools, then drag across the area's upper left. A box appears.
-3. Press Box again, and drag across the area's upper right.
-4. Press Arrow, then drag from the first box to the second. An arrow joins them.
+2. Choose Picture ▸ Draw ▸ Box, then drag across the area's upper left. A box appears.
+3. Choose Picture ▸ Draw ▸ Box again, and drag across the area's upper right.
+4. Choose Picture ▸ Draw ▸ Arrow, then drag from the first box to the second. An arrow joins them.
 5. Press the first box twice, type `Home`, and press `Ctrl`+`Enter`.
 6. Press the second box twice, type `Station`, and press `Ctrl`+`Enter`.
 

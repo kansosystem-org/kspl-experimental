@@ -235,7 +235,7 @@ Only Cortex-M has a handler mode (`IPSR`), so only it detects the misuse. The PO
   | **creating** — an associated function, the static side's verb with `_dyn` added | `Task.create_dyn` / `Sem.init_dyn` / `Mutex.init_dyn` / `Event.init_dyn` / `Queue<\|T\|>.init_dyn` |
   | **destroying** — a method on the instance | `t.delete_dyn()` / `s.destroy_dyn()` / `m.destroy_dyn()` / `e.destroy_dyn()` / `q.destroy_dyn()` |
 
-  The Task, the stack and a queue's buffer come from `heap.kspl`, and a delete returns them too. `make ksos-cm-heap-probe` makes and deletes 120 tasks against the port's 33 contexts. **A task deleting itself cannot be freed at once**, since it still runs on that stack. `Task.current().delete_dyn()` leaves the reclaim to the next call into this file, or to the idle task. Deleting another task reclaims at once.
+  The Task, the stack and a queue's buffer come from `heap.kspl`, and a delete returns them too. `make ksos-cm-heap-probe` makes and deletes 120 tasks against the port's 33 contexts. **A task deleting itself cannot be freed at once**, since it still runs on that stack. `Task.current().delete_dyn()` leaves the reclaim to the next call into this file, or to the idle task. Deleting another task reclaims at once. **A pointer kept past a delete reaches the next object**: the heap can give the same address to the next one made, with no error. So a program drops its pointers with the object.
 
   **The table of dynamic tasks is read and written only inside a critical section**, as `Task.create` chooses its slot in one. A tick between choosing an entry and writing it would let another task do one of three things:
 

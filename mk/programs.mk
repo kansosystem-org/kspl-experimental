@@ -1,7 +1,7 @@
 # ==================================================================
-# mk/programs.mk — the programs built from KSPL: the AI examples, kssrv, ksagent and Kanso OS
+# mk/programs.mk — the programs built from KSPL: the AI examples, serve_folder, ksagent and Kanso OS
 # Taken in by the root Makefile; the rule for including is in the header of its `include mk/ci.mk`.
-# **Before `mk/ksmd.mk` and `mk/ksagent.mk`**: they build with `kspl_build` and want `KSSRV_EXE`.
+# **Before `mk/ksmd.mk` and `mk/ksagent.mk`**: they build with `kspl_build`.
 # ==================================================================
 
 # $(call kspl_build,<source>,<out name>,<KSPL flags>,<link flags>[,<exe>]): C at -O3; libraries by
@@ -111,35 +111,25 @@ else
 stop_ksmd_servers =
 endif
 
-# --- The static file server (kssrv/) --- Build only (it stays resident, so make does not run it).
-# **A file with the sources it was built from**, so the ksmd gates that each want it build it once.
-KSSRV_EXE := $(OUT_DIR)/kssrv.exe
-## Run|kssrv|Build the HTTP server that serves static files
-kssrv: $(KSSRV_EXE)
-$(KSSRV_EXE): $(STAGE1_EXE) $(call kspl_unrecorded,$(GEN_DIR)/kssrv)
-	$(stop_ksmd_servers)
-	@echo "# BUILDING KSSRV (static file HTTP server)"
-	$(call kspl_build,kssrv/main.kspl,kssrv,--emit-deps=$(GEN_DIR)/kssrv.deps)
-	$(call kspl_dep_rules,$@,$(GEN_DIR)/kssrv)
-	@echo "# built -> $(KSSRV_EXE) (try: ./$(KSSRV_EXE) 8080 .)"
--include $(GEN_DIR)/kssrv.d
+# --- A folder served to other machines (`lib/kssrv/examples/serve_folder`) --- Build only (it
+# stays resident, so make does not run it). It links OpenSSL, for HTTPS with `--cert`.
+SERVE_FOLDER_EXE := $(OUT_DIR)/serve_folder.exe
+## Run|serve-folder|Build the server that hands a folder's files to other machines, over HTTP or HTTPS
+serve-folder: $(SERVE_FOLDER_EXE)
+$(SERVE_FOLDER_EXE): $(STAGE1_EXE) $(call kspl_unrecorded,$(GEN_DIR)/serve_folder)
+	@echo "# BUILDING serve_folder (kssrv's example: a folder served to other machines)"
+	$(call kspl_build,lib/kssrv/examples/serve_folder/main.kspl,serve_folder,--emit-deps=$(GEN_DIR)/serve_folder.deps)
+	$(call kspl_dep_rules,$@,$(GEN_DIR)/serve_folder)
+	@echo "# built -> $(SERVE_FOLDER_EXE) (try: ./$(SERVE_FOLDER_EXE) 8080 .)"
+-include $(GEN_DIR)/serve_folder.d
 
-# Whether the libraries kssrv links are installed: OpenSSL's libssl and libcrypto, for HTTPS.
-# `make install` asks it before it ties `.ksmd` to its launcher, which starts kssrv. **The libraries
-# are asked of ksplc** (`--emit-libs`, from the sources' `##link`), and an empty program is linked
-# against them, as `lib/kstls/Makefile`'s `test` does. So a fault in kssrv's own code is not reported
-# as a missing library.
-KSSRV_PROBE := $(GEN_DIR)/kssrv_probe
-## Build-and-install|kssrv-libs|Say whether the libraries kssrv links (OpenSSL's) are installed here
-kssrv-libs: $(STAGE1_EXE)
-	@mkdir -p $(GEN_DIR)
-	@./$(STAGE1_EXE) $(KSPL_FLAGS) --emit-libs=$(KSSRV_PROBE).libs kssrv/main.kspl $(KSSRV_PROBE).c
-	@printf 'int main(void) { return 0; }\n' > $(KSSRV_PROBE)_main.c
-	@$(CC) $(KSSRV_PROBE)_main.c @$(KSSRV_PROBE).libs -o $(KSSRV_PROBE).exe \
-	  2> $(KSSRV_PROBE).log || { \
-	  echo "kssrv links $$(cat $(KSSRV_PROBE).libs), which do not link here ($(KSSRV_PROBE).log says why)."; \
-	  echo "Debian/Ubuntu: install libssl-dev"; \
-	  exit 1; }
+# --- kssrv's tests' server (`lib/kssrv/tests/server.kspl`): every option the library offers ---
+# `perf-log` counts its instructions on a fixed workload, built as a shipped server is built.
+KSSRV_EXE := $(OUT_DIR)/kssrv.exe
+$(KSSRV_EXE): $(STAGE1_EXE) $(call kspl_unrecorded,$(GEN_DIR)/kssrv)
+	$(call kspl_build,lib/kssrv/tests/server.kspl,kssrv,--emit-deps=$(GEN_DIR)/kssrv.deps)
+	$(call kspl_dep_rules,$@,$(GEN_DIR)/kssrv)
+-include $(GEN_DIR)/kssrv.d
 
 # --- The folder's question answerer (ksagent/) --- Build only (it needs a model server to answer).
 KSAGENT_EXE := $(OUT_DIR)/ksagent.exe
@@ -180,4 +170,4 @@ ksos ksos-cm ksos-rp2040 test-ksos-link test-ksos-ramtext test-ksos-qemu test-ks
 ksos-%: $(STAGE1_EXE)
 	@$(ksos_make) $@
 
-.PHONY: run fim-corpus fim-model fim-eval chat-server kssrv kssrv-libs ksagent
+.PHONY: run fim-corpus fim-model fim-eval chat-server serve-folder ksagent

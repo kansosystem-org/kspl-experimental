@@ -532,15 +532,9 @@ body.one-line .table .across-box {
   width: 8rem;
 }
 
-/* A chart block: its buttons, its title, the drawing and its key (`chart.js`). */
+/* A chart block: its title, the drawing and its key (`chart.js`). */
 .chart {
   margin: var(--block-gap) 0;
-}
-
-.chart-buttons {
-  display: flex;
-  gap: 4px;
-  justify-content: flex-end;
 }
 
 /* An image's or a chart's picture, and the layer of shapes drawn over it in the picture's own
@@ -578,28 +572,6 @@ body:not(.read-only) .drawing-now svg.drawings {
 
 .drawing-text {
   font-family: system-ui, sans-serif;
-}
-
-.draw-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.draw-tools button,
-.draw-tools select {
-  font: inherit;
-  padding: 0 6px;
-}
-
-.draw-tools button[aria-pressed="true"] {
-  background: var(--range);
-  border-color: var(--mark);
-}
-
-.include .draw-tools {
-  display: none;
 }
 
 .chart figcaption {

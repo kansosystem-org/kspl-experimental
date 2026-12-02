@@ -67,6 +67,17 @@ const COMMANDS = [
   ["table-rename", "Rename table…"], ["table-caption", "Caption…"], ["table-chart", "Insert chart"], ["table-csv", "Export as CSV"],
   ["table-print", "Leave out of print"], ["table-remove", "Remove table"],
   ["table-select", "Select table"],
+  ["pic-rect", "Rectangle"], ["pic-box", "Box"], ["pic-diamond", "Diamond"], ["pic-start", "Start"],
+  ["pic-end", "End"], ["pic-group", "Group"], ["pic-note", "Note"], ["pic-arrow", "Arrow"],
+  ["pic-line", "Line"], ["pic-pen", "Pen"],
+  ["pic-colour-default", "Default"], ["pic-colour-red", "Red"], ["pic-colour-blue", "Blue"],
+  ["pic-colour-green", "Green"], ["pic-colour-brown", "Brown"], ["pic-colour-black", "Black"],
+  ["pic-fill-default", "No fill"], ["pic-fill-yellow", "Yellow"], ["pic-fill-blue", "Blue"],
+  ["pic-fill-green", "Green"], ["pic-fill-red", "Red"], ["pic-fill-grey", "Grey"],
+  ["pic-text", "Text…"], ["pic-mono", "Mono"], ["pic-delete", "Delete shape"],
+  ["pic-chart", "Edit chart…"], ["pic-width", "Width…"], ["pic-caption", "Caption…"],
+  ["pic-alt", "Alt text…"], ["pic-open", "Edit the included file"],
+  ["pic-print", "Leave out of print"], ["pic-remove", "Remove"],
 ];
 // The clipboard type that carries a whole table as ksmd's own source, so ksmd pastes it whole.
 const KSMD_TYPE = "application/x-ksmd";
@@ -101,6 +112,21 @@ const TABLE_GROUPS = [
     "table-remove"], true],
 ];
 
+// The commands on a chosen picture: an image, a chart, a diagram or an included file. The Picture
+// menu and the picture's right-click menu both show them, as Word's Picture Format tab and its
+// picture menu do. A command its picture cannot take is greyed, not hidden (`picture.js`).
+const PICTURE_ITEMS = [
+  ["Draw", ["pic-rect", "pic-box", "pic-diamond", "pic-start", "pic-end", "pic-group", "pic-note",
+    "pic-arrow", "pic-line", "pic-pen"]],
+  ["Colour", ["pic-colour-default", "pic-colour-red", "pic-colour-blue", "pic-colour-green",
+    "pic-colour-brown", "pic-colour-black"]],
+  ["Fill", ["pic-fill-default", "pic-fill-yellow", "pic-fill-blue", "pic-fill-green", "pic-fill-red",
+    "pic-fill-grey"]],
+  "pic-text", "pic-mono", "pic-delete", "-",
+  "pic-chart", "pic-width", "pic-caption", "pic-alt", "pic-open", "-",
+  "pic-print", "pic-remove",
+];
+
 // The menu bar: each menu's name and its items. "-" is a line between groups, and [name, items] a
 // flyout. Every command stands in one of them, so the quick access bar's chooser lists them all.
 const MENUS = [
@@ -118,6 +144,7 @@ const MENUS = [
     "bullets", "numbers", "checks", "quote", "indent", "outdent"]],
   ["Table", TABLE_GROUPS.flatMap(([name, items, nested], k) =>
     [...(k > 0 && !(nested && TABLE_GROUPS[k - 1][2]) ? ["-"] : []), ...(nested ? [[name, items]] : items)])],
+  ["Picture", PICTURE_ITEMS],
 ];
 
 // How a View choice shows that it is on: a tick, or a dot among choices that exclude each other.
@@ -136,7 +163,12 @@ const STATED = { strong: "menuitemcheckbox", emphasis: "menuitemcheckbox", code:
   "column-merge": "menuitemcheckbox", "align-left": "menuitemradio", "align-center": "menuitemradio",
   "align-right": "menuitemradio", "align-across": "menuitemradio" };
 for (const name of ["p", "h1", "h2", "h3", "h4", "h5", "h6", "c"]) STATED[name] = "menuitemradio";
-for (const [name] of COMMANDS) if (name.startsWith("size-")) STATED[name] = "menuitemradio";
+for (const [name] of COMMANDS) {
+  // A picture's tool, colour and fill: the one in use is ticked, as a size is.
+  if (name.startsWith("size-") || /^pic-(colour|fill)-/.test(name)) STATED[name] = "menuitemradio";
+}
+for (const name of PICTURE_ITEMS[0][1]) STATED[name] = "menuitemradio";
+STATED["pic-mono"] = "menuitemcheckbox";
 for (const name of ["format-none", "format-number", "format-grouped", "format-percent", "format-currency",
   "format-date-slash"]) STATED[name] = "menuitemradio";
 
@@ -268,9 +300,38 @@ const ICONS = {
   "table-print": `<path d="M4.5 6V2.5h7V6 M4.5 11.5h-2v-5.5h11v5.5h-2 M4.5 9.5h7v4.5h-7z M1.5 1.5l13 13"/>`,
   "table-remove": `<path d="${GRID} M9 9l5.5 5.5 M14.5 9L9 14.5"/>`,
   "table-select": `<path d="${GRID}"/><path class="f" d="M1 1h4v4H1z"/>`,
+  "pic-rect": `<path d="M2.5 4h11v8h-11z"/>`,
+  "pic-box": `<path d="M2.5 4.5h11v7h-11z M5 8h6"/>`,
+  "pic-diamond": `<path d="M8 2.5l5.5 5.5L8 13.5 2.5 8z"/>`,
+  "pic-start": `<circle class="f" cx="8" cy="8" r="4.5"/>`,
+  "pic-end": `<circle cx="8" cy="8" r="5.5"/><circle class="f" cx="8" cy="8" r="3"/>`,
+  "pic-group": `<path stroke-dasharray="2 1.5" d="M1.5 2.5h13v11h-13z"/><path d="M4 5.5h4v3H4z"/>`,
+  "pic-note": `<path d="M3 2.5h7l3 3v8H3z M10 2.5v3h3"/>`,
+  "pic-arrow": `<path d="M2.5 13.5l11-11 M8 2.5h5.5V8"/>`,
+  "pic-line": `<path d="M2.5 13.5l11-11"/>`,
+  "pic-pen": `<path d="M2 13c2-4 4-1 6-4s3-5 6-6"/>`,
+  "pic-text": T("T", 13),
+  "pic-mono": T("M", 11, 'font-family="monospace"'),
+  "pic-delete": `<path d="M3 4.5h10 M6 4.5V2.5h4v2 M4.5 4.5l1 9h5l1-9 M7 7v4 M9 7v4"/>`,
+  "pic-chart": `<path d="M2 14h12 M2 2v12"/><path class="f" d="M4 9h2.5v5H4z M7.5 5h2.5v9H7.5z"/><path d="M11 9.5l1.5-1.5 2 2-1.5 1.5z"/>`,
+  "pic-width": `<path d="M1.5 3v10 M14.5 3v10 M4 8h8 M6 6l-2 2 2 2 M10 6l2 2-2 2"/>`,
+  "pic-caption": `<path d="M2 2.5h12v7H2z M3 12h10 M5 14.5h6"/>`,
+  "pic-alt": T("alt", 6.5),
+  "pic-open": `<path d="M3 2h7l3 3v9H3z M6 9h5 M8.5 6.5L11 9l-2.5 2.5"/>`,
+  "pic-print": `<path d="M4.5 6V2.5h7V6 M4.5 11.5h-2v-5.5h11v5.5h-2 M4.5 9.5h7v4.5h-7z M1.5 1.5l13 13"/>`,
+  "pic-remove": `<path d="M2 3h12v10H2z M5 5.5l6 5 M11 5.5l-6 5"/>`,
   "kind-list": T("¶", 16),
   "size-list": T("A", 8) + `<text x="9" y="12.5" font-size="11">A</text>`,
 };
+
+// A colour's or a fill's icon is a square of it; the first of each is the page's own.
+for (const [name, value] of [["pic-colour-default", ""], ["pic-colour-red", "#c00000"],
+  ["pic-colour-blue", "#1f5fbf"], ["pic-colour-green", "#1a7f37"], ["pic-colour-brown", "#7f6000"],
+  ["pic-colour-black", "#000000"], ["pic-fill-default", ""], ["pic-fill-yellow", "#fff2cc"],
+  ["pic-fill-blue", "#ddebf7"], ["pic-fill-green", "#e2efda"], ["pic-fill-red", "#fce4d6"],
+  ["pic-fill-grey", "#ededed"]]) {
+  ICONS[name] = value ? `<path d="M2.5 2.5h11v11h-11z" fill="${value}"/>` : `<path d="M2.5 2.5h11v11h-11z M2.5 13.5l11-11"/>`;
+}
 
 // Makes a command's icon. An icon that is missing shows as an empty square, so a test finds it.
 function ksmdIcon(name) {

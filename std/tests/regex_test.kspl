@@ -637,3 +637,18 @@ fn test_regex_group_the_pattern_lacks(ksplc: U8[], arena: Arena$@) //< ksplc run
     assert(sys_test.child_stops_with(ksplc, "group_zero", GROUP_ZERO_SRC, why, arena),
         "group 0 must stop the program: the whole match is start and end")
     verdict.pass("A group number the pattern lacks stops the program, 0 included.")
+
+fn test_regex_ignoring_case() //< ASCII letters in either case, sets and negated sets alike
+    verdict.start("[Regex] a pattern compiled to ignore case...")
+    defer r: = regex.Regex.compile_ignoring_case("^err(or)? [a-c]+\\d [^x]$") catch
+        panic("the pattern compiles")
+    assert(r.is_match("ERROR ABC1 y") && r.is_match("Err bA2 Q") && r.is_match("err c3 z"),
+        "a letter, a range and a digit match in either case")
+    assert(!r.is_match("ERROR ABC1 X") && !r.is_match("ERROR ABD1 y"),
+        "a negated set leaves out both cases, and a range keeps its bounds")
+    defer plain: = regex.Regex.compile("err") catch panic("the pattern compiles")
+    assert(!plain.is_match("ERR"), "compile alone still tells the cases apart")
+    defer group: = regex.Regex.compile_ignoring_case("(ab)+|x{2}") catch
+        panic("the pattern compiles")
+    assert(group.is_match("aBAb") && group.is_match("Xx"), "a group and a count fold too")
+    verdict.pass("compile_ignoring_case matches ASCII letters in either case, sets included.")

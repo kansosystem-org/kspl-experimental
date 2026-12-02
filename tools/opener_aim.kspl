@@ -8,7 +8,7 @@
 //< `tools/docs/SPEC-opener-aim.ksmd`, which `tools/tests/aim_rows_test.kspl` checks.
 //< Caution: **Do not add more places that know the URL's format**: the opener, its make targets
 //< and the file associations go through these files.
-import "kslocal/window"
+import "kssrv/window"
 import "std/chars"
 import "std/ds"
 import "std/fs"
@@ -23,6 +23,9 @@ struct App //< what one opener opens, and where its runs keep their files
     files: U8[] //< how every file its runs leave in `tmp/` starts: the note, the lock, the logs
         //< **One per opener**, so each keeps its own note: a ksmd server and a chat server for one
         //< folder serve different pages, and neither may be reused for the other.
+    server: U8[] //< the program that serves the page, without `.exe`; it stands beside this one
+        //< **Each opener starts its own**: ksmd's server builds a page's own functions, the chat's
+        //< adds nothing. Both are kssrv's local server, so they print the same lines.
     built: U8[] //< the folder beside the server that the page is built into (`OUT=`)
     page: U8[] //< the built page, inside `built`
         //< Caution: **Do not copy the page into the served folder.** Requiring "under the root"
@@ -32,12 +35,13 @@ struct App //< what one opener opens, and where its runs keep their files
     builder: U8[] //< the program beside the server that builds a page's own functions, or empty
         //< Its name without `.exe`; the server's own suffix is added.
 
-const KSMD: App = App::{ .name = "ksmd", .files = "ksmd", .built = "ksmd", .page = "web/ksmd.html",
-    .tip = "Ctrl+S saves, and this browser keeps a draft until then", .builder = "ksmd_own_build" } //<
+const KSMD: App = App::{ .name = "ksmd", .files = "ksmd", .server = "ksmd_server", .built = "ksmd",
+    .page = "web/ksmd.html", .tip = "Ctrl+S saves, and this browser keeps a draft until then",
+    .builder = "ksmd_own_build" } //<
         //< ksmd's editing page, where ksmd's make writes it
 
-const KSAGENT: App = App::{ .name = "ksagent", .files = "ksagent_chat", .built = "ksagent",
-    .page = "chat.html",
+const KSAGENT: App = App::{ .name = "ksagent", .files = "ksagent_chat", .server = "ksagent_server",
+    .built = "ksagent", .page = "chat.html",
     .tip = "Enter asks; an answer shows as it is written, and its sources once checked",
     .builder = "" } //<
         //< ksagent's chat page, which the root's make copies beside the server
@@ -128,7 +132,7 @@ fn slashed(doc: U8[], win: Bool, arena: Arena$@): U8[] //<
 fn url_in_log(log: U8[]): U8[] //< the URL from the line kssrv printed, empty where there is none
     // Caution: **The level sits in the middle** (`kssrv: I: open `). Without the `I: `, the marker
     // matches nothing. The opener then waits 30 seconds for a server that is already up
-    // (`kssrv/main.kspl` warns of such a reader where it prints the line).
+    // (`kssrv/server.kspl` warns of such a reader where it prints the line).
     mark: = "kssrv: I: open "
     if at: = log.find_str(mark)
         rest: = log.sub_from(at + mark.len)

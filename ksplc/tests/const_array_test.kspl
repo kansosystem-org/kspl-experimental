@@ -2,6 +2,8 @@
 //< An element of a `const` array is the immutable form of its type (`const_of(T)`). Each route
 //< below once stopped at that mark where it had to look past it. There was no diagnostic on the
 //< KSPL side: only the C or the LLVM build failed.
+import "ksplc/tests/const_file/screen" + { BYTES }
+import "std/chars"
 import "std/ds"
 import "std/str" { Str }
 import "std/verdict"
@@ -166,6 +168,51 @@ fn test_const_slice_over_an_array_literal()
     verdict.pass("")
 
 // ==========================================
+// A top-level initializer that names an `embed` holds the embed's slice. To LLVM that name is a
+// global's address, so genllvm writes the slice in its place (emit_llvm_embed_value in
+// gen/llvm/decl.kspl). Written as the name, the `.ll` failed to assemble.
+// Caution: **Keep a constant declared above its embed** (`FILE_FIRST`): the slice's length is
+// known only once the file is read.
+// ==========================================
+struct File_row //< one file a table serves: its name and its embedded bytes
+    name: U8[]
+    body: U8[]
+
+priv const FILE_FIRST: U8[] = file_raw
+
+embed "ksplc/tests/prog/embed_data/text.txt" as file_text
+embed "ksplc/tests/prog/embed_data/raw.bin" as file_raw
+embed "ksplc/tests/prog/embed_data/empty.bin" as file_empty
+
+priv const FILE_ROWS: File_row[_] = ::{
+    ::{ .name = "text", .body = file_text },
+    ::{ .name = "raw", .body = file_raw },
+    ::{ .name = "empty", .body = file_empty },
+}
+priv const FILE_ONE: File_row = ::{ .name = "one", .body = file_text }
+priv const FILE_SLICES: U8[][] = U8[][]::{ file_text, file_raw }
+priv const FILE_VIA_CONST: File_row[_] = ::{::{ .name = "via", .body = FILE_FIRST } }
+priv $file_var: File_row = ::{ .name = "var", .body = file_raw }
+
+fn test_const_naming_an_embed()
+    verdict.start("[genllvm] a top-level initializer naming an embed test...")
+    assert(file_text.len == 384 && file_raw.len == 39, "the embedded files must keep their sizes")
+    assert(FILE_ROWS[0].body.equals(file_text) &&
+        FILE_ROWS[0].body.starts_with("plain ascii"),
+        "a row of a const array must hold the embedded text")
+    assert(FILE_ROWS[1].body.len == 39 && FILE_ROWS[1].body[1] == 1 &&
+        FILE_ROWS[1].body[35] == 0xFF, "and the embedded bytes, a NUL and a high byte included")
+    assert(FILE_ROWS[2].name.equals("empty") && FILE_ROWS[2].body.len == 0,
+        "an empty file is an empty slice")
+    assert(FILE_ONE.body.ptr == file_text.ptr && FILE_ONE.body.len == file_text.len,
+        "a const struct must point at the embed's own bytes, not at a copy")
+    assert(FILE_SLICES.len == 2 && FILE_SLICES[1].equals(file_raw), "a slice of embeds too")
+    assert(FILE_FIRST.len == 39 && FILE_FIRST[32] == 0x7F, "a constant above its embed too")
+    assert(FILE_VIA_CONST[0].body.equals(file_raw), "and a constant that names such a constant")
+    assert(file_var.body.len == 39 && file_var.body[3] == 3, "a `$` variable's initializer too")
+    verdict.pass("")
+
+// ==========================================
 // A top-level slice over a global array by its name (`T[]::g`) takes the global's address, as
 // `g@` does, and reads no value. Taken as a read of a variable, it was refused as "not a
 // compile-time constant" (classify_static_postfix in sema/body/static_init.kspl).
@@ -240,3 +287,20 @@ fn test_struct_enum_slice_cycle()
     default {}
     assert(names.slice().equals("r/x/y"), "a struct/enum cycle through a slice must emit in order")
     verdict.pass("")
+
+// ==========================================
+// An array's size may name another file's constant whose value is an expression of that file's
+// names (eval_ident_or_path in `sema/decl/eval.kspl` reads them there).
+// ==========================================
+priv struct Shot //< a screen's picture, its size decided once, in `const_file/screen.kspl`
+    pixels: U8[BYTES]
+    again: U8[screen.BYTES]
+    by_hand: U8[screen.WIDTH / 8*screen.HEIGHT]
+
+fn test_another_files_constant_sizes_an_array()
+    verdict.start("[sema] an array sized by another file's constant expression test...")
+    shot: = Shot::{}
+    assert(shot.pixels.len == 1024 && shot.again.len == 1024 && shot.by_hand.len == 1024,
+        "each field holds the screen's 1024 bytes")
+    assert(shot.pixels[1023] == 0, "a new picture is dark")
+    verdict.pass("Another file's constant, worked out from its own names, sizes an array.")

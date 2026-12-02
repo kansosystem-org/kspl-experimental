@@ -401,7 +401,7 @@ function ksmdFiles(ks, api) {
     const s = window.getSelection();
     const a = s.rangeCount > 0 ? ks.view.spotAt(s.anchorNode, s.anchorOffset) : null;
     const f = s.rangeCount > 0 ? ks.view.spotAt(s.focusNode, s.focusOffset) : null;
-    // It goes in with no alternate text, as one that only decorates: Alt text… in its tools gives
+    // It goes in with no alternate text, as one that only decorates: Picture ▸ Alt text… gives
     // it words later, and Caption… a caption that a reference can name (`images.js`).
     const bytes = new Uint8Array(await file.arrayBuffer());
     const folder = folderOf(doc.path);
@@ -805,13 +805,12 @@ function ksmdFiles(ks, api) {
     const cell = e.target.classList && e.target.classList.contains("cell-input");
     if (cell || (open && e.target === open.input)) edited();
   });
-  ks.root.addEventListener("click", (e) => {
-    const b = e.target.closest && e.target.closest(".include-open");
-    if (!b) return;
-    // The included file opens in a tab of its own: its own history, its own save, its own draft.
-    window.open(`${location.pathname}?doc=${encodeURIComponent(b.dataset.to)}` +
+  // Picture ▸ Edit the included file (`picture.js`). The included file opens in a tab of its own:
+  // its own history, its own save, its own draft.
+  ks.openIncluded = (to) => {
+    window.open(`${location.pathname}?doc=${encodeURIComponent(to)}` +
       `#t=${encodeURIComponent(local.token)}`, "_blank", "noopener");
-  });
+  };
 
   return (async () => {
     const s = await local.status();

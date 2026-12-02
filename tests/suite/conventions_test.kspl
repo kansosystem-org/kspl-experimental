@@ -200,8 +200,8 @@ priv fn check_descriptors(arena: Arena$@)
 // Note: A file that needs a table keyed from outside gets the seed `std/docs/DESIGN-core.md`
 // decides. Do not take its folder out of the list.
 // ==========================================
-priv const UNTRUSTED_KEY_DIRS: U8[][_] = ::{ "kssrv/", "lib/kslocal/", "lib/ksgui/", "lib/ksdb/",
-    "ksmd/", "ksagent/", "lib/ksai/", "std/" } //< the folders whose files take keys from outside
+priv const UNTRUSTED_KEY_DIRS: U8[][_] = ::{ "lib/kssrv/", "lib/ksgui/", "lib/ksdb/", "ksmd/",
+    "ksagent/", "lib/ksai/", "std/" } //< the folders whose files take keys from outside
         //< **All of `std/` and `lib/ksai/` are in it**: a library file cannot know where its
         //< caller's bytes come from.
 
@@ -256,7 +256,7 @@ priv const MAP_LINE_SAMPLES: Sample[_] = ::{
 priv const MAP_FILE_SAMPLES: Sample[_] = ::{
     Sample::{ .text = "std/json.kspl", .hits = true },
     Sample::{ .text = "std/http_body.kspl", .hits = true },
-    Sample::{ .text = "kssrv/conn.kspl", .hits = true },
+    Sample::{ .text = "lib/kssrv/conn.kspl", .hits = true },
     Sample::{ .text = "lib/ksai/tokenizer.kspl", .hits = true },
     Sample::{ .text = "lib/ksai/examples/chat_server/request.kspl", .hits = true },
     Sample::{ .text = "std/ds.kspl", .hits = false },
@@ -305,7 +305,7 @@ priv fn check_map_at_boundary(arena: Arena$@)
                 bad
                     .push(arena.text().s(rel).s(":\{i\}: ").s(line.trim_spaces()).take())
     verdict.check_list("a file taking keys from outside does not use Map \
-        (kssrv/kslocal/ksgui/ksdb/ksmd/ksagent/ksai/std)", seen, "lines", bad@,
+        (kssrv/ksgui/ksdb/ksmd/ksagent/ksai/std)", seen, "lines", bad@,
         "sort or scan the keys instead, or design the seed (the Map line under \
             std/docs/DESIGN-core.md's 'Known holes'). In lib/ksai/, a map filled from the model \
             file alone carries `MODEL_KEYS_MARK` in its line's comment")

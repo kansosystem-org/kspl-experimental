@@ -114,23 +114,28 @@ export function documents({ page, js, press, type, click, menu, load, saves, sou
       const two = (a, b) => `${H}:::image src="a.png" alt="A"${a}\n:::\n\n:::image src="b.png" alt="B"${b}\n:::\n`;
       await load(two("", ' width="45%"'));
       await js("window.prompt = () => '45'");
-      await click("#doc > .figure .image-width");
+      await click("#doc > .figure");
+      await menu("pic-width");
       await saves("Width… gives the image its share of the text width", two(' width="45%"', ' width="45%"'));
       check(await js("(() => { const f = document.querySelectorAll('#doc > .figure'); " +
         "const a = f[0].getBoundingClientRect(), b = f[1].getBoundingClientRect(); " +
         "return Math.abs(a.top - b.top) < 2 && b.left >= a.right - 1; })()"),
       "two images whose widths fit stand side by side");
       await js("window.prompt = () => ''");
-      await click("#doc > .figure .image-width");
+      await click("#doc > .figure");
+      await menu("pic-width");
       await saves("an empty answer fits the image to the text again", two("", ' width="45%"'));
       await js("window.prompt = () => '150'");
-      await click("#doc > .figure .image-width");
+      await click("#doc > .figure");
+      await menu("pic-width");
       await saves("a width past 100 is refused, and nothing changes", two("", ' width="45%"'));
       await js("window.prompt = () => 'First'");
-      await click("#doc > .figure .image-caption");
+      await click("#doc > .figure");
+      await menu("pic-caption");
       await saves("Caption… gives the image a caption a reference can name", two(' caption="First"', ' width="45%"'));
       await js("window.prompt = () => 'A dot'");
-      await click("#doc > .figure .image-alt");
+      await click("#doc > .figure");
+      await menu("pic-alt");
       await saves("and Alt text… its description", two(' caption="First"', ' width="45%"').replace('alt="A"', 'alt="A dot"'));
     },
     // The contents fold a heading's part away and back, and Alt folds every heading of that level.
@@ -161,11 +166,13 @@ export function documents({ page, js, press, type, click, menu, load, saves, sou
         "return [r.left, r.top, r.width, r.height]; })()");
       const [x, y, w, h] = await box();
       const at = (fx, fy) => [x + w * fx, y + h * fy];
-      await click('#doc .chart .draw-tools [data-shape="pen"]');
+      await click("#doc .chart");
+      await menu("pic-pen");
       await dragPath([at(0.1, 0.2), at(0.2, 0.3), at(0.3, 0.25), at(0.4, 0.4)]);
       const src = await source();
       check(/draw shape="pen" points="\d+,\d+( \d+,\d+)+"/.test(src), "the pen keeps a free line as its points", src);
-      await click('#doc .chart .draw-tools [data-shape="rect"]');
+      await click("#doc .chart");
+      await menu("pic-rect");
       await dragPath([at(0.5, 0.2), at(0.9, 0.3)], SHIFT);
       const rect = (await source()).match(/draw shape="rect" from="(\d+),(\d+)" to="(\d+),(\d+)"/);
       check(!!rect && Math.abs(Math.abs(rect[3] - rect[1]) - Math.abs(rect[4] - rect[2])) <= 1,
@@ -173,7 +180,8 @@ export function documents({ page, js, press, type, click, menu, load, saves, sou
       // A 101st shape is refused, and the page names the limit.
       const full = `${chart}${'draw shape="line" from="1,1" to="9,9"\n'.repeat(100)}:::\n`;
       await load(full);
-      await click('#doc .chart .draw-tools [data-shape="rect"]');
+      await click("#doc .chart");
+      await menu("pic-rect");
       await dragPath([at(0.5, 0.2), at(0.9, 0.3)]);
       const said = await js("document.getElementById('status').textContent");
       check(await source() === full && said.includes("at most 100 drawn shapes"),

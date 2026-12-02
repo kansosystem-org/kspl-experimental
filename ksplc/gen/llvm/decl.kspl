@@ -163,6 +163,9 @@ impl Ast_node
         if init: = r.named_const_init(cg)
             init.emit_llvm_const_init(cg, type_id)
             return
+        if r.is_path_or_ident() && r.def_node != null && r.def_node.kind_id == .k_decl_embed
+            r.def_node.emit_llvm_embed_value(cg)
+            return
         switch r.kind_id
         case .k_null
             cg.s("zeroinitializer")
@@ -517,9 +520,19 @@ impl Ast_node
             else
                 cg.s("zeroinitializer\n")
 
-            cg.s("@").s(id).s(" = global %Const_U8_Slice { ptr @.embed_data_").s(id)
-                .s(", i64 \{file_data.len\} }\n\n")
+            cg.embed_lens.set(Sz::r, file_data.len)
+            cg.s("@").s(id).s(" = global %Const_U8_Slice ")
+            r.emit_llvm_embed_value(cg)
+            cg.s("\n\n")
             dealloc(Void$@::file_data.ptr)
+
+    priv fn emit_llvm_embed_value(r: Ast_node$@, cg: Genllvm_ctx$@) //<
+        //< The slice an `embed` declaration stands for, as a constant: its bytes' address and count
+        //< The embed's own global holds it, and so does a global's initializer that names the
+        //< embed. To LLVM the name is that global's address, so the value is written in its place.
+        //< The count is absent only where the file was not read, which has failed the build.
+        len: = cg.embed_lens.get(Sz::r).unwrap_or(0)
+        cg.s("{ ptr @.embed_data_").s(r.get_embed_id().text).s(", i64 \{len\} }")
 
     fn emit_llvm_fn_def(r: Ast_node$@, cg: Genllvm_ctx$@)
         cg.reset_fn_state()

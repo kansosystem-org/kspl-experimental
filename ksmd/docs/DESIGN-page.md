@@ -18,7 +18,7 @@
 * **A column that fits its text is measured again where one of its cells changed.** Only where a width changed does every row cut its text again, and the first column is pinned again.
 * **A width that changes is the one cost left.** The browser then lays out the whole table, so an entry that changes a column's widest value costs about 0.1 s in a table of 1,000 rows. A column with a width set does not change.
 
-**The menu bar holds every command: File, Edit, View, Insert, Format and Table.** Each item shows its icon, its name and its shortcut. One list in `ksmd/port/web/commands.js` gives each command its name, key and icon, and builds the menus, the right-click menu and the quick access bar. Open and Save stand in File only where the local server opens files.
+**The menu bar holds every command: File, Edit, View, Insert, Format, Table and Picture.** Each item shows its icon, its name and its shortcut. One list in `ksmd/port/web/commands.js` gives each command its name, key and icon, and builds the menus, the right-click menu and the quick access bar. Open and Save stand in File only where the local server opens files.
 
 **A command's work stands in the script that does it, which registers it by name** (`ks.handle` in `ksmd/port/web/handlers.js`). The registration also says what the command needs: a chosen cell, Repeat, or nothing that edits under Read-only. That file only looks a command up, so a new command touches its list entry and its own script.
 
@@ -131,9 +131,9 @@ A tool that cannot act there is greyed out.
 * **An arrow key past the table's edge puts the caret on the text beside it** (`select_beside` in `ksmd/edit/editor.kspl`). Down from the last row goes to the start of the text after the table. Up from the names goes to the end of the text before it. A gap shows as an empty line, so the caret takes one only where no text stands on that side.
 * **The window scrolls only as far as it must to show the caret.** Focusing the document without that care scrolls a browser's window to the document's top.
 
-**Removing a whole block puts the caret on the block that takes its place** (`remove_whole` in `ksmd/edit/editor.kspl`). That is the start of the text after it, else the end of the text before it. A table, chart, image, include or divider goes this way, by its Remove button, the table menu, or Delete on a whole table. An include, an image and a chart have a Remove button, since no text selection reaches inside them. The included file or the image file stays as it is.
+**Removing a whole block puts the caret on the block that takes its place** (`remove_whole` in `ksmd/edit/editor.kspl`). That is the start of the text after it, else the end of the text before it. A table, chart, image, diagram, include or divider goes this way. A table goes by the table menu or Delete on a whole table. A picture goes by Picture ▸ Remove, and a divider by its Remove button. No text selection reaches inside a picture, so it needs a command of its own. The included file or the image file stays as it is.
 
-**An included file's blocks show no button.** That file is edited in a tab of its own, so Remove, Leave out of print and a chart's Edit would do nothing there. Its tables show their names as text, not as a Rename button.
+**An included file's blocks take no command of their own.** That file is edited in a tab of its own, so the Picture menu acts on the include as a whole. Its tables show their names as text, not as a Rename button.
 
 * **The window scrolls only as far as it must to show the caret.** The person goes on working where the block stood, not at the top of the document.
 * **The caret takes a gap only where no text stands on either side**, as in an empty document. A gap shows as an empty line, which looks like a paragraph no one typed.
@@ -532,7 +532,7 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 
 ## An image's width, caption and alternate text
 
-**A drag of the square at an image's lower right corner sets its width, and so does Width… in its tools** (`images.js`). The width is a share of the text width, and the status line shows it while the corner moves. Width… takes a number, as Column width… does, so the keyboard reaches it too.
+**A drag of the square at a chosen image's lower right corner sets its width, and so does Picture ▸ Width…** (`images.js`). The width is a share of the text width, and the status line shows it while the corner moves. Width… takes a number, as Column width… does, so the keyboard reaches it too.
 
 * **Caption… and Alt text… stand beside Width…** and ask for the image's words, as they stand. A caption is what a reference names (`[#](#caption)`), so an image that a reference needs takes one there.
 * **An image with no alt text is decoration, and a screen reader passes over it** (`alt=""`). Alt text… says so when it asks. A file's name, read in its place, tells a listener nothing of what the image shows.
@@ -559,7 +559,7 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 
 **The Table flyout's Insert chart puts a bar chart of the first column of numbers after the table.**
 
-**A chart's Edit button opens a panel**: the kind, series in columns or in rows, the labels column, the series drawn and the title (`chart.js`). In rows, the panel lists the rows that the editor takes as series, and asks for the first and last columns drawn. Such a row holds text written in the labels column, not a calculated value. The saved chart finds the row by that text, so the text holds no `,` and no row above it holds the same text. The view sends these rows for each column (`sr` in `ksmd/port/web/view.kspl`), so the panel and the editor apply one rule. Apply sets the chart as one step.
+**Picture ▸ Edit chart… opens a chart's panel**: the kind, series in columns or in rows, the labels column, the series drawn and the title (`chart.js`). In rows, the panel lists the rows that the editor takes as series, and asks for the first and last columns drawn. Such a row holds text written in the labels column, not a calculated value. The saved chart finds the row by that text, so the text holds no `,` and no row above it holds the same text. The view sends these rows for each column (`sr` in `ksmd/port/web/view.kspl`), so the panel and the editor apply one rule. Apply sets the chart as one step.
 
 * **An axis mark is written as the Thousands format shows a number**: `12,000,000`, with `,` and `.` as the file has them. The left edge widens to the widest mark, so no mark loses its first digits.
 * **The labels under a chart never overlap.** Past about 30 rows only every second, third or later label shows. A label wider than its room, and never wider than 120 pixels, is cut with `…`. Its whole text shows as a tooltip.
@@ -575,17 +575,26 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 * **Ctrl+press on a reference, or a press while read-only, scrolls to what it names.**
 * **Table ▸ Caption… sets a table's caption, as one step of undo.**
 
+## A picture's commands
+
+**An image, a chart, a diagram and an include are pictures, and no button stands on them** (`picture.js`). Their commands stand in the Picture menu of the menu bar, and in a right-click menu on the picture, as a picture's do in Word. A row of buttons on each picture pushed the text down, and crowded a document of many.
+
+* **A press on a picture chooses it, and a frame shows round it.** A press in the text or in a table lets it go. A menu, a bar or a panel keeps it chosen, so its command acts on it.
+* **Tab reaches each picture in turn and chooses it**, as it reached their buttons before. Shift+F10 or the menu key opens its menu, and Esc goes back to the text. A screen reader names the picture and says where its commands are.
+* **A command the chosen picture cannot take is greyed, not hidden**, so the menu keeps its shape. With no picture chosen, every one is, and the command says to choose one.
+* **The quick access bar takes Picture commands as it takes any other.**
+
 ## Drawing on an image or a chart
 
-**An image and a chart each have the drawing tools of "Charts, images and drawing" in [`SPEC-editing-page.md`](SPEC-editing-page.md)** (`drawings.js`). The shapes are saved in the picture's clause ("Shapes over an image or a chart" in [`SPEC-file-format.md`](SPEC-file-format.md#shapes-over-an-image-or-a-chart)).
+**An image and a chart each take the drawing tools of "Charts, images and drawing" in [`SPEC-editing-page.md`](SPEC-editing-page.md)** (`drawings.js`). The shapes are saved in the picture's clause ("Shapes over an image or a chart" in [`SPEC-file-format.md`](SPEC-file-format.md#shapes-over-an-image-or-a-chart)).
 
 * **A new shape is chosen once it is drawn, and a moved one stays inside the picture.** Delete takes the chosen shape away, and Esc lets it go.
 * **A chosen shape takes the keyboard's focus.** Where the focus then goes to the text or to a field, Delete and Backspace act there and leave the shape. Any change to the document lets the chosen shape go, as another shape can then stand in its place.
 * **A shape stands no further than 20,000 pixels from the picture's corner**, the most the file's reader takes, however large the image is.
-* **The colour list sets the colour of new shapes and of the chosen one.** Text… writes the words inside the chosen rectangle.
+* **Picture ▸ Colour sets the colour of new shapes and of the chosen one.** Text… writes the words inside the chosen rectangle.
 * **Each change is one step of undo.** The page sends the whole list as `draw` lines, so the file's reader checks every change.
 * **The shapes are drawn in the picture's own pixels**, so they scale with it. A line's width, an arrow's head and the words keep a size a person reads.
-* **Read-only, an included file and paper show the shapes without the tools.**
+* **Read-only, an included file and paper show the shapes, and the tools are greyed.**
 
 ## A diagram on the page
 
@@ -594,9 +603,9 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 * **A moved shape stays inside the area, and the area is never resized smaller than what it holds.**
 * **A chosen arrow shows a handle halfway along each stretch**, and a bend's own handle moves it.
 * **A press elsewhere takes a part's words too, and a shape's words may have several lines.**
-* **Mono, the colour list and the ground list change the chosen part**, and the next one drawn.
+* **Mono, Colour and Fill change the chosen part**, and the next one drawn.
 * **Each change is one step of undo.** The page sends the whole clause, so the file's reader checks every change.
-* **The area shows at its own size, and a wide one reaches past the page**, as a wide table does. Read-only, an included file and paper show it without its tools.
+* **The area shows at its own size, and a wide one reaches past the page**, as a wide table does. Read-only and an included file grey its tools.
 * **The page tells two presses apart itself.** The first press draws the area again, so the browser sends no double-click.
 * **The box for a part's words stands outside the document**, as the chart's panel does. Inside it, the document's own keys would type into its text.
 
@@ -613,7 +622,7 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 
 **Print and PDF are one output, made by the same rules** ("Print and PDF" in [`SPEC-editing-page.md`](SPEC-editing-page.md)).
 
-* **The output shows the document, and nothing only editing uses.** The menus, the bars, the status bar and the contents go. So do the column letters, row numbers, table names, filter marks and block buttons. An include's frame, the marks of notes and choices, and the chosen cells go too.
+* **The output shows the document, and nothing only editing uses.** The menus, the bars, the status bar and the contents go. So do the column letters, row numbers, table names, filter marks and block buttons. An include's frame, a chosen picture's frame, the marks of notes and choices, and the chosen cells go too.
 * **Rows a filter or a closed group hides stay hidden on paper**, so a printout shows what the person sees.
 * **A divider ends a page.** Its line still shows at the page's end.
 * **The page always prints light, and the author's fills and colours print as the page shows them.** The browser would otherwise leave background colours out.
@@ -635,7 +644,7 @@ style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; f
 
 * **The attribute names the exception, so a new block is in the output until its author says otherwise.**
 * **While editing, such a block has a dashed frame and the words "Not in print or PDF".**
-* **Each change of Leave out of print is one step of undo**, and the button reads Put back in print once it is set.
+* **Each change of Leave out of print is one step of undo**, and the item reads Put back in print once it is set.
 
 ## Repeat
 
@@ -829,7 +838,7 @@ sequenceDiagram
 * **The worker gets the module and nothing else.** Its one import throws, so a panic reaches the page as `#STOPPED!`; it cannot reach the document, the files or the network.
 * **An answer is kept by its call's bytes**, the name and every argument. So the same call is answered at once, and an argument changed asks again. After 4,096 answers, all are forgotten between two rounds.
 * **A functions file is fetched as an image is**: the page asks whether it stands, and keeps its bytes. When those bytes change, the page asks the server again whether they are allowed.
-* **The page asks the server before every build, and builds nothing while the answer is no.** On a 403 or a 409 the file changed since, and the page asks the person again. The server's rules are "Building a page's own functions" in [`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md).
+* **The page asks the server before every build, and builds nothing while the answer is no.** On a 403 or a 409 the file changed since, and the page asks the person again. The server's rules are "Building a page's own functions" in [`SPEC-server.md`](SPEC-server.md).
 * **The person's answers wait their turn.** A press on Allow or Stop allowing waits until the work before it ends, so two steps never change one file at once.
 * **The bar asks once per opening.** Not now and Stop allowing keep it shut for that file while the page stays open; the clause's box still offers Allow.
 * **The corner mark comes from the editor**, which reads each formula as the calculator does (`Own_functions.called`). A function's name inside quoted text is no call, so it marks nothing.

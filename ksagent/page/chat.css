@@ -1,5 +1,5 @@
 /* ksagent's chat page: the conversations, the turns and the box to ask in. The build puts it inside
-   the page (`kssrv/page/bundle.kspl`). Each colour is a role here, so the convention check measures
+   the page (`lib/kssrv/page/bundle.kspl`). Each colour is a role here, so the convention check measures
    each pair that meets on the page. */
 :root {
   --bg: #ffffff;

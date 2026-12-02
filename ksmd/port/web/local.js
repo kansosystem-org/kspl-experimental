@@ -1,6 +1,6 @@
 // ksmd page: the local server. The page reads and writes the workspace's files by asking
-// `kssrv --local`, by each file's path from the workspace root. The token, the requests and the
-// hold are kssrv's client (`kssrv/page/client.js`); this file says what each answer means to the
+// ksmd's server, by each file's path from the workspace root. The token, the requests and the
+// hold are kssrv's client (`lib/kssrv/page/client.js`); this file says what each answer means to the
 // person, and adds the requests only ksmd's page makes. The page holds no file handle of its own.
 "use strict";
 
@@ -11,7 +11,7 @@ function ksmdLocal() {
   const BUILD_MS = 70000;
   // What a server that builds no functions means, for the clause to show.
   const NO_BUILDER = "This local server builds no functions. Open the document with ksmd, whose " +
-    "server builds them, or with a kssrv started with --builder and --allowed.";
+    "server builds them, started with --builder and --allowed.";
 
   // Why a request got no answer, in words a person can act on.
   const lost = (e) => (e && e.name === "TimeoutError" ?
@@ -21,7 +21,7 @@ function ksmdLocal() {
 
   // What a refusal means for a file, by its status. `dots` says that the request refuses a name
   // starting with a dot too: a write and a listing do, a read does not ("`/api/` does not go
-  // through static serving" in `kssrv/docs/DESIGN-server.md`).
+  // through static serving" in `lib/kssrv/docs/DESIGN-server.md`).
   function reason(status, dots = false) {
     if (status === 401) return "The page has no valid token. Open the URL the local server showed.";
     if (status === 403 && dots) {
@@ -65,7 +65,7 @@ function ksmdLocal() {
         said = await got.json();
       } catch (_) { /* not the local server's answer */ }
       if (!got.ok || !said || said.local !== true || said.conditional_writes !== true) {
-        return { why: "This server does not open files for ksmd. Start ksmd with kssrv --local." };
+        return { why: "This server does not open files for ksmd. Open the document with ksmd." };
       }
       return { root: String(said.root) };
     },

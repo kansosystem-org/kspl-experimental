@@ -1,10 +1,9 @@
 //< Opens a page on the local server: finds or starts the server, and hands the URL on
 //< Each opener (`tools/ksmd.kspl`, `tools/ksagent_chat.kspl`) chooses the folder to serve and
-//< the port to start from; this file does the rest. **This is a leaf**: neither ksmd nor ksagent
-//< knows `kssrv`, nor it them, so only `tools/` may know them together ("Reference direction
-//< between documents" in `docs/SPEC-documents.md`). The paths and the URL are built in
+//< the port to start from; this file does the rest. Each starts its own server, built on kssrv
+//< (`App.server` in `tools/opener_aim.kspl`). The paths and the URL are built in
 //< `tools/opener_aim.kspl`, which a test can check alone. A browser window of the page's own is
-//< started by `kslocal/window`, which a program serving its own page shares. `--list`,
+//< started by `kssrv/window`, which a program serving its own page shares. `--list`,
 //< `--stop=<folder>` and `--stop-all` tend the servers an opener left (`tend`).
 
 // ==========================================
@@ -15,7 +14,7 @@
 // **The note, the log and the page are as sensitive as the token.** Each is written for its owner
 // alone (`aim.write_owned`, `aim.write_page`).
 // ==========================================
-import "kslocal/window"
+import "kssrv/window"
 import "std/argparse"
 import "std/chars"
 import "std/ds" { List }
@@ -31,12 +30,12 @@ import "std/subproc"
 import "std/sys"
 import "tools/opener_aim" as aim
 
-priv const SERVER_NAMES: U8[][] = U8[][]::{ "kssrv.exe", "kssrv" } //<
-    //< The server names looked for next to this program
+priv const SERVER_NEAR: U8[] = "out" //<
+    //< where the server is looked for last, from the working folder
+    //< The server is `App.server`, with `.exe` and without, next to this program.
     //< Caution: **Look next to this program first**: from a double click, the working directory is
     //< home or `/`. Under `ksplc run` the program is built in a scratch folder, so `out/` under the
     //< working directory is checked too; make runs from the repository's root.
-priv const SERVER_NEAR: U8[] = "out"
 
 priv const IDLE_HOLD: U8[] = "300" //< how long the server waits with no page holding it [s]
     //< **A page holds the server open while it is open.** So this covers only two gaps: before the
@@ -79,7 +78,7 @@ fn where_from(argv0: U8[], app: aim.App, arena: Arena$@): Where //<
     for dir in U8[][]::{ exe_dir, aim.parent_of(argv0), SERVER_NEAR }
         if dir.len == 0
             continue
-        for one in SERVER_NAMES
+        for one in U8[][]::{ arena.text().s(app.server).s(".exe").take(), app.server }
             at: = fs.join(dir, one, arena)
             if fs.can_run(at)
                 home: = aim.parent_of(at)
@@ -161,7 +160,7 @@ priv fn ask(at: I32, token: U8[], method: U8[], target: U8[]): I32 //<
 priv fn server_answers(at: I32, token: U8[]): Bool //<
     //< Whether that server is alive and accepts our token
     //< Caution: **Check the token too.** An open port alone does not tell whether some other
-    //< program listens there; `/api/status` needs a token in local use, so a 200 means kssrv.
+    //< program listens there; `/api/status` needs a token in local use, so a 200 means our server.
     return ask(at, token, "GET", "/api/status") == 200
 
 priv fn url_answers(url: U8[]): Bool //< whether the server a noted URL names answers its token
@@ -446,10 +445,10 @@ fn open_or_start( //< finds the server for `root` in the note, or starts one and
         return Opened::{ .url = "", .log = "", .child = .none }
     // Caution: **Name the page from outside the root** (the reason is at `aim.App.page`).
     // **The idle stop is passed only when this tool exits** (with `--show`, Ctrl+C is right there;
-    // `--idle` in `kssrv/main.kspl`).
+    // `--idle` in `kssrv/server.kspl`).
     $told: = List<|U8[]|>(arena)
     told
-        .push_all(U8[][]::{ where.server, serve_at, root, "--local",
+        .push_all(U8[][]::{ where.server, serve_at, root,
         arena.text().s("--page=\{where.page\}").take() })
     // **A builder only where one stands beside the server**: without it the page builds nothing,
     // and says so at the clause. **The record of allowed files stands beside the server**, with

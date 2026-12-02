@@ -303,6 +303,13 @@ impl Ast_node
         block.emit(cg)
         cg.s("\n\n")
 
+    priv fn embed_data_word(_r: Self$@, cg: Genc_ctx$@): U8[] //<
+        //< The storage word of an embed's bytes: unseen outside their unit, except in a split
+        //< program, where an initializer in another unit names them (`emit_embed_value`)
+        if cg.split.part == .unit && !base_core.is_library()
+            return ""
+        return "static "
+
     fn emit_embed_decl(r: Self$@, cg: Genc_ctx$@)
         cg.emit_line_directive(r)
         path_node: = r.get_embed_path()
@@ -322,7 +329,7 @@ impl Ast_node
         is_text: = is_text_data(file_data)
 
         if is_text
-            cg.s("static const uint8_t kspl_embed_data_\{id\}[] ")
+            cg.s(r.embed_data_word(cg)).s("const uint8_t kspl_embed_data_\{id\}[] ")
             r.emit_attributes(cg)
             cg.s("=\n    \"")
             $col: Sz = 4
@@ -356,7 +363,7 @@ impl Ast_node
                 .s("= { .ptr = (uint8_t*)kspl_embed_data_\{id\}, .len = \
                     sizeof(kspl_embed_data_\{id\}) - 1 };\n\n")
         else
-            cg.s("static const uint8_t kspl_embed_data_\{id\}[] ")
+            cg.s(r.embed_data_word(cg)).s("const uint8_t kspl_embed_data_\{id\}[] ")
             r.emit_attributes(cg)
             cg.s("= {\n    ")
             for bi in Range.asc(file_data.len)
@@ -429,6 +436,9 @@ impl Ast_node
                 id: = child.get_decl_id_text()
                 if id.len > 0
                     cg.s(cg.global_word(false)).s("const ").t(child.type_id).s(" \{id\};\n")
+                    // Split, the bytes are named across the units too (`emit_embed_value`).
+                    if cg.split.part == .shared_decls && !base_core.is_library()
+                        cg.s("extern const uint8_t kspl_embed_data_\{id\}[];\n")
             case .k_decl_var, .k_decl_const
                 id: = child.get_decl_id_text()
                 type_node: = child.get_decl_type_node()

@@ -3,6 +3,7 @@
 //< Declarations are in decl.kspl, statements in stmt.kspl.
 import "ksplc/base/ast" { Ast_node }
 import "ksplc/base/ast_ext" as base_ast_ext
+import "ksplc/base/ast_place" as _base_ast_place // `is_path_or_ident`
 import "ksplc/base/ast_spell" as base_ast_spell
 import "ksplc/base/core" as _base_core // the operator classes (`is_shift_op` ...)
 import "ksplc/base/mangle" as base_mangle
@@ -239,6 +240,10 @@ impl Ast_node
         //< not constant`.
         if cg.const_init_depth == 0 || r == cg.addr_root
             return false
+        // **An embed is written as its slice**, as a constant is: its name is an object's.
+        if r.is_path_or_ident() && r.def_node != null && r.def_node.kind_id == .k_decl_embed
+            r.def_node.emit_embed_value(cg, as_init)
+            return true
         if init: = r.const_init_expr(cg.sema)
             key: = Sz::init
             if cg.sema.resolving.consts.get(key).unwrap_or(false)

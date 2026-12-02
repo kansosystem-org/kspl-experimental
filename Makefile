@@ -307,8 +307,8 @@ perf_run = KSPLC_CACHE_DIR=$(TMP_DIR)/perf_cache ./$(STAGE1_EXE) $(KSPL_FLAGS) -
 # runners expose no hardware counter to `perf stat`. **One fixed input is counted twice**: stage1
 # translating it on an empty cache, then the executable stage1 builds from it, as a program
 # ships. The second sees code that ksplc generates slower, before the seed is baked again. **kssrv
-# is counted too**, built as `make kssrv` ships it, answering the fixed requests of
-# `kssrv/tests/workload.kspl`. Only the server runs under Cachegrind: the workload starts it.
+# is counted too**: its tests' server, built as a shipped server is, answering the fixed requests of
+# `lib/kssrv/tests/workload.kspl`. Only the server runs under Cachegrind: the workload starts it.
 # **The language server's worker is counted too**, stage1's as the compile count's, over the fixed
 # editor session of `$(PERF_LSP)`. Only the worker runs under Cachegrind: the session starts it.
 # $(call perf_count,<name>,<command>[,<what starts it>]): one counted run, Cachegrind's log
@@ -322,7 +322,7 @@ perf_count = { command -v valgrind > /dev/null || { echo "perf-log needs valgrin
 	exit $$rc
 # PERF_UPDATE=1 takes every baseline again from this run ("note 16" in docs/SPEC-gates.md).
 ## Measure-and-inspect|perf-log|Measure translation's time and memory; count the instructions of a fixed workload, of kssrv and of the language server
-perf-log: $(STAGE1_EXE) $(SEED_EXE) kssrv | $(OUT_DIR)
+perf-log: $(STAGE1_EXE) $(SEED_EXE) $(OUT_DIR)/kssrv.exe | $(OUT_DIR)
 	@rm -rf $(TMP_DIR)/perf_cache $(TMP_DIR)/perf_work_cache $(TMP_DIR)/perf_serve $(TMP_DIR)/perf_lsp
 	@echo "# MEASURING cold (empty cache)"
 	@$(call perf_run,cold)
@@ -335,9 +335,9 @@ perf-log: $(STAGE1_EXE) $(SEED_EXE) kssrv | $(OUT_DIR)
 	@KSPLC_CACHE_DIR=$(TMP_DIR)/perf_work_cache ./$(STAGE1_EXE) $(KSPL_FLAGS) \
 	  $(PERF_WORK) $(TMP_DIR)/perf_work.exe
 	@$(call perf_count,run_count,$(TMP_DIR)/perf_work.exe)
-	@echo "# COUNTING kssrv's instructions on the requests of kssrv/tests/workload.kspl"
+	@echo "# COUNTING kssrv's instructions on the requests of lib/kssrv/tests/workload.kspl"
 	@$(call perf_count,serve_count,$(KSSRV_EXE), \
-	  ./$(STAGE1_EXE) run $(KSPL_FLAGS) kssrv/tests/workload.kspl $(TMP_DIR)/perf_serve)
+	  ./$(STAGE1_EXE) run $(KSPL_FLAGS) lib/kssrv/tests/workload.kspl $(TMP_DIR)/perf_serve)
 	@echo "# COUNTING the language server worker's instructions on the session of $(PERF_LSP)"
 	@$(call perf_count,lsp_count,./$(STAGE1_EXE), \
 	  ./$(STAGE1_EXE) run $(KSPL_FLAGS) $(PERF_LSP) $(TMP_DIR)/perf_lsp)

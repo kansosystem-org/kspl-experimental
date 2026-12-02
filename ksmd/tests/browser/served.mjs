@@ -1,15 +1,15 @@
-// The ksmd page served by `kssrv --local` on a scratch workspace: opening, saving and reopening,
+// The ksmd page served by ksmd's server on a scratch workspace: opening, saving and reopening,
 // a change made on disk, seen at once while the page is looked at, a draft that outlives its tab,
 // an included file edited in a tab of its own, images, the refusals, and a document crafted to run
 // script (`hostile.mjs`). Every check that writes compares the bytes on disk. Drafts and many tabs
 // are `drafts.mjs`; each way the page could lose edits is `losses.mjs`.
 // The server is the one the repository builds; it is started on port 0 and stopped by asking it
-// (`kssrv.mjs`).
+// (`server.mjs`).
 import fs from "fs";
 import path from "path";
 import zlib from "zlib";
 import { CTRL, H, check, driver, verdict, waitFor } from "./drive.mjs";
-import { request, start } from "./kssrv.mjs";
+import { request, start } from "./server.mjs";
 import { spent } from "./times.mjs";
 import { drafts } from "./drafts.mjs";
 import { losses } from "./losses.mjs";
@@ -72,10 +72,10 @@ const TOP = `${H}# Top\n\nFirst paragraph.\n\n:::include path="parts/notes.ksmd"
 const NOTES = `${H}Note text.\n\n## Notes heading\n\n:::table name="t"\n| "a" | "b" |\n| 2 | =A1*3 |\n:::\n\n` +
   ':::chart table="t" kind="bar" labels="a" values="b"\n:::\n';
 
-export async function served(browser, pageFile, work, kssrv, builder) {
+export async function served(browser, pageFile, work, serverExe, builder) {
   verdict.part = "served";
-  if (!kssrv) {
-    verdict.skip("no kssrv was given, so opening and saving files is not checked");
+  if (!serverExe) {
+    verdict.skip("no server was given, so opening and saving files is not checked");
     return;
   }
   const root = path.join(work, "ws");
@@ -90,13 +90,13 @@ export async function served(browser, pageFile, work, kssrv, builder) {
   let server;
   try {
     // **The builder is named where it is given**, as the launcher names it.
-    server = await start(kssrv, root, pageFile, path.join(work, "kssrv.log"),
+    server = await start(serverExe, root, pageFile, path.join(work, "server.log"),
       builder ? [`--builder=${path.resolve(builder)}`, `--allowed=${path.resolve(work, "allowed.txt")}`] : []);
   } catch (e) {
     check(false, "the local server starts", e.message);
     return;
   }
-  const ctx = { browser, root, server, kssrv, builder, pageFile, work,
+  const ctx = { browser, root, server, serverExe, builder, pageFile, work,
     disk: (rel) => read(root, rel) };
   try {
     for (const [name, run] of Object.entries(SECTIONS)) {
@@ -542,9 +542,10 @@ const SECTIONS = {
   async include(ctx) {
     const top = ctx.disk("top.ksmd");
     await withTab(ctx, "?doc=top.ksmd", async (d) => {
-      await d.click("#doc .include-open");
+      await d.click("#doc .include");
+      await d.menu("pic-open");
       const child = await ctx.browser.opened();
-      check(child !== null, "the include's button opens the included file in a tab of its own");
+      check(child !== null, "Picture, Edit the included file opens it in a tab of its own");
       if (child === null) return;
       const c = driver(child);
       if (!await c.until("!!window.ksmd && document.documentElement.dataset.files === 'ready'", 30000)) throw new Error("its tab did not load in 30 s");
@@ -770,7 +771,7 @@ const SECTIONS = {
       } else {
         verdict.skip("a link cannot be made here, so its refusal is not checked");
       }
-      // **A name that starts with a dot is read, but never written** (`kssrv/docs/SPEC-api.md`).
+      // **A name that starts with a dot is read, but never written** (`lib/kssrv/docs/SPEC-api.md`).
       // The page once blamed a link that does not stand.
       fs.mkdirSync(path.join(ctx.root, ".notes"));
       fs.writeFileSync(path.join(ctx.root, ".notes/plan.ksmd"), `${H}Plan.\n`);
@@ -917,7 +918,8 @@ const SECTIONS = {
     await withTab(ctx, "?doc=wideimg.ksmd", async (d) => {
       const img = "document.querySelector('#doc .figure .picture img')";
       await d.until(`!!${img} && ${img}.complete && ${img}.naturalWidth === 30000`, 15000);
-      await d.click('#doc .figure .draw-tools button[data-shape="rect"]');
+      await d.click("#doc .figure");
+      await d.menu("pic-rect");
       const [left, top, width, height] = JSON.parse(await d.js("JSON.stringify((({ left, top, width, height }) => " +
         "[left, top, width, height])(document.querySelector('#doc .figure svg.drawings').getBoundingClientRect()))"));
       const mouse = (type, fx, fy) => d.page("Input.dispatchMouseEvent", { type, x: left + width * fx,

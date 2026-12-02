@@ -4,10 +4,14 @@
 //< only that thread touches a part. Another thread hands work over with `Window.post`.
 //< A handler is a function and a pointer to the program's own state; the caller keeps that
 //< state alive as long as the window. The contract is `lib/ksgui/docs/SPEC-api.md`.
+//< What the window keeps of each part is `ksgui/part`.
 import "ksgui/hub" + { Hub, Msg }
+import "ksgui/part" + { Handler, Part }
 import "ksgui/serve"
 import "ksgui/wire" + { Kind }
+import "std/base64"
 import "std/channel" { Channel }
+import "std/chars"
 import "std/ds" { List }
 import "std/mem"
 import "std/str" { Str }
@@ -26,55 +30,11 @@ pub enum Run_error //< why `Window.run` could not show the window
     no_token //< the OS's random source gave no token
     no_thread //< the OS started no thread for the server
 
-// What changed in a part since the last frame, one bit each.
-priv const D_TEXT: U8 = 1U8 //< its text
-priv const D_VALUE: U8 = 2U8 //< its value: a field's text, a mark, a chosen item, a number
-priv const D_ITEMS: U8 = 4U8 //< a drop-down's items
-priv const D_OFF: U8 = 8U8 //< whether the person can use it
-
-priv struct Handler //< a function and the state it is called with, both without their types
-    //< **The function is never called through another type than its own.** `via` is a function
-    //< made for the state's type (`via_plain` and its like), whose own type is the same for
-    //< every state. It gives `call` and `state` their types back, and calls. A call through a
-    //< pointer of another function type is undefined in C, which the generated code is.
-    via: Void$@ //< null while the part has none
-    call: Void$@
-    state: Void$@
-
-priv fn via_plain<|T|>(call: Void$@, state: Void$@) //< calls a function that takes its state alone
-    ((fn(state: T$@))::call)(T$@::state)
-
 priv fn via_text<|T|>(call: Void$@, state: Void$@, text: U8[]) //< calls a line edit's handler
     ((fn(state: T$@, text: U8[]))::call)(T$@::state, text)
 
-priv fn via_check<|T|>(call: Void$@, state: Void$@, checked: Bool) //< calls a checkbox's handler
-    ((fn(state: T$@, checked: Bool))::call)(T$@::state, checked)
-
-priv fn via_choose<|T|>(call: Void$@, state: Void$@, index: Sz) //< calls a drop-down's handler
-    ((fn(state: T$@, index: Sz))::call)(T$@::state, index)
-
 priv fn via_number<|T|>(call: Void$@, state: Void$@, value: I64) //< calls a spin box's handler
     ((fn(state: T$@, value: I64))::call)(T$@::state, value)
-
-priv struct Part //< one part of the window, as the window keeps it
-    kind: Kind
-    parent: Sz //< the part that holds it; 0 for the body
-    name: Str //< the name a test finds it by; empty means its text
-    text: Str //< what it shows: a label's text, a button's, or the label before a field
-    value: Str //< a line edit's text
-    items: List<|U8[]|> //< a drop-down's items, each the part's own (`hub.own`)
-    index: Sz //< the chosen item's place
-    checked: Bool
-    number: I64 //< a spin box's value, and its bounds
-    low: I64
-    high: I64
-    off: Bool //< the person cannot use it
-    stretch: Bool //< it takes the free room along its holder
-    span: Sz //< how many columns of a grid it takes; 1 outside a grid
-    columns: Sz //< a grid's columns
-    wide: U64 //< a grid's columns that take the free width, one bit each
-    dirty: U8 //< the `D_` bits not yet sent
-    on: Handler
 
 priv struct Timer_slot //< one timer, as the window keeps it
     every_ms: I64
@@ -88,21 +48,26 @@ pub struct Window //< one window: its parts, its timers, and the loop that runs 
     priv hub: Hub
     priv owner: Sz //< the thread that made it (`thread.current_id`)
     priv title: Str
-    priv parts: List<|Part|> //< the part with the number `id` stands at `id - 1`
+    parts: List<|Part|> //< the part with the number `id` stands at `id - 1`
     priv timers: List<|Timer_slot|>
     priv page: Sz //< the page that shows the window now; 0 while none does
     priv ever_open: Bool //< whether a page has shown it yet
     priv gone_at_ms: I64 //< when the last page went
     priv sent: Sz //< the number of the last frame
+    priv built: Sz //< how many parts the page has; the parts after them travel as new ones
     priv whole: Bool //< the next frame holds every part
     priv changed: Bool //< a part or the title has something to send
+    modal: Sz //< the dialog part that alone takes what the person does; 0 while none stands
     priv title_dirty: Bool
+    priv icon: Str //< the window's icon in base64; empty for the browser's own
+    priv icon_type: U8[] //< its media type: `image/png` or `image/svg+xml`
+    priv icon_dirty: Bool
     priv ended: Bool
     priv refused: Sz //< how many events of a page were not taken
     priv posts_run: Sz //< how many posted calls have run
     priv frame: Str //< the frame being written
 
-priv struct Ref //< where a handle points: its window and its part's number
+struct Ref //< where a handle points: its window and its part's number
     win: Window$@
     id: Sz
 
@@ -122,7 +87,7 @@ fn refusal(win: Window@, call: U8[], out: Str$@): Bool //<
     out.s("ksgui: ").s(call).s(WRONG_THREAD)
     return true
 
-priv fn require_ui(win: Window@, call: U8[]) //< stops the program on a call from another thread
+fn require_ui(win: Window@, call: U8[]) //< stops the program on a call from another thread
     //< **A part has no lock**, so a call from a second thread would break it without a sign.
     //< Stopping at the call names the mistake where it is made.
     if thread.current_id() == win.owner
@@ -130,7 +95,7 @@ priv fn require_ui(win: Window@, call: U8[]) //< stops the program on a call fro
     $m: = Panic_msg()
     panic(m.s("ksgui: ").s(call).s(WRONG_THREAD).slice())
 
-priv fn stop(call: U8[], why: U8[]) //< stops the program on a call that can have no effect
+fn stop(call: U8[], why: U8[]) //< stops the program on a call that can have no effect
     $m: = Panic_msg()
     panic(m.s("ksgui: ").s(call).s(": ").s(why).slice())
 
@@ -147,8 +112,9 @@ impl Window
             .new(Window::{ .hub = Hub() catch panic("ksgui: the OS gave no lock for the window"),
             .owner = thread.current_id(), .title = Str(), .parts = List<|Part|>(null),
             .timers = List<|Timer_slot|>(null), .page = 0, .ever_open = false, .gone_at_ms = 0I64,
-            .sent = 0, .whole = false, .changed = false, .title_dirty = false, .ended = false,
-            .refused = 0, .posts_run = 0, .frame = Str() })
+            .sent = 0, .built = 0, .whole = false, .changed = false, .modal = 0,
+            .title_dirty = false, .icon = Str(), .icon_type = "", .icon_dirty = false,
+            .ended = false, .refused = 0, .posts_run = 0, .frame = Str() })
         win.title.s(title)
         win.add(.column, 0, "")
         return win
@@ -164,6 +130,23 @@ impl Window
         r.title_dirty = true
         r.changed = true
 
+    pub fn set_icon(r: Self$@, picture: U8[]) //< sets the icon of the window and its taskbar button
+        //< **A PNG's or an SVG's bytes**, as a program embeds them (`embed "icon.svg" as icon`).
+        //< Empty gives the browser's own back. Bytes of another kind stop the program. They are
+        //< copied, and the page shows them as its icon, so programs open side by side are told
+        //< apart in the taskbar.
+        require_ui(r, "Window.set_icon")
+        r.icon_type = icon_type_of(picture)
+        if picture.len > 0 && r.icon_type.len == 0
+            stop("Window.set_icon", "an icon is a PNG's or an SVG's bytes")
+        r.icon.clear()
+        if picture.len > 0
+            text: = base64.encode(picture, null)
+            r.icon.s(text)
+            mem.dealloc(Void$@::text.ptr)
+        r.icon_dirty = true
+        r.changed = true
+
     pub fn timer<|T|>( //< calls a function every so often, on the window's thread, while `run` runs
         //< **A tick that comes late is not made up**: after a long handler, the next tick is one
         //< interval later, and the missed ones are dropped.
@@ -175,7 +158,7 @@ impl Window
         require_ui(r, "Window.timer")
         if every_ms < 1I64
             stop("Window.timer", "the interval must be 1 ms or more")
-        via: fn(call: Void$@, state: Void$@) = via_plain<|T|>
+        via: fn(call: Void$@, state: Void$@) = part.via_plain<|T|>
         r.timers
             .push(Timer_slot::{ .every_ms = every_ms, .due_ms = -1I64, .running = true,
             .on = Handler::{ .via = Void$@::via, .call = Void$@::call, .state = Void$@::state } })
@@ -189,7 +172,7 @@ impl Window
         state: T$@, //< what the function is called with; it lives until the call has run
         call: fn(state: T$@), //< the function
     ): Bool //< false once the window has ended: the call will never run, and the worker can end
-        via: fn(call: Void$@, state: Void$@) = via_plain<|T|>
+        via: fn(call: Void$@, state: Void$@) = part.via_plain<|T|>
         return r.hub
             .post(via, Void$@::call, Void$@::state, thread.current_id() != r.owner)
 
@@ -324,7 +307,12 @@ impl Window
         //< A change the part cannot take is dropped: its kind differs, or it is switched off.
         if id < 1 || id > r.parts.len
             return false
+        // A dialog that stands holds back what the person does to any other part.
+        if r.modal != 0 && id != r.modal && change.is_persons()
+            return false
         p: = r.parts[id - 1]@
+        if p.extra.state != null
+            return p.extra.take(p.extra.state, change)
         if p.off
             return false
         // Caution: **Read the handler before calling it.** A handler can add a part, and the
@@ -334,8 +322,9 @@ impl Window
         case .click
             if p.kind != .button
                 return false
+            key: = p.key
             if on.via != null
-                ((fn(call: Void$@, state: Void$@))::on.via)(on.call, on.state)
+                ((fn(call: Void$@, state: Void$@, key: Sz))::on.via)(on.call, on.state, key)
         case .text(value)
             if p.kind != .line_edit
                 return false
@@ -344,7 +333,7 @@ impl Window
             if on.via != null
                 ((fn(call: Void$@, state: Void$@, text: U8[]))::on.via)(on.call, on.state, value)
         case .check(checked)
-            if p.kind != .checkbox
+            if p.kind != .checkbox && p.kind != .toggle
                 return false
             p.checked = checked
             if on.via != null
@@ -362,6 +351,8 @@ impl Window
             p.number = value
             if on.via != null
                 ((fn(call: Void$@, state: Void$@, value: I64))::on.via)(on.call, on.state, value)
+        default
+            return false
         return true
 
     priv fn fire_timers(r: Self$@, now_ms: I64) //< calls each running timer that is due
@@ -396,42 +387,79 @@ impl Window
             r.frame.s(",\"page\":\{r.page\}")
         if r.whole || r.title_dirty
             wire.json_text(r.frame@, "title", r.title.slice())
-        r.frame.s(",\"parts\":[" if r.whole else ",\"set\":[")
-        $first: = true
-        for i in Range.asc(r.parts.len)
-            p: = r.parts[i]@
-            if !r.whole && p.dirty == 0U8
-                continue
-            if !first
-                r.frame.c(',')
-            first = false
-            r.frame.s("{\"id\":\{i + 1\}")
-            if r.whole
-                p.write_shape(r.frame@)
-            p.write_values(r.frame@, 0xffU8 if r.whole else p.dirty)
-            r.frame.c('}')
-            p.dirty = 0U8
+        if r.icon_dirty || (r.whole && r.icon.len > 0)
+            r.write_icon()
+        // **A part made since the last frame travels alone**, as a new part: the parts the page
+        // has stay as they are, with the person's place in each.
+        if r.whole
+            r.frame.s(",\"parts\":[")
+            r.write_parts(0, r.parts.len, true)
+        else
+            if r.built < r.parts.len
+                r.frame.s(",\"add\":[")
+                r.write_parts(r.built, r.parts.len, true)
+                r.frame.c(']')
+            r.frame.s(",\"set\":[")
+            r.write_parts(0, r.built, false)
+        r.built = r.parts.len
         r.frame.s("]}")
         wire.frame_end(r.frame@)
         r.hub.show(r.page, r.frame.slice())
         r.whole = false
         r.changed = false
         r.title_dirty = false
+        r.icon_dirty = false
+
+    priv fn write_icon(r: Self$@) //< writes the frame's `icon`: its type and bytes, or null
+        if r.icon.len == 0
+            r.frame.s(",\"icon\":null")
+            return
+        // The type is one of two fixed words (`icon_type_of`), so it needs no escaping.
+        r.frame.s(",\"icon\":{\"type\":\"").s(r.icon_type).c('"')
+        wire.json_text(r.frame@, "data", r.icon.slice())
+        r.frame.c('}')
+
+    priv fn write_parts(r: Self$@, from: Sz, to: Sz, whole: Bool) //<
+        //< Writes the parts from `from` up to `to`: each whole, or else those with a change
+        $first: = true
+        for i in Range.asc(to - from)
+            p: = r.parts[from + i]@
+            if !whole && p.dirty == 0U8
+                continue
+            r.frame.s("" if first else ",").s("{\"id\":\{from + i + 1\}")
+            first = false
+            if whole
+                p.write_shape(r.frame@)
+            p.write_values(r.frame@, part.D_ALL if whole else p.dirty)
+            if p.extra.state != null
+                p.extra.write(p.extra.state, r.frame@, whole)
+            r.frame.c('}')
+            p.dirty = 0U8
 
     // ---- making and changing parts ----
 
-    priv fn add(r: Self$@, kind: Kind, parent: Sz, text: U8[]): Ref //< adds a part to a holder
-        $p: = Part::{ .kind = kind, .parent = parent, .name = Str(), .text = Str(),
-            .value = Str(), .items = List<|U8[]|>(null), .index = 0, .checked = false,
-            .number = 0I64, .low = 0I64, .high = 0I64, .off = false, .stretch = false, .span = 1,
-            .columns = 0, .wide = 0U64, .dirty = 0U8, .on = ::{} }
-        p.text.s(text)
-        r.parts.push(p)
-        // A part made while a page shows the window sends the whole screen again.
-        r.whole = true
+    fn add(r: Self$@, kind: Kind, parent: Sz, text: U8[]): Ref //< adds a part to a holder
+        r.parts.push(part.new_part(kind, parent, text))
+        r.changed = true
         return Ref::{ .win = r, .id = r.parts.len }
 
-    priv fn touch(r: Self$@, id: Sz, bits: U8) //< marks what a frame must carry for the part
+    fn service(r: Self$@, kind: Kind, call: U8[]): Ref //<
+        //< The window's one part of a kind that stands in no box, made at the first call
+        //< A menu bar, the dialogs and the clipboard are such parts: a window has one of each.
+        require_ui(r, call)
+        for i in Range.asc(r.parts.len)
+            if r.parts[i].kind == kind
+                return Ref::{ .win = r, .id = i + 1 }
+        return r.add(kind, 0, "")
+
+    fn reshaped(r: Self$@, id: Sz) //< marks a change to what a part keeps for good
+        //< **A part the page has is sent with the whole window again**: the page builds a part's
+        //< place once. A part not yet sent travels as it now stands.
+        if id <= r.built
+            r.whole = true
+        r.changed = true
+
+    fn touch(r: Self$@, id: Sz, bits: U8) //< marks what a frame must carry for the part
         r.parts[id - 1].dirty |= bits
         r.changed = true
 
@@ -440,76 +468,14 @@ impl Window: Manual_free //< it owns its parts, its queue and itself
         //< Caution: **Join every thread that posts to it first.** A `post` on a freed window
         //< reads freed memory. Declared with `defer` before the threads, it is freed after them.
         for i in Range.asc(r.parts.len)
-            p: = r.parts[i]@
-            p.name.free()
-            p.text.free()
-            p.value.free()
-            p.clear_items()
-            p.items.free()
+            r.parts[i].release()
         r.parts.free()
         r.timers.free()
         r.title.free()
+        r.icon.free()
         r.frame.free()
         r.hub.free()
         mem.dealloc(Void$@::r)
-
-impl Part
-    priv fn clear_items(r: Self$@) //< frees a drop-down's items
-        for item in r.items.slice()
-            hub.disown(item)
-        r.items.clear()
-
-    priv fn shown_name(r: Self@): U8[] //< the name a test finds it by: its own, or else its text
-        return r.name.view() if r.name.len > 0 else r.text.view()
-
-    priv fn write_shape(r: Self@, out: Str$@) //< writes what a part keeps for good: kind and place
-        out.s(",\"kind\":\"").s(r.kind.name()).s("\",\"in\":\{r.parent\}")
-        wire.json_text(out, "name", r.shown_name())
-        if r.stretch
-            wire.json_bool(out, "stretch", true)
-        if r.span > 1
-            wire.json_number(out, "span", r.span)
-        if r.kind == .grid
-            wire.json_number(out, "columns", r.columns)
-            out.s(",\"wide\":[")
-            $first: = true
-            for c in Range.asc(r.columns)
-                if (r.wide & (1U64 << U64::c)) == 0U64
-                    continue
-                if !first
-                    out.c(',')
-                first = false
-                out.s("\{c\}")
-            out.c(']')
-        if r.kind == .spin_box
-            wire.json_number(out, "low", r.low)
-            wire.json_number(out, "high", r.high)
-
-    priv fn write_values(r: Self@, out: Str$@, bits: U8) //< writes what `bits` names of its values
-        if (bits & D_TEXT) != 0U8 && !r.kind.holds_parts()
-            wire.json_text(out, "text", r.text.view())
-        if (bits & D_OFF) != 0U8 && !r.kind.holds_parts() && r.kind != .label
-            wire.json_bool(out, "off", r.off)
-        if (bits & D_ITEMS) != 0U8 && r.kind == .dropdown
-            out.s(",\"items\":[")
-            for i in Range.asc(r.items.len)
-                if i > 0
-                    out.c(',')
-                out.c('"').escape_and_append(r.items[i]).c('"')
-            out.c(']')
-        if (bits & D_VALUE) == 0U8
-            return
-        switch r.kind
-        case .line_edit
-            wire.json_text(out, "value", r.value.view())
-        case .checkbox
-            wire.json_bool(out, "checked", r.checked)
-        case .dropdown
-            wire.json_number(out, "index", r.index)
-        case .spin_box
-            wire.json_number(out, "number", r.number)
-        default
-            return
 
 // ==========================================
 // What every part can do
@@ -517,50 +483,61 @@ impl Part
 
 // **Every handle has the same three calls to place and name its part**: `stretch`, `span` and
 // `named`. Each returns the handle, so they follow the call that made the part.
-priv fn held_in(at: Ref, kind: Kind): Bool //< whether the box that holds the part is of `kind`
+fn held_in(at: Ref, kind: Kind): Bool //< whether the box that holds the part is of `kind`
     parent: = at.win.parts[at.id - 1].parent
     return parent != 0 && at.win.parts[parent - 1].kind == kind
 
-priv fn stretch_at(at: Ref) //< lets a part take the free room along its holder
+fn stretch_at(at: Ref) //< lets a part take the free room along its holder
     //< A grid's cell does not stretch: `Box.stretch_column` sets which column takes the free
-    //< width. The body already fills the window. So both stop the program here.
+    //< width. The body already fills the window, a tab fills its tabs, and a splitter
+    //< sizes its two panes. So each of these stops the program here.
     require_ui(at.win, "stretch")
-    if !held_in(at, .column) && !held_in(at, .row)
+    parent: = at.win.parts[at.id - 1].parent
+    if parent == 0 ||
+        !(at.win.parts[parent - 1].kind.stacks() || held_in(at, .row))
         stop("stretch",
-            "only a part of a column or a row stretches; a grid gives a column the free width with \
-                Box.stretch_column")
+            "only a part of a column, a row, a group or a tab stretches; a grid gives a column the \
+                free width with Box.stretch_column")
     at.win.parts[at.id - 1].stretch = true
-    at.win.whole = true
+    at.win.reshaped(at.id)
 
-priv fn span_at(at: Ref, columns: Sz) //< lets a part take several columns of its grid
+fn span_at(at: Ref, columns: Sz) //< lets a part take several columns of its grid
     //< Outside a grid a span means nothing, so this stops the program there.
     require_ui(at.win, "span")
     if !held_in(at, .grid) || columns < 1 ||
         columns > at.win.parts[at.win.parts[at.id - 1].parent - 1].columns
         stop("span", "a span is 1 or more columns of the grid that holds the part")
     at.win.parts[at.id - 1].span = columns
-    at.win.whole = true
+    at.win.reshaped(at.id)
 
-priv fn name_at(at: Ref, name: U8[]) //< gives a part the name a test finds it by
+fn name_at(at: Ref, name: U8[]) //< gives a part the name a test finds it by
     require_ui(at.win, "named")
     p: = at.win.parts[at.id - 1]@
     p.name.clear()
     p.name.s(name)
-    at.win.whole = true
+    at.win.reshaped(at.id)
 
-priv fn enable(at: Ref, on: Bool, call: U8[]) //< switches a control on or off for the person
+fn enable(at: Ref, on: Bool, call: U8[]) //< switches a control on or off for the person
     require_ui(at.win, call)
     at.win.parts[at.id - 1].off = !on
-    at.win.touch(at.id, D_OFF)
+    at.win.touch(at.id, part.D_OFF)
 
-priv fn set_text_of(at: Ref, text: U8[], call: U8[]) //< changes the text a part shows
+fn set_text_of(at: Ref, text: U8[], call: U8[]) //< changes the text a part shows
     require_ui(at.win, call)
     p: = at.win.parts[at.id - 1]@
     p.text.clear()
     p.text.s(text)
-    at.win.touch(at.id, D_TEXT)
+    at.win.touch(at.id, part.D_TEXT)
 
-priv fn handle_with(at: Ref, via: Void$@, call: Void$@, state: Void$@, name: U8[]) //<
+priv fn icon_type_of(picture: U8[]): U8[] //< a picture's media type, PNG or SVG; empty for neither
+    //< An SVG may open with an XML declaration or a comment, so its `<svg` is looked for near
+    //< the start.
+    if picture.len >= 4 && picture[0] == 0x89U8 && picture.sub(1, 3).equals("PNG")
+        return "image/png"
+    head: = picture.sub(0, 1024 if picture.len > 1024 else picture.len)
+    return "image/svg+xml" if head.find_str("<svg").is_some() else ""
+
+fn handle_with(at: Ref, via: Void$@, call: Void$@, state: Void$@, name: U8[]) //<
     //< sets a part's handler
     require_ui(at.win, name)
     at.win.parts[at.id - 1].on = Handler::{ .via = via, .call = call, .state = state }
@@ -569,12 +546,12 @@ priv fn handle_with(at: Ref, via: Void$@, call: Void$@, state: Void$@, name: U8[
 // A holder: a column, a row or a grid
 // ==========================================
 
-pub struct Box //< a part that holds parts: a column, a row or a grid
+pub struct Box //< a part that holds parts: a column, a row, a grid or a group
     //< **A column** puts its parts top to bottom, each as wide as the column. **A row** puts them
     //< left to right, each as wide as its content, on one text line. **A grid** fills its cells
-    //< row by row; a column of it is as wide as its widest cell. A part made from a box goes at
-    //< the box's end.
-    priv ref: Ref
+    //< row by row; a column of it is as wide as its widest cell. **A group** is a column in a
+    //< frame with a title. A part made from a box goes at the box's end.
+    ref: Ref
 
 impl Box
     pub fn stretch(r: Self): Box //< lets it take the free room along its holder
@@ -595,13 +572,13 @@ impl Box
         name_at(r.ref, name)
         return r
 
-    priv fn make(r: Self, kind: Kind, text: U8[], call: U8[]): Ref //< adds a part at the box's end
+    fn make(r: Self, kind: Kind, text: U8[], call: U8[]): Ref //< adds a part at the box's end
         require_ui(r.ref.win, call)
         return r.ref.win.add(kind, r.ref.id, text)
 
-    priv fn field(r: Self, kind: Kind, label: U8[], call: U8[]): Ref //< adds a part with a label
+    fn field(r: Self, kind: Kind, label: U8[], call: U8[]): Ref //< adds a part with a label
         if label.len == 0
-            stop(call, "a field needs a label; the page names the field by it for a screen reader")
+            stop(call, "it needs a label; the page names the part by it for a screen reader")
         return r.make(kind, label, call)
 
     pub fn column(r: Self): Box //< adds a column: its parts go top to bottom
@@ -619,6 +596,13 @@ impl Box
         made.win.parts[made.id - 1].columns = columns
         return Box::{ .ref = made }
 
+    pub fn group(r: Self, title: U8[]): Box //< adds a group: a column in a frame with a title
+        //< A screen reader says the title for the parts in it. A group with no title is a
+        //< column, so an empty title stops the program.
+        if title.len == 0
+            stop("Box.group", "a group needs a title; a box with none is Box.column")
+        return Box::{ .ref = r.make(.group, title, "Box.group") }
+
     pub fn stretch_column(r: Self, column: Sz): Box //<
         //< lets one column of a grid take the free width
         //< Columns are counted from 0. Several such columns share the width evenly. On a column
@@ -628,7 +612,7 @@ impl Box
         if p.kind != .grid || column >= p.columns
             stop("Box.stretch_column", "the box is not a grid, or the grid has no such column")
         p.wide |= 1U64 << U64::column
-        r.ref.win.whole = true
+        r.ref.win.reshaped(r.ref.id)
         return r
 
     pub fn label(r: Self, text: U8[]): Label //< adds a text
@@ -665,7 +649,7 @@ impl Box
 // ==========================================
 
 pub struct Label //< a text the program shows
-    priv ref: Ref
+    ref: Ref
 
 impl Label
     pub fn stretch(r: Self): Label //< lets it take the free room along its holder
@@ -688,6 +672,13 @@ impl Label
 
     pub fn set_text(r: Self, text: U8[]) //< changes the text
         set_text_of(r.ref, text, "Label.set_text")
+
+    pub fn set_strong(r: Self, strong: Bool) //< makes the text bold, or plain again
+        //< **For a heading beside its value**, such as `Ver.:` before `1.2`: give the heading a
+        //< label of its own, and make that one bold.
+        require_ui(r.ref.win, "Label.set_strong")
+        r.ref.win.parts[r.ref.id - 1].strong = strong
+        r.ref.win.touch(r.ref.id, part.D_LOOK)
 
     pub fn text(r: Self): U8[] //< the text it shows, as a view that the next `set_text` ends
         require_ui(r.ref.win, "Label.text")
@@ -721,8 +712,21 @@ impl Button
         state: T$@, //< what the function is called with; it lives as long as the window
         call: fn(state: T$@), //< the function, called on the window's thread
     ): Button
-        via: fn(call: Void$@, state: Void$@) = via_plain<|T|>
+        via: fn(call: Void$@, state: Void$@, key: Sz) = part.via_unkeyed<|T|>
         handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Button.on_click")
+        return r
+
+    pub fn on_click_with<|T|>( //< as `on_click`, and the function is also given `key`
+        //< **One function serves a row of buttons**: each is set in a loop with its own number,
+        //< as a table's `on_press` is given the cell. A second call replaces the first.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        key: Sz, //< the number the function is given, such as the button's place in its row
+        call: fn(state: T$@, key: Sz), //< the function, called on the window's thread
+    ): Button
+        via: fn(call: Void$@, state: Void$@, key: Sz) = part.via_choose<|T|>
+        handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Button.on_click_with")
+        r.ref.win.parts[r.ref.id - 1].key = key
         return r
 
     pub fn set_text(r: Self, text: U8[]) //< changes the text the button shows
@@ -759,7 +763,7 @@ impl Checkbox
         state: T$@, //< what the function is called with; it lives as long as the window
         call: fn(state: T$@, checked: Bool), //< the function, given the new mark
     ): Checkbox
-        via: fn(call: Void$@, state: Void$@, checked: Bool) = via_check<|T|>
+        via: fn(call: Void$@, state: Void$@, checked: Bool) = part.via_check<|T|>
         handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Checkbox.on_change")
         return r
 
@@ -770,7 +774,7 @@ impl Checkbox
     pub fn set_checked(r: Self, checked: Bool) //< sets or clears the mark
         require_ui(r.ref.win, "Checkbox.set_checked")
         r.ref.win.parts[r.ref.id - 1].checked = checked
-        r.ref.win.touch(r.ref.id, D_VALUE)
+        r.ref.win.touch(r.ref.id, part.D_VALUE)
 
     pub fn set_enabled(r: Self, on: Bool) //< lets the person change it, or not
         enable(r.ref, on, "Checkbox.set_enabled")
@@ -803,7 +807,7 @@ impl Dropdown
         state: T$@, //< what the function is called with; it lives as long as the window
         call: fn(state: T$@, index: Sz), //< the function, given the chosen item's place
     ): Dropdown
-        via: fn(call: Void$@, state: Void$@, index: Sz) = via_choose<|T|>
+        via: fn(call: Void$@, state: Void$@, index: Sz) = part.via_choose<|T|>
         handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Dropdown.on_change")
         return r
 
@@ -822,7 +826,7 @@ impl Dropdown
         if index >= p.items.len
             stop("Dropdown.set_index", "the drop-down has no item at that place")
         p.index = index
-        r.ref.win.touch(r.ref.id, D_VALUE)
+        r.ref.win.touch(r.ref.id, part.D_VALUE)
 
     pub fn set_items(r: Self, items: U8[][]) //< replaces the items; the first is then chosen
         //< The texts are copied, so the caller's can go.
@@ -832,7 +836,7 @@ impl Dropdown
         for item in items
             p.items.push(hub.own(item))
         p.index = 0
-        r.ref.win.touch(r.ref.id, D_ITEMS | D_VALUE)
+        r.ref.win.touch(r.ref.id, part.D_ITEMS | part.D_VALUE)
 
     pub fn set_enabled(r: Self, on: Bool) //< lets the person choose, or not
         enable(r.ref, on, "Dropdown.set_enabled")
@@ -886,7 +890,7 @@ impl Line_edit
         p: = r.ref.win.parts[r.ref.id - 1]@
         p.value.clear()
         p.value.s(text)
-        r.ref.win.touch(r.ref.id, D_VALUE)
+        r.ref.win.touch(r.ref.id, part.D_VALUE)
 
     pub fn set_enabled(r: Self, on: Bool) //< lets the person write in it, or not
         enable(r.ref, on, "Line_edit.set_enabled")
@@ -935,7 +939,7 @@ impl Spin_box
         if value < p.low || value > p.high
             stop("Spin_box.set_value", "the number is outside the spin box's bounds")
         p.number = value
-        r.ref.win.touch(r.ref.id, D_VALUE)
+        r.ref.win.touch(r.ref.id, part.D_VALUE)
 
     pub fn set_enabled(r: Self, on: Bool) //< lets the person change it, or not
         enable(r.ref, on, "Spin_box.set_enabled")

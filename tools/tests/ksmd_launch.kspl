@@ -1,11 +1,11 @@
 //< Starts the ksmd launcher as a double-click does, on scratch workspaces, and asks each server
-//< Usage: `ksmd_launch <launcher> <kssrv> <builder> <work folder>` (`make test-ksmd-open`). It
-//< copies the three programs into the work folder with a stand-in page beside them, and opens with
-//< `--show`, so no browser starts. It checks the workspace served, its port, the document's URL,
-//< the reuse of a running server, a taken port, two documents opened at once, the refusals, a
+//< Usage: `ksmd_launch <launcher> <ksmd_server> <builder> <work folder>` (`make test-ksmd-open`).
+//< It copies the three programs into the work folder with a stand-in page beside them, and opens
+//< with `--show`, so no browser starts. It checks the workspace served, its port, the document's
+//< URL, the reuse of a running server, a taken port, two documents opened at once, the refusals, a
 //< note of servers it cannot read, and what `--check` prints and ends with.
 //< **Every server it started is stopped at the end** (`--stop-all`), whatever the checks found.
-import "kslocal/window" as own_window
+import "kssrv/window" as own_window
 import "std/chars"
 import "std/ds" { List }
 import "std/fs"
@@ -147,7 +147,8 @@ priv fn place(work: U8[], launcher: U8[], server: U8[], builder: U8[], arena: Ar
         U8[][]::{ PAGE }, arena)!
     at: = fs.join(bin, "ksmd.exe", arena)
     fs.copy_file(launcher, at)!
-    fs.copy_file(server, fs.join(bin, "kssrv.exe", arena))!
+    fs.copy_file(server,
+        fs.join(bin, arena.text().s(aim.KSMD.server).s(".exe").take(), arena))!
     fs.copy_file(builder,
         fs.join(bin, arena.text().s(aim.KSMD.builder).s(".exe").take(), arena))!
     return at
@@ -488,7 +489,7 @@ fn main(): I32 //< the exit code is the checks' verdict (`verdict.finish`)
     verdict.begin("ksmd_open")
     args: = sys.args()
     if args.len != 5
-        io.err().s("usage: ksmd_launch <launcher> <kssrv> <builder> <work folder>\n")
+        io.err().s("usage: ksmd_launch <launcher> <ksmd_server> <builder> <work folder>\n")
         return 2
     defer arena: = Arena(256 * 1024)
     work: = fs.absolute(args[4], arena) catch
@@ -512,7 +513,7 @@ fn main(): I32 //< the exit code is the checks' verdict (`verdict.finish`)
     verdict.check("the document opens by its path from that folder",
         wide.url.find_str("/?doc=ws/top.ksmd#t=").is_some(), wide.url)
     // **That folder holds the server and its record of allowed files**, which a page could then
-    // write: the server gets no builder, and the run says why. kssrv would refuse the record.
+    // write: the server gets no builder, and the run says why. The server would refuse the record.
     $wide_allow: I32 = 0
     if got: = ask(wide.url, "/api/allow?path=ws/top.ksmd", arena)
         wide_allow = got.status

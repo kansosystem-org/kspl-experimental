@@ -43,6 +43,7 @@ extern fn kspl_dir_trust(path_ptr: U8@, path_len: Sz): I32 //< `Dir_trust`'s ord
 extern fn kspl_secret_trust(path_ptr: U8@, path_len: Sz): I32 //< `Secret_trust`'s order, from 0
 extern fn kspl_remove_path(path_ptr: U8@, path_len: Sz): I32
 extern fn kspl_lock_open(path_ptr: U8@, path_len: Sz): I64
+extern fn kspl_drive_mask(): U32 //< the drives with a letter: bit 0 is A; 0 off Windows
 extern fn kspl_lock_take(handle: I64, wait: I32): I32 //< 0=taken, 1=held elsewhere, -1=failed
 extern fn kspl_lock_close(handle: I64)
 extern fn kspl_rename_cstr(old_cstr: U8@, new_cstr: U8@): I32 //<
@@ -192,6 +193,21 @@ pub fn exists(path: U8[]): Bool //< whether anything exists at that path
     stat(path) catch
         return false
     return true
+
+pub fn drives(arena: Arena$@): List<|U8[]|> //< the roots of Windows's drives, such as `C:\`
+    //< **A drive is listed by its letter alone, and none is read**: an empty card reader or a
+    //< network drive that is gone is still listed, and fails only where it is read. Off
+    //< Windows the list is empty, since the one root is `/`. A null arena puts each name on the
+    //< heap, and the caller frees each.
+    return drives_of(kspl_drive_mask(), arena)
+
+fn drives_of(mask: U32, arena: Arena$@): List<|U8[]|> //< `drives` for that mask of letters
+    //< It takes the mask, so a test checks the Windows answer on every system.
+    $out: = List<|U8[]|>(arena)
+    for i in Range.asc(26)
+        if ((mask >> U32::i) & 1) != 0
+            out.push(arena.text().c('A' + U8::i).s(":\\").take())
+    return out
 
 pub fn is_dir(path: U8[]): Bool //< whether it is a directory; a link to one counts
     info: = stat(path) catch

@@ -3,16 +3,16 @@
 // times, and the middle time is printed. An edit is timed from the browser's input event to the
 // end of the page's change, the page's layout included; painting is not. A key is timed once more
 // to the end of the next frame, and the frames of a scroll through the first table are timed.
-// Usage: node tests/browser/measure.mjs <chromium> <ksmd.html> <work folder> <documents> [<kssrv>]
-// (`make measure`). Without a kssrv, the served page is not measured.
+// Usage: node tests/browser/measure.mjs <chromium> <ksmd.html> <work folder> <documents> [<ksmd_server>]
+// (`make measure`). Without a server, the served page is not measured.
 import fs from "fs";
 import path from "path";
 import { pathToFileURL } from "url";
 import { launch } from "./cdp.mjs";
 import { ALT, driver } from "./drive.mjs";
-import { start } from "./kssrv.mjs";
+import { start } from "./server.mjs";
 
-const [binary, pageFile, work, folder, kssrv] = process.argv.slice(2);
+const [binary, pageFile, work, folder, serverExe] = process.argv.slice(2);
 const RUNS = 5;
 const browser = await launch(binary, work);
 const d = driver(browser.page);
@@ -165,7 +165,7 @@ async function served(server, name) {
     open.push(Date.now() - t);
     // A document the editor's memory cannot hold is reported, and not timed further.
     if (!await p.js("!!document.getElementById('doc').lastElementChild")) {
-      console.log(`${name}, served by kssrv --local: did not open after ${open[0]} ms: ` +
+      console.log(`${name}, served by ksmd's server: did not open after ${open[0]} ms: ` +
         `${await p.js("document.getElementById('status').textContent")}`);
       await browser.closeTab(p.page);
       return;
@@ -186,7 +186,7 @@ async function served(server, name) {
     save.push(Date.now() - s);
     await browser.closeTab(p.page);
   }
-  console.log(`${name}, served by kssrv --local:`);
+  console.log(`${name}, served by ksmd's server:`);
   shown("open: the page, its wasm, the files fetched, read, assembled, calculated and shown", open);
   shown("Ctrl+S: read the file again, compare, write it, and show the result", save);
 }
@@ -195,10 +195,10 @@ try {
   await fresh();
   console.log(`browser: ${await d.js("navigator.userAgent")}`);
   for (const name of ["typical.ksmd", "medium.ksmd", "large.ksmd"]) await inPage(name);
-  if (!kssrv) {
-    console.log("No kssrv was given, so the served page is not measured.");
+  if (!serverExe) {
+    console.log("No server was given, so the served page is not measured.");
   } else {
-    const server = await start(kssrv, folder, pageFile, path.join(work, "kssrv.log"));
+    const server = await start(serverExe, folder, pageFile, path.join(work, "server.log"));
     try {
       for (const name of ["typical.ksmd", "medium.ksmd", "large.ksmd"]) await served(server, name);
     } finally {

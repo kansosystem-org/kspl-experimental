@@ -331,6 +331,7 @@ std/fs	can_run	pub fn can_run(path: U8[]): Bool
 std/fs	copy_file	pub fn copy_file(from_path: U8[], to_path: U8[]): Void!Fs_error
 std/fs	copy_tree	pub fn copy_tree(from: U8[], to: U8[], skip_dir: fn(name: U8[]): Bool, arena: Arena$@): Void!Fs_error
 std/fs	dir_trust	pub fn dir_trust(path: U8[]): Dir_trust
+std/fs	drives	pub fn drives(arena: Arena$@): List<|U8[]|>
 std/fs	exists	pub fn exists(path: U8[]): Bool
 std/fs	is_dir	pub fn is_dir(path: U8[]): Bool
 std/fs	is_executable	pub fn is_executable(path: U8[]): Bool
@@ -883,6 +884,7 @@ std/regex	Match.group	pub fn group(r: Self@, index: Sz, text: U8[], file: U8[] =
 std/regex	Match.start	pub start: Sz
 std/regex	Regex	pub struct Regex
 std/regex	Regex.compile	pub fn compile(pattern: U8[]): Regex$@!Regex_error
+std/regex	Regex.compile_ignoring_case	pub fn compile_ignoring_case(pattern: U8[]): Regex$@!Regex_error
 std/regex	Regex.find	pub fn find(r: Self$@, text: U8[]): Match?
 std/regex	Regex.find_all	pub fn find_all(r: Self$@, text: U8[], arena: Arena$@): List<|Match|>
 std/regex	Regex.free	pub fn free(r: Self$@)

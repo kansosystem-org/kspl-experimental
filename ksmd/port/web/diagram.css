@@ -1,31 +1,8 @@
-/* ksmd page: a diagram's look, its tools and the handles that change it. */
+/* ksmd page: a diagram's look, and the handles that change it. */
 /* A diagram (`diagram.js`): its area shows at the diagram's own size, so a wide one reaches past
-   the page, as a wide table does. Its tools are an image's. Shapes take the page's colours where
-   the file names none, so they follow the dark scheme; the file's own colours stand over them. */
-.diagram-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 4px;
-}
-
-.diagram-tools button,
-.diagram-tools select {
-  font: inherit;
-  font-size: 13px;
-}
-
-.diagram-tools button[aria-pressed="true"] {
-  outline: 2px solid var(--mark);
-}
-
-.diagram-tools .block-remove {
-  margin-left: auto;
-}
-
-.include .diagram-tools {
-  display: none;
-}
+   the page, as a wide table does. Its commands are the Picture menu's (`picture.js`). Shapes take
+   the page's colours where the file names none, so they follow the dark scheme; the file's own
+   colours stand over them. */
 
 .diagram-area {
   position: relative;

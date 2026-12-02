@@ -232,7 +232,7 @@ export function drafts({ tab, withTab, idle, said, noticed, choose, typeAtEnd, s
 
     // The hold passes to another tab when its tab closes, and the server stops once none is open.
     async idleStop(ctx) {
-      const server = await start(ctx.kssrv, ctx.root, ctx.pageFile, path.join(ctx.work, "idle.log"),
+      const server = await start(ctx.serverExe, ctx.root, ctx.pageFile, path.join(ctx.work, "idle.log"),
         ["--idle=2"]);
       let gone = false;
       server.child.on("exit", () => {

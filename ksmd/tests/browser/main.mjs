@@ -14,8 +14,8 @@
 // `Input.insertText` to commit); a real input method on a real keyboard is not checked here.
 // Paste is a synthetic `paste` event holding plain text, since a headless browser has no clipboard.
 // Served by the local server, the same page opens and saves files: `served.mjs`.
-// Usage: node tests/browser/main.mjs <chromium> <ksmd.html> <work folder> [<kssrv>]
-// (`make test-browser`). Without a kssrv, the served sections are reported as skipped.
+// Usage: node tests/browser/main.mjs <chromium> <ksmd.html> <work folder> [<ksmd_server> [<builder>]]
+// (`make test-browser`). Without a server, the served sections are reported as skipped.
 // Before the verdict it prints what each section cost in seconds (`times.mjs`).
 import fs from "fs";
 import path from "path";
@@ -40,7 +40,7 @@ import { policyListsItsScripts } from "./policy.mjs";
 import { sectionTimes } from "./times.mjs";
 import { SPEC, written } from "../../port/web/reference.mjs";
 
-const [binary, pageFile, work, kssrv, builder] = process.argv.slice(2);
+const [binary, pageFile, work, serverExe, builder] = process.argv.slice(2);
 
 const browser = await launch(binary, work);
 const page = browser.page;
@@ -818,6 +818,16 @@ try {
     check(false, "the page opened from a file starts",
       [opened.errorText || "no navigation error", seen, ...page.errors.slice(0, 3)].join("; "));
   } else {
+    // The page shows ksmd's own icon, a `.ksmd` file's, in its tab and in a window of its own.
+    verdict.part = "start";
+    // It is read as the browser reads an icon, as an image: the page's policy lets no request read it.
+    const icon = await js(`new Promise((done) => { const l = document.querySelector('link[rel="icon"]');
+      if (!l) { done("no icon"); return; }
+      const img = new Image();
+      img.onload = () => done(l.type + " " + img.naturalWidth + "x" + img.naturalHeight);
+      img.onerror = () => done("unreadable");
+      img.src = l.href; })`);
+    check(/^image\/svg\+xml [1-9]\d*x[1-9]\d*$/.test(icon), "the page names ksmd's icon as its own", icon);
     for (const [name, run] of Object.entries(sections)) {
       verdict.part = name;
       try {
@@ -827,7 +837,7 @@ try {
       }
     }
   }
-  await served(browser, pageFile, path.join(work, "served"), kssrv, builder);
+  await served(browser, pageFile, path.join(work, "served"), serverExe, builder);
   // The page's policy (`page.html`) is strict enough to hold off a crafted document
   // (`hostile.mjs`), and loose enough for every section's own work, opened from a file or served.
   verdict.part = "policy";

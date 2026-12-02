@@ -1,5 +1,5 @@
 //< The URL that opens a document, the page handing it to a browser, and the running-server note
-import "kslocal/window"
+import "kssrv/window"
 import "std/chars"
 import "std/ds" { List }
 import "std/fs"

@@ -154,6 +154,19 @@ A model that thinks first (Qwen3.5) shows its thinking after `thinking:`. Neithe
 
 **The launcher starts `llama-server` where it is on PATH, otherwise `chat_server`.** Where neither is there, it stops and names the command that builds `chat_server`, `make chat-server NATIVE=1`.
 
+**The page is served by ksagent's own server**, `out/ksagent_server.exe`, which the launcher starts beside itself. It is kssrv's local server, on this machine alone, and links no OpenSSL. To start it by hand:
+
+```sh
+ksagent_server <port> <folder> --page=out/ksagent/chat.html [--idle=<seconds>]
+```
+
+| Option | What it does |
+| :-- | :-- |
+| `--page=<file>` | The chat page, returned for `/`. It is required, since the URL the server prints carries the token |
+| `--idle=<seconds>` | Stops the server once no page has held it, and nothing has been asked, for that long: 1 to 604800. Absent, it stays up |
+
+Its other rules are the local server's ([`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md)).
+
 ### On the page
 
 * **Stop** stops the answer within about 2 seconds. The page then marks it stopped; any text written so far stays, marked as not whole and not checked.

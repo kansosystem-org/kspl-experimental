@@ -3,8 +3,8 @@
 //< It reads the lines that ksplc prints to the log when self-hosting: "Compile time", "System Peak
 //< Memory", "AST Arena headroom", "AST Node bytes" and "AST Kids bytes". It also reads the
 //< instructions Cachegrind counted: ksplc translating `perf_work.kspl` here, the program built from
-//< it, kssrv answering `kssrv/tests/workload.kspl`, and the language server's worker answering the
-//< session of `perf_lsp.kspl` here. All are compared against `perf_baseline.json` here.
+//< it, kssrv answering `lib/kssrv/tests/workload.kspl`, and the language server's worker answering
+//< the session of `perf_lsp.kspl` here. All are compared against `perf_baseline.json` here.
 //< Caution: **The peak memory, the two exact type sizes and the four counts decide. Do not remove
 //< any.** The peak covers **everything coarsely**, in steps of one chunk. The sizes of the tree's
 //< two types hold the node to the byte, and a node that grows can hide under the peak's 30% slack.
@@ -101,7 +101,7 @@ priv struct Baseline //< holds cold, warm and the counted work together
     cold: Metrics
     warm: Metrics
     work: Work
-    serve_ir: I64 //< kssrv answering `kssrv/tests/workload.kspl`'s requests, start to stop
+    serve_ir: I64 //< kssrv answering `lib/kssrv/tests/workload.kspl`'s requests, start to stop
         //< **Kept apart from `Work`**: it counts another program on another input. The workload
         //< program reaches neither the server's reading of requests nor its file serving.
     lsp_ir: I64 //< the language server's worker answering `tests/checkers/perf_lsp.kspl`'s session
@@ -408,7 +408,7 @@ fn main(): I32 //<
     p.str_required("--run-count", run_log@, "Cachegrind's log of the program built from it")
     $serve_log: U8[] = ""
     p.str_required("--serve-count", serve_log@,
-        "Cachegrind's log of kssrv answering kssrv/tests/workload.kspl")
+        "Cachegrind's log of kssrv answering lib/kssrv/tests/workload.kspl")
     $lsp_log: U8[] = ""
     p.str_required("--lsp-count", lsp_log@,
         "Cachegrind's log of the language server's worker answering tests/checkers/perf_lsp.kspl")

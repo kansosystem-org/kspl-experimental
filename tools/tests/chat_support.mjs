@@ -87,7 +87,7 @@ export function place(launcher, work) {
   const from = path.dirname(launcher);
   const bin = path.join(work, "bin");
   fs.mkdirSync(path.join(bin, "ksagent"), { recursive: true });
-  for (const f of ["ksagent_chat.exe", "kssrv.exe", "ksagent.exe", path.join("ksagent", "chat.html")]) {
+  for (const f of ["ksagent_chat.exe", "ksagent_server.exe", "ksagent.exe", path.join("ksagent", "chat.html")]) {
     fs.copyFileSync(path.join(from, f), path.join(bin, f));
     if (f.endsWith(".exe")) fs.chmodSync(path.join(bin, f), 0o755);
   }

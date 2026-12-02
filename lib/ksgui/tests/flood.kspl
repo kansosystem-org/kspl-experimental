@@ -1,0 +1,169 @@
+//< A window that makes as much as it is asked for: lines, rows, pictures and blinking lamps
+//< **It is a fixture, not an example.** The browser gate uses it with small numbers, to reach
+//< what the valve bench does not: a log past its bound, a full log sent in pieces, a table
+//< rebuilt, and text that looks like markup. `make measure-ksgui` uses it with large numbers and
+//< prints what they cost (`tools/tests/ksgui_measure.mjs`).
+import "ksgui/gui" + { Label, Spin_box, Timer, Window }
+import "ksgui/image" { Image }
+import "ksgui/log" { Log }
+import "ksgui/table" { Table }
+import "ksgui/toggle" { Toggle }
+import "std/str" { Str }
+import "std/strfmt" as _strfmt
+
+priv const FLOW_MS: I64 = 50 //< how often a flow adds lines, and the picture moves [ms]
+priv const FLOW_TICKS: Sz = 200 //< how many times a flow adds lines: ten seconds
+priv const BLINK_MS: I64 = 100 //< half of a lamp's period [ms]
+priv const LAMPS: Sz = 8 //< how many rows blink their lamp
+priv const WIDTH: Sz = 128 //< the picture's size [pixels]
+priv const HEIGHT: Sz = 64
+priv const HOSTILE: U8[] = "<img src=x onerror=\"window.pwned=1\"><b>not bold</b> & \"quoted\"" //<
+    //< a text that would run a script, were the page to read it as markup
+
+priv struct Flood //< the window's parts and counters
+    lines: Spin_box
+    kept: Spin_box
+    rows: Spin_box
+    said: Label
+    grid: Table
+    traffic: Log
+    picture: Image
+    flow: Timer
+    blink: Timer
+    move: Timer
+    made: Sz //< how many lines were appended so far
+    left: Sz //< how many ticks of the flow are left
+    touched: Sz
+    phase: Sz
+
+impl Flood
+    priv fn add_lines(r: Self$@, count: Sz) //< appends that many numbered lines
+        defer $text: = Str()
+        for _k in Range.asc(count)
+            text.clear()
+            text.s("line \{r.made\}: the quick brown fox jumps over the lazy dog 0123456789")
+            if r.made == 0
+                text.clear()
+                text.s(HOSTILE)
+            r.traffic.append(text.slice())
+            r.made += 1
+
+    priv fn fill(r: Self$@) //< starts the log over, and appends every line at once
+        r.traffic.clear()
+        r.traffic.set_kept(Sz::r.kept.value())
+        r.made = 0
+        r.add_lines(Sz::r.lines.value())
+        r.say("filled")
+
+    priv fn add_more(r: Self$@) //< appends every line at once, after those the log holds
+        r.add_lines(Sz::r.lines.value())
+        r.say("added")
+
+    priv fn start_flow(r: Self$@) //< appends the lines over ten seconds, a twentieth each second
+        r.traffic.set_kept(Sz::r.kept.value())
+        r.left = FLOW_TICKS
+        r.flow.start()
+        r.say("flowing")
+
+    priv fn flow_on(r: Self$@) //< one tick of the flow
+        r.add_lines(Sz::r.lines.value() / FLOW_TICKS)
+        r.left -= 1
+        if r.left == 0
+            r.flow.stop()
+            r.say("flowed")
+
+    priv fn say(r: Self@, what: U8[]) //< shows what was done last, with the count of lines made
+        defer $text: = Str()
+        r.said.set_text(text.s(what).s(" \{r.made\}").slice())
+
+    priv fn build_rows(r: Self@) //< makes the table anew, with as many rows as asked
+        r.grid.clear()
+        defer $text: = Str()
+        for n in Range.asc(Sz::r.rows.value())
+            row: = r.grid.add_row()
+            text.clear()
+            r.grid.set_text(row, 0, text.s("row \{n\}").slice())
+            r.grid.set_dropdown(row, 1, U8[][]::{ "Auto", "Manual", "Locked" })
+            r.grid.set_text(row, 2, "○")
+            r.grid.set_tint(row, 2, .muted)
+            r.grid.set_button(row, 3, "Open")
+        if r.grid.rows() > 0
+            r.grid.set_text(0, 0, HOSTILE)
+        r.say("built")
+
+    priv fn touch(r: Self$@) //< changes one cell in the middle of the table
+        if r.grid.rows() == 0
+            return
+        r.touched += 1
+        defer $text: = Str()
+        r.grid
+            .set_text(r.grid.rows() / 2, 0, text.s("touched \{r.touched\}").slice())
+
+    priv fn blink_on(r: Self$@) //< one tick of the lamps: the first rows change their lamp
+        r.phase += 1
+        for row in Range.asc(LAMPS if r.grid.rows() > LAMPS else r.grid.rows())
+            r.grid.set_text(row, 2, "●" if r.phase % 2 == 0 else "○")
+            r.grid.set_tint(row, 2, .red if r.phase % 2 == 0 else .muted)
+
+    priv fn move_on(r: Self$@) //< one tick of the picture: a bar one step further to the right
+        r.phase += 1
+        $pixels: U8[WIDTH / 8*HEIGHT] = ::{}
+        at: = r.phase % WIDTH
+        for y in Range.asc(HEIGHT)
+            pixels[y * (WIDTH / 8) + at / 8] = 0x80U8 >> U8::(at % 8)
+            pixels[y * (WIDTH / 8) + (y * 2) % (WIDTH / 8)] |= U8::(r.phase & 0xff)
+        r.picture.set_pixels(U8[]::pixels)
+
+fn main(): Void!gui.Run_error
+    defer win: = Window("Flood")
+    body: = win.body()
+    top: = body.row()
+    lines: = top.spin_box("Lines", 0I64, 1000000I64)
+    kept: = top.spin_box("Kept", 1I64, 1000000I64)
+    fill: = top.button("Fill")
+    more: = top.button("More")
+    flow: = top.button("Flow")
+    said: = top.label("idle").named("said")
+    second: = body.row()
+    rows: = second.spin_box("Rows", 0I64, 5000I64)
+    build: = second.button("Build")
+    touch: = second.button("Touch")
+    blink: = second.toggle("Blink")
+    animate: = second.toggle("Animate")
+    filter: = second.line_edit("Filter")
+    middle: = body.row().stretch()
+    picture: = middle.image("Picture", WIDTH, HEIGHT, .mono, 2)
+    grid: = middle.table("Grid", U8[][]::{ "Name", "Mode", "Lamp", "Action" }).stretch()
+    traffic: = body.log("Lines shown").stretch()
+    lines.set_value(3000I64)
+    kept.set_value(1000I64)
+    rows.set_value(20I64)
+    $flood: = Flood::{ .lines = lines, .kept = kept, .rows = rows, .said = said, .grid = grid,
+        .traffic = traffic, .picture = picture, .made = 0, .left = 0, .touched = 0, .phase = 0 }
+    flood.flow = win.timer(FLOW_MS, flood@, fn(state) { state.flow_on() })
+    flood.blink = win.timer(BLINK_MS, flood@, fn(state) { state.blink_on() })
+    flood.move = win.timer(FLOW_MS, flood@, fn(state) { state.move_on() })
+    flood.flow.stop()
+    flood.blink.stop()
+    flood.move.stop()
+    fill.on_click(flood@, fn(state) { state.fill() })
+    more.on_click(flood@, fn(state) { state.add_more() })
+    flow.on_click(flood@, fn(state) { state.start_flow() })
+    build.on_click(flood@, fn(state) { state.build_rows() })
+    touch.on_click(flood@, fn(state) { state.touch() })
+    blink.on_change(flood@, fn(state, on) {
+        if on {
+            state.blink.start();
+        } else {
+            state.blink.stop();
+        }
+    })
+    filter.on_change(flood@, fn(state, text) { state.traffic.set_filter(text) })
+    animate.on_change(flood@, fn(state, on) {
+        if on {
+            state.move.start();
+        } else {
+            state.move.stop();
+        }
+    })
+    win.run()!

@@ -647,15 +647,21 @@ export function tables({ page, media, js, settle, press, type, select, click, me
         await js(`document.querySelector('#doc .${kind} .block-remove').scrollIntoView({ block: 'center' })`);
         await click(`#doc .${kind} .block-remove`);
       };
+      // A picture is removed by Picture, Remove, once a press has chosen it.
+      const picture = (kind) => async () => {
+        await js(`document.querySelector('#doc .${kind}').scrollIntoView({ block: 'center' })`);
+        await click(`#doc .${kind}`);
+        await menu("pic-remove");
+      };
       await removes("a divider's Remove", `${H}${filler}\n\n---\n\nAfter\n`, button("divider"),
         "[0,60,0,0]", `${H}${filler}\n\nXAfter\n`);
-      await removes("an image's Remove", `${H}${filler}\n\n:::image src="a.png" alt="A"\n:::\n\nAfter\n`,
-        button("figure"), "[0,60,0,0]", `${H}${filler}\n\nXAfter\n`);
-      await removes("an include's Remove", `${H}${filler}\n\n:::include path="b.ksmd"\n:::\n\nAfter\n`,
-        button("include"), "[0,60,0,0]", `${H}${filler}\n\nXAfter\n`);
-      await removes("a chart's Remove",
+      await removes("an image's Picture, Remove", `${H}${filler}\n\n:::image src="a.png" alt="A"\n:::\n\nAfter\n`,
+        picture("figure"), "[0,60,0,0]", `${H}${filler}\n\nXAfter\n`);
+      await removes("an include's Picture, Remove", `${H}${filler}\n\n:::include path="b.ksmd"\n:::\n\nAfter\n`,
+        picture("include"), "[0,60,0,0]", `${H}${filler}\n\nXAfter\n`);
+      await removes("a chart's Picture, Remove",
         `${H}${filler}\n\n${table}\n:::chart table="t" kind="bar" labels="a" values="a"\n:::\n\nAfter\n`,
-        button("chart"), "[0,61,0,0]", `${H}${filler}\n\n${table}\nXAfter\n`);
+        picture("chart"), "[0,61,0,0]", `${H}${filler}\n\n${table}\nXAfter\n`);
     },
     // An arrow key past a table's last or first row leaves it for the text beside it, in sight: the
     // window does not jump to the document's top, with the contents open or shut.
@@ -788,7 +794,8 @@ export function tables({ page, media, js, settle, press, type, select, click, me
       check(await js("document.querySelectorAll('#doc .chart circle').length") === 5,
         "a cell without a number leaves a gap", String(await js("document.querySelectorAll('#doc .chart circle').length")));
       await load(`${H}${plan}\n:::chart table="plan" kind="bar" labels="item" values="hours"\n:::\n`);
-      await click("#doc .chart .chart-edit");
+      await click("#doc .chart");
+      await menu("pic-chart");
       await js(`(() => {
         const p = document.querySelector('.chart-panel');
         p.querySelector('.chart-kind').value = 'line';
@@ -806,7 +813,8 @@ export function tables({ page, media, js, settle, press, type, select, click, me
       // and the first row of its name, which the saved chart finds.
       await load(`${H}:::table name="plan"\n| "item" | "Oct" |\n| "plan" | 2 |\n| "done" | 1 |\n| =A2 | 3 |\n` +
         '| "plan" | 4 |\n| "a,b" | 5 |\n:::\n\n:::chart table="plan" kind="bar" labels="item" values="Oct"\n:::\n');
-      await click("#doc .chart .chart-edit");
+      await click("#doc .chart");
+      await menu("pic-chart");
       const offered = await js(`(() => {
         const by = document.querySelector('.chart-panel .chart-by');
         by.value = 'rows';
@@ -815,15 +823,6 @@ export function tables({ page, media, js, settle, press, type, select, click, me
       })()`);
       check(offered === "plan|done", "the panel offers only the rows a chart by rows can name", offered);
       await press("Escape");
-      // Enter and Space on a focused Edit button open the panel, as a press does.
-      for (const key of ["Enter", " "]) {
-        await js("document.querySelector('#doc .chart .chart-edit').focus()");
-        await press(key);
-        check(await js("!!document.querySelector('.chart-panel') && !document.querySelector('.chart-panel').hidden " +
-          "&& document.activeElement.classList.contains('chart-kind')"),
-        `${key === " " ? "Space" : key} on a chart's Edit button opens its panel`);
-        await press("Escape");
-      }
     },
 
     // A chart's marks reach past its largest and its least value, so no bar or point is cut off

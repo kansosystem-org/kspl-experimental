@@ -70,6 +70,8 @@ impl Msg
             switch change
             case .text(value)
                 disown(value)
+            case .name(_serial, text)
+                disown(text)
             default
                 return
         default
@@ -100,6 +102,8 @@ impl Hub
         switch event.change
         case .text(value)
             change = .text(own(value))
+        case .name(serial, text)
+            change = .name(serial, own(text))
         default
             change = event.change
         r.inbox.send(.event(event.page, event.id, change)) catch refused

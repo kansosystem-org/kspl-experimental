@@ -131,13 +131,6 @@ function ksmdChart(ks) {
     const el = ks.el("figure", "b chart");
     el.contentEditable = "false";
     el.chart = b;
-    const bar = ks.el("div", "chart-buttons");
-    // A chart of an included file is edited in that file's own tab, so it has no Edit here.
-    if (!b.included) {
-      bar.appendChild(ks.button("Edit", "chart-edit", "Choose the kind of chart, its labels, the columns drawn and its title"));
-    }
-    bar.appendChild(ks.view.removeButton("Remove this chart; its table stays"));
-    el.appendChild(bar);
     if (b.title) {
       const cap = document.createElement("figcaption");
       cap.textContent = b.title;
@@ -243,24 +236,9 @@ function ksmdChart(ks) {
     kind.focus();
   }
 
-  // The panel opens on the press, not on the click: the press closes an open cell, which can
-  // draw the chart again, and the release would then land on another element. Enter and Space
-  // give a click with no press (`detail` 0), which opens it too.
-  function edit(e) {
-    const b = e.target.closest && e.target.closest(".chart-edit");
-    if (!b || b.closest(".include .inside") || e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    // **The place is read before the open cell closes**: its value can draw the chart again, and
-    // the button pressed then stands in no document.
-    const block = ks.view.blocks().indexOf(b.closest(".b"));
-    ks.table.take();
-    ask(block);
-  }
-  ks.root.addEventListener("mousedown", edit, true);
-  ks.root.addEventListener("click", (e) => {
-    if (e.detail === 0) edit(e);
-  });
+  // Picture ▸ Edit chart… opens the panel. The command took an open cell first, which can draw
+  // the chart again, so the panel is asked of the chart's place, not of an element.
+  const edit = (block) => ask(block);
 
-  ks.chart = { render };
+  ks.chart = { render, edit };
 }

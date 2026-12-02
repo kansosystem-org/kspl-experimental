@@ -9,7 +9,8 @@
 // and Right move along its names, and Down, Enter or Space open one (WAI-ARIA's menu bar).
 // The menu bar holds every command, each with its icon (`MENUS` in `commands.js`). The table's
 // commands stand in its Table menu and in the right-click menu alike, from one list,
-// `TABLE_GROUPS`; the right-click menu holds Cut, Copy, Paste and Paste values above them.
+// `TABLE_GROUPS`; the right-click menu holds Cut, Copy, Paste and Paste values above them. A
+// picture's right-click menu holds the Picture menu's commands (`PICTURE_ITEMS`; `picture.js`).
 // Shift+F10 or the menu key opens the right-click menu from a cell. A command's
 // key, which its item shows, runs it from a cell through the same list. A right-click on an item
 // offers to add it to the quick access bar, or to take it off (`quick.js`).
@@ -148,12 +149,24 @@ function ksmdMenus(ks) {
 
   const context = ks.el("div", "menu context");
   context.setAttribute("role", "menu");
-  context.setAttribute("aria-label", "Table");
   context.hidden = true;
   // Cut, Copy, Copy formula, Paste and Paste values stand first, as in Excel's cell menu; the two
   // copies share a row, and so do the two pastes, so the menu still fits a laptop's screen. Flyouts side by side share one line above and
-  // below them, as one group of names.
-  fill(context, ["cut", { row: ["copy", "copy-formula"] }, { row: ["paste", "paste-values"] }, "-", ...MENUS.find(([name]) => name === "Table")[1]]);
+  // below them, as one group of names. A picture's menu is the Picture menu's commands alone.
+  const CONTEXTS = {
+    table: ["Table", ["cut", { row: ["copy", "copy-formula"] }, { row: ["paste", "paste-values"] }, "-",
+      ...MENUS.find(([name]) => name === "Table")[1]]],
+    picture: ["Picture", PICTURE_ITEMS],
+  };
+  let contextOf = null; // which of `CONTEXTS` the right-click menu holds now
+  function fillContext(which) {
+    if (contextOf === which) return;
+    contextOf = which;
+    context.textContent = "";
+    context.setAttribute("aria-label", CONTEXTS[which][0]);
+    fill(context, CONTEXTS[which][1]);
+  }
+  fillContext("table");
   document.body.appendChild(context);
 
   // The open top menu's name, or null; and where the focus was before a menu took it.
@@ -227,9 +240,10 @@ function ksmdMenus(ks) {
     openName = null;
   }
 
-  // Opens the right-click menu at a point on the page.
-  function openContext(x, y) {
+  // Opens the right-click menu at a point on the page: the table's, or with "picture" a picture's.
+  function openContext(x, y, which = "table") {
     shut(false);
+    fillContext(which);
     remember();
     ks.enableTable();
     context.hidden = false;
@@ -244,6 +258,8 @@ function ksmdMenus(ks) {
     closeFlyouts(context, null);
     context.scrollTop = 0;
     context.hidden = true;
+    // Closed, it holds the table's commands again, as a check of the page finds them there.
+    fillContext("table");
     // An open cell the menu's command took is gone, and the chosen cell takes the keys again.
     if (restore) ks.focusBack(back);
     back = null;

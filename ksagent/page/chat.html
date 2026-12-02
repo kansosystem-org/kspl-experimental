@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  ksagent's chat page, served by a local server (`kssrv --local --page=<the built file>`). The
+  ksagent's chat page, served by ksagent's server (`ksagent_server --page=<the built file>`). The
   build puts its look (`chat.css`), the Markdown reader (`markdown.js`) and kssrv's client inside
-  it (`kssrv/page/bundle.kspl`), so it is served as one file.
+  it (`lib/kssrv/page/bundle.kspl`), so it is served as one file.
   It asks by appending to <name>.ask.jsonl, and shows <name>.chat.jsonl and <name>.live.json,
   which only ksagent writes. The reasons are "The chat page" in ksagent/docs/DESIGN-agent.md.
   Caution: **Never hand the model's text to innerHTML.** The Markdown reader builds a tree of

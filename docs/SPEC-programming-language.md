@@ -975,7 +975,7 @@ The initialization rules differ with where a variable is declared:
 **Without an initializer, a top-level (global) variable is zero-initialized** at program start, as in C's BSS section. An initializer must have a value fixed at compile time, for a `const` and a `$` variable alike. Each part of an initializer is one of the following:
 
 * **A number the compiler computes**: an integer, `Bool`, character, scalar enum or floating-point part, folded by the rules in [6.8](#68-integer-arithmetic-folding-overflow-division-shifts). It may use every operator its operands take, a conditional, a cast, `sizeof`, `offsetof` and another `const`'s name.
-* **A shape kept as written**: a compound literal (`::{ … }`), a string, `null`, a function, or an anonymous function without captures. A tagged union's variant, a trait value and another `const` of such a shape count too.
+* **A shape kept as written**: a compound literal (`::{ … }`), a string, `null`, a function, or an anonymous function without captures. A tagged union's variant, a trait value, an `embed`'s name and another `const` of such a shape count too.
 * **A fixed address**: `g@` of a global `g`, or of a field or a constant index inside one (`g.a[2]@`). A slice over such an array (`T[]::table`) or over an array literal (`T[]::{ … }`) counts too. So does a pointer cast of an address, or of an integer on a declaration marked `#raw_address` (`U32@::0x4000_0000`; [6.4](#64-type-conversion--and-implicit-casts)).
 * **A conditional whose condition folds**, standing for the branch it picks.
 

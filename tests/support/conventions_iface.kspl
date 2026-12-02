@@ -170,14 +170,20 @@ priv fn check_cli_all(arena: Arena$@) //< checks every program's command line, k
     impl_cli: =
         check_cli("ksplc", SPEC_TOOLS, U8[][]::{ KSPLC_CLI }, U8[][]::{ "ksplc " },
         U8[][]::KSPLC_UNDOCUMENTED_OK, arena)
-    check_cli("kssrv", "kssrv/README.md", U8[][]::{ "kssrv/main.kspl" },
-        U8[][]::{ "kssrv.exe ", "kssrv " }, U8[][]::{}, arena)
+    check_cli("serve_folder", "lib/kssrv/README.md",
+        U8[][]::{ "lib/kssrv/examples/serve_folder/main.kspl", "lib/kssrv/server.kspl" },
+        U8[][]::{ "serve_folder.exe ", "serve_folder " }, U8[][]::{}, arena)
+    check_cli("ksmd_server", "ksmd/docs/SPEC-server.md",
+        U8[][]::{ "ksmd/port/server.kspl", "lib/kssrv/server.kspl" },
+        U8[][]::{ "ksmd_server.exe ", "ksmd_server " }, U8[][]::{}, arena)
     check_cli("ksmd", "ksmd/docs/SPEC-commands.md",
         U8[][]::{ "tools/ksmd.kspl", "tools/opener.kspl" }, U8[][]::{ "ksmd.exe ", "ksmd " },
         U8[][]::{}, arena)
     check_cli("ksagent", "ksagent/docs/SPEC-commands.md",
-        U8[][]::{ "ksagent/main.kspl", "tools/ksagent_chat.kspl", "tools/opener.kspl" },
-        U8[][]::{ "ksagent.exe ", "ksagent ", "ksagent_chat.exe " }, U8[][]::{}, arena)
+        U8[][]::{ "ksagent/main.kspl", "tools/ksagent_chat.kspl", "tools/opener.kspl",
+        "ksagent/server.kspl", "lib/kssrv/server.kspl" },
+        U8[][]::{ "ksagent.exe ", "ksagent ", "ksagent_chat.exe ", "ksagent_server.exe ",
+        "ksagent_server " }, U8[][]::{}, arena)
 
     // The above checks only the specifications. **An entry point written in a design document
     // must be usable too** (Principle 5 turned round). Only `ksplc/*.md` is checked; other folders
@@ -207,10 +213,10 @@ priv fn collect_command_options( //<
     //< **Every option on the line counts**, not only the one right after the name, so a service
     //< unit's `ExecStart=` or a sample command cannot name an option the program lacks. **The
     //< name must start the command**: at the line's start, after a `/` or after a backquote. Met
-    //< as an argument (`install -o kssrv`), it starts nothing. The line ends at a comment, a
+    //< as an argument (`install -o ksmd`), it starts nothing. The line ends at a comment, a
     //< backquote, a pipe, a `;`, a `&` or a bracket: past one, the words are another program's.
     spec: U8[],
-    names: U8[][], //< how the spec writes the program before an argument (`kssrv `)
+    names: U8[][], //< how the spec writes the program before an argument (`ksmd `)
     written: List<|U8[]|>$@, //< where each option found is added
     arena: Arena$@,
 )

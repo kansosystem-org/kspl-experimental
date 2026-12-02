@@ -3,7 +3,8 @@
 # browser checks want more, named above each.
 #   make test [KSPLC=/path/to/ksplc]  # the model, reader, writer, editing and calculation tests
 #   make web [KSSRV_PAGE=<folder>]    # the editing page, out/web/ksmd.html, and its wasm;
-#                                     # it takes kssrv's page folder, ../kssrv/page by default
+#                                     # it takes kssrv's page folder, ../lib/kssrv/page by default
+#   make server                       # ksmd's server, out/ksmd_server.exe
 #   make test-browser                 # the page in a headless Chromium, driven by real input
 #   make test-fuzz                    # the reader fed broken documents, on a fixed seed
 #   make measure                      # the time to open, edit and save a typical and a large document
@@ -24,13 +25,23 @@ FUZZ_ARGS ?=
 # 1 fails a reader built without the address sanitizer (Linux CI holds its runtime); else a SKIP.
 KANSO_REQUIRE_ASAN ?=
 
-.PHONY: test test-fuzz functions web web-tools test-browser measure browser-path browser-verdict
+.PHONY: test test-fuzz functions web web-tools server test-browser measure browser-path \
+	browser-verdict
 
 # **The function table is checked first**: a signature changed in `calc/functions.kspl` without
 # `make ksmd-functions` would otherwise show only as a formula reading its arguments wrongly.
-test:
+# **Then ksmd's server, started for real**: the endpoints of a page's own functions
+# (`tests/server_main.kspl`). Caution: **Empty its workshop first**: `rm -rf` follows no link.
+test: server
 	"$(KSPLC)" run port/table_writer.kspl "$(KSPLC)" check "$(OUT)/functions"
 	"$(KSPLC)" run tests/main.kspl
+	rm -rf "$(OUT)/server-test"
+	"$(KSPLC)" run tests/server_main.kspl "$(OUT)/ksmd_server.exe" "$(OUT)/server-test"
+
+# ksmd's server: kssrv's local server and the endpoints of a page's own functions. It links no
+# OpenSSL. ksplc compiles and links it, optimised by default, with the C compiler `CC` names.
+server:
+	"$(KSPLC)" port/server.kspl "$(OUT)/ksmd_server.exe"
 
 # The reader fed broken documents, on a fixed seed (`tests/fuzz_main.kspl`); `FUZZ_ARGS` hands it
 # `--trials=N` and `--seed=N` as they stand.
@@ -53,7 +64,7 @@ functions:
 WEB_SRC := port/web
 # kssrv's page folder: the local server's client, which the page holds, and the bundling step.
 # **The page alone reaches outside this folder**; `make test` does not build it.
-KSSRV_PAGE ?= ../kssrv/page
+KSSRV_PAGE ?= ../lib/kssrv/page
 WASM_BUILTINS := $(shell clang --target=wasm32-wasi -rtlib=compiler-rt -print-libgcc-file-name 2>/dev/null)
 
 # Whether the tools the page needs are installed. `make install` at the root asks this before it
@@ -81,7 +92,7 @@ BRIDGE := $(OUT)/gen/ksmd_bridge
 KSPLC_FILE := $(or $(if $(word 2,$(KSPLC)),,$(wildcard $(KSPLC))),FORCE)
 
 web: web-tools $(WEB_PAGE)
-	@printf 'OUTPUT: %s (one file: open it in a browser, or serve it with kssrv --page)\n' \
+	@printf 'OUTPUT: %s (one file: open it in a browser, or serve it with ksmd_server --page)\n' \
 		"$(WEB_PAGE)"
 
 $(WEB_WASM): $(KSPLC_FILE) $(WEB_SRC)/bridge.kspl $(WEB_SRC)/imports.txt \
@@ -97,10 +108,11 @@ $(WEB_WASM): $(KSPLC_FILE) $(WEB_SRC)/bridge.kspl $(WEB_SRC)/imports.txt \
 # The page is one file: `page.html` names the style and scripts that go inside it, from its folder
 # and from kssrv's, which holds the local server's client and the step that bundles a page.
 $(WEB_PAGE): $(WEB_WASM) $(KSPLC_FILE) $(KSSRV_PAGE)/bundle.kspl $(KSSRV_PAGE)/client.js \
-		$(wildcard $(WEB_SRC)/*.html $(WEB_SRC)/*.js $(WEB_SRC)/*.css)
+		$(wildcard $(WEB_SRC)/*.html $(WEB_SRC)/*.js $(WEB_SRC)/*.css) port/desktop/ksmd.svg
 	@echo "# BUNDLING the ksmd page into one file"
 	"$(KSPLC)" run "$(KSSRV_PAGE)/bundle.kspl" $(WEB_SRC)/page.html "$(WEB_PAGE)" \
-		--from="$(KSSRV_PAGE)" --base64=KSMD_WASM_BASE64="$(WEB_WASM)"
+		--from="$(KSSRV_PAGE)" --base64=KSMD_WASM_BASE64="$(WEB_WASM)" \
+		--base64=KSMD_ICON_BASE64="port/desktop/ksmd.svg"
 
 FORCE:
 
@@ -136,9 +148,9 @@ browser-path:
 # (`REQUIRE_SWITCHES` in the root's `mk/test.mk`), and in CI's Windows job, whose runner holds
 # Chrome (`.github/workflows/ci.yml`); here it is off unless given.
 KSMD_REQUIRE_BROWSER ?=
-# The local server that serves the page to the checks that open and save files. It is another
-# package, so it is passed in; from the root, `make test-ksmd-browser` builds it and passes it.
-KSSRV ?=
+# ksmd's server, which serves the page to the checks that open and save files (`make server`
+# builds it). It is passed in; from the root, `make test-ksmd-browser` builds it and passes it.
+SERVER ?=
 
 # What a gate that drives a page does without a browser: nothing where one is found; otherwise it
 # fails where `KSMD_REQUIRE_BROWSER` is 1, and prints a SKIP line where it is not. One recipe for
@@ -153,15 +165,15 @@ browser-verdict:
 
 test-browser: web browser-verdict
 	@echo "# CHECKING the ksmd page in a browser"
-	$(if $(KSMD_BROWSER),node tests/browser/main.mjs "$(KSMD_BROWSER)" "$(WEB_PAGE)" "$(OUT)/browser" $(if $(KSSRV),"$(KSSRV)" $(if $(BUILDER),"$(BUILDER)")))
+	$(if $(KSMD_BROWSER),node tests/browser/main.mjs "$(KSMD_BROWSER)" "$(WEB_PAGE)" "$(OUT)/browser" $(if $(SERVER),"$(SERVER)" $(if $(BUILDER),"$(BUILDER)")))
 
 # ==========================================
 # What a document costs
 # ==========================================
 # The model's own times, then the page's in a headless Chromium: opened from a file, and served by
-# `KSSRV` where it is given. It prints times and checks nothing, so no gate runs it.
+# `SERVER` where it is given. It prints times and checks nothing, so no gate runs it.
 measure: web
 	@test -n "$(KSMD_BROWSER)" || { echo "no browser found: the page is not measured"; exit 1; }
 	"$(KSPLC)" run tests/measure.kspl "$(OUT)/measure"
 	node tests/browser/measure.mjs "$(KSMD_BROWSER)" "$(WEB_PAGE)" "$(OUT)/measure-browser" \
-		"$(OUT)/measure" $(if $(KSSRV),"$(KSSRV)")
+		"$(OUT)/measure" $(if $(SERVER),"$(SERVER)")
