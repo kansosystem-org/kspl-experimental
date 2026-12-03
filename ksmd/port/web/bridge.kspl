@@ -21,7 +21,7 @@ import "ksmd/edit/history" { Change }
 import "ksmd/edit/region" { Place, Spot, paragraph_style }
 import "ksmd/edit/styled" { Mark }
 import "ksmd/files/fetched" { Fetched, Held }
-import "ksmd/files/files" { Refusal, resolve_text }
+import "ksmd/files/files" { Refusal, moved_path, resolve_text }
 import "ksmd/files/image" { measure }
 import "ksmd/model/model" { Settings }
 import "ksmd/port/web/bridge_own" { own_functions } // a person's own functions, and their actions
@@ -34,7 +34,6 @@ import "ksmd/syntax/markdown"
 import "ksmd/syntax/reader"
 import "ksmd/syntax/settings" { fault_of, is_empty }
 import "ksmd/syntax/writer"
-import "std/chars"
 import "std/ds" { List }
 import "std/json"
 import "std/mem" + { Arena }
@@ -219,6 +218,29 @@ extern fn ksmd_web_select(ap: I32, ab: Sz, ai: Sz, ao: Sz, fp: I32, fb: Sz, fi: 
     //< item and an offset each
     ensure()
     ed.select(spot(ap, ab, ai, ao), spot(fp, fb, fi, fo))
+
+extern fn ksmd_web_later(ap: I32, ab: Sz, ai: Sz, ao: Sz, fp: I32, fb: Sz, fi: Sz, fo: Sz): I32 //<
+    //< 1 where the first spot stands after the second in the document, else 0. Spots are given
+    //< as `ksmd_web_select` takes them. **The page orders no spots itself**, so it orders them as
+    //< the editor does.
+    return 1 if editor.later(spot(ap, ab, ai, ao), spot(fp, fb, fi, fo)) else 0
+
+extern fn ksmd_web_path_from(len: Sz, folder_len: Sz): Sz //<
+    //< A path from the root as a source in a folder writes it, with `..` where it climbs
+    //< The folder's first `folder_len` bytes are written in, then the path. Both are from the
+    //< root, with no `/` at either end; the folder is empty for the root itself. **The page
+    //< writes no path itself**, so a clause it puts in names the file the editor would.
+    ensure()
+    both: = text_in(len)
+    if folder_len < 0 || folder_len > both.len
+        return 0
+    path: = both.sub_from(folder_len)
+    defer scratch: = Arena(4096)
+    written: = moved_path("", both.sub(0, folder_len), path, scratch) catch
+        return 0
+    out.clear()
+    out.s(written)
+    return out.slice().len
 
 extern fn ksmd_web_here(): Sz //<
     //< what stands at the selection, as `result` gives it in `here`; changes nothing

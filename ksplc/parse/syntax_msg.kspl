@@ -633,15 +633,56 @@ priv fn append_expected(msg: Str$@, expected: Expected, laid_out: Bool, in_laid_
         c: = expected.text[i]
         msg.c(' ' if c == '_' else c.to_lower())
 
-fn parse_error_at(src: U8[], pos: Sz): Sz //<
+fn parse_error_at(target_parser: kspeg.Target$@, src: U8[], pos: Sz): Sz //<
     //< Where the syntax error found at `pos` is reported
     //< That is `pos`, or **the opening quote of a string that runs to the end of the text**. The
-    //< parser fails only where the text runs out, far below the quote the writer left open.
+    //< parser fails only where the text runs out, far below the quote the writer left open. A
+    //< statement's missing `;` is reported where it goes (missing_stmt_end_at).
     at: = unclosed_string_at(src, pos)
     if at < 0
-        return pos
+        end: = missing_stmt_end_at(target_parser, src, pos)
+        return end if end >= 0 else pos
     interp: = interpolation_open_at(src, at, src.len)
     return interp if interp >= 0 else at
+
+priv fn missing_stmt_end_at(target_parser: kspeg.Target$@, src: U8[], pos: Sz): Sz //<
+    //< Where a statement in braces inside a bracket ends with no `;`, or -1
+    //< **Inside a bracket a line's end ends no statement** ("2.5 Blocks and statement ends" in
+    //< `../../docs/SPEC-programming-language.md`), so an anonymous function's body spread over
+    //< lines needs a `;` after each statement. The parse stops on the next line's first word,
+    //< below the mistake, so the `;` is named where it goes: after the last code before that line.
+    if pos >= src.len || !expects_stmt_end(target_parser)
+        return -1
+    here: = line_start(src, pos)
+    if pos != here + code_line(src, here).indent
+        return -1
+    brace: = innermost_open(src, pos)
+    if brace < 0 || src[brace] != '{' || !inside_bracket(src, brace)
+        return -1
+    $at: = here
+    for at > brace + 1
+        start: = line_start(src, at - 1)
+        l: = code_line(src, start)
+        if l.code.len > 0
+            end: = start + l.indent + l.code.len
+            return end if end > brace + 1 else -1
+        at = start
+    return -1
+
+priv fn expects_stmt_end(target_parser: kspeg.Target$@): Bool //< whether a `;` could come there
+    for i in Range.asc(target_parser.fail.expected_label_count)
+        e: = (target_parser.fail.expected_labels + i)$
+        if !e.is_rule && e.text.equals(";")
+            return true
+    return false
+
+priv fn inside_bracket(src: U8[], at: Sz): Bool //< whether a `(` or `[` is open around `at`
+    $o: = innermost_open(src, at)
+    for o >= 0
+        if src[o] != '{'
+            return true
+        o = innermost_open(src, o)
+    return false
 
 priv fn unclosed_string_at(src: U8[], pos: Sz): Sz //<
     //< Where a string still open at the end of the text opens, or -1
@@ -684,6 +725,12 @@ fn build_parse_error_msg(target_parser: kspeg.Target$@, src: U8[], pos: Sz, laid
                 its text. Close it where its text ends")
         return msg
     if append_leading_zero_msg(msg@, src, pos)
+        return msg
+    if missing_stmt_end_at(target_parser, src, pos) >= 0
+        msg
+            .s("expected ';' after this statement\n  Note: inside '(' and ')', the end of a line \
+                does not end a statement. In braces that span lines there, such as an anonymous \
+                function's body, end each statement with ';', the last one too.")
         return msg
     msg.s("expected ")
     in_laid_block: = laid_out && opened_by_layout(src, innermost_open(src, pos))

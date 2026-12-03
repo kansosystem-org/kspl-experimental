@@ -3,11 +3,18 @@
 //< Some read the frames as text, as a page's stream would get them; the others hold the page of
 //< `ksgui/testing`, which shows what those frames say.
 import "ksgui/gui" + { Label, Window }
+import "ksgui/place" as _place
 import "ksgui/testing" { Page }
+import "ksgui/tint" as _tint
+import "ksgui/toggle" as _toggle
+import "ksgui/wire"
 import "std/chars"
 import "std/ds"
+import "std/fs"
+import "std/io"
 import "std/mem" { Arena }
 import "std/str" { Str }
+import "std/sys"
 import "std/thread" { Thread }
 import "std/verdict"
 
@@ -197,13 +204,74 @@ fn test_a_change_reaches_its_handler_and_no_other_call_does() //<
     assert(page.text("Name").equals("from the program"), "and the page shows the text it set")
     verdict.pass("a handler runs for the person's change alone, with the new value.")
 
+fn test_a_part_set_to_what_it_shows_sends_nothing() //<
+    //< A text, a tint or a weight equal to the part's own sends nothing, so a selection stays
+    verdict.start("[ksgui/gui] a part set to what it already shows sends nothing...")
+    defer win: = Window("w")
+    body: = win.body()
+    status: = body.label("idle")
+    go: = body.button("Go")
+    hold: = body.toggle("Hold")
+    defer $out: = Str()
+    page: = win.hub_of().open_page()
+    sent(win, page, 0I64, out@)
+    status.set_text("idle")
+    status.set_tint(.plain)
+    status.set_strong(false)
+    go.set_text("Go")
+    hold.set_text("Hold")
+    assert(sent(win, page, 1I64, out@).len == 0, "the same text, tint and weight send nothing")
+    status.set_tint(.red)
+    status.set_tint(.red)
+    status.set_text("busy")
+    assert(sent(win, page, 2I64, out@).len > 0, "a new text or tint is sent")
+    status.set_text("busy")
+    status.set_tint(.red)
+    assert(sent(win, page, 3I64, out@).len == 0, "and once sent, setting it again sends nothing")
+    verdict.pass("a text, a tint or a weight set to what the part shows sends nothing.")
+
+fn test_a_text_the_window_builds_is_one_expression() //<
+    //< `Window.text` formats a text in the call that takes it; `Label.set_number` shows a number
+    verdict.start("[ksgui/gui] a text the window builds is one expression, and a label a number...")
+    defer win: = Window("w")
+    body: = win.body()
+    $counts: = Counts::{ .win = win, .clicks = 0, .ticks = 0,
+        .label = body.label("").named("said"), .last_text = Str(), .posted = 0 }
+    defer counts.last_text.free()
+    count: = body.label("").named("count")
+    body.button("Go").on_click(counts@, fn(state) {
+        state.clicks += 1;
+        state.label
+            .set_text(state.win.text().s("pressed \{state.clicks\} times").take());
+    })
+    // Two texts made in one turn: the second leaves the first as it was.
+    first: = win.text().s("row \{3\}").take()
+    second: = win.text().s("rows \{3 + 1\}").take()
+    assert(first.equals("row 3") && second.equals("rows 4"), "two texts of one turn stand apart")
+    count.set_number(-12)
+    defer $out: = Str()
+    page: = win.hub_of().open_page()
+    assert(sent(win, page, 0I64, out@).find_str("\"name\":\"count\",\"text\":\"-12\"").is_some(),
+        "a number shows in decimal")
+    count.set_number(-12)
+    assert(sent(win, page, 1I64, out@).len == 0, "the same number again sends nothing")
+    count.set_number(4000000000I64)
+    assert(sent(win, page, 2I64, out@).find_str("\"text\":\"4000000000\"").is_some(),
+        "a number past 32 bits shows whole")
+    defer $shown: = Page(win)
+    shown.click("Go")
+    shown.click("Go")
+    assert(shown.text("said").equals("pressed 2 times"),
+        "a handler sets a formatted text in one expression, turn after turn")
+    verdict.pass("Window.text formats a text where it is passed, and set_number shows a number.")
+
 priv struct Keys //< what a row of keys' one handler saw
     presses: Sz
     last: Sz
 
 fn test_a_row_of_keys_bold_labels_and_an_icon() //<
     //< One handler for a row of buttons, each with its number; a bold label; the window's icon
-    verdict.start("[ksgui/gui] a row of keys shares a handler; a label is bold; an icon is set...")
+    verdict.start("[ksgui/gui] a row of keys or toggles shares a handler; a bold label; an icon...")
     defer win: = Window("w")
     body: = win.body()
     $keys: = Keys::{ .presses = 0, .last = 0 }
@@ -215,6 +283,15 @@ fn test_a_row_of_keys_bold_labels_and_an_icon() //<
             state.presses += 1;
             state.last = key;
         })
+    $held: = Keys::{ .presses = 0, .last = 0 }
+    for k in Range.asc(3)
+        defer $text: = Str()
+        text.s("Hold \{k\}")
+        row.toggle(text.slice())
+            .on_change_with(held@, k, fn(state, key, pressed) {
+                state.presses += 1 if pressed else 0;
+                state.last = key;
+            })
     heading: = body.label("Ver.:")
     heading.set_strong(true)
     body.label("1.2")
@@ -224,6 +301,9 @@ fn test_a_row_of_keys_bold_labels_and_an_icon() //<
     page.click("Key 2")
     page.click("Key 0")
     assert(keys.presses == 2 && keys.last == 0, "each key gives the one handler its own number")
+    page.click("Hold 1")
+    assert(held.presses == 1 && held.last == 1 && page.pressed("Hold 1"),
+        "each toggle gives the one handler its own number, and its new state")
     assert(page.strong("Ver.:") && !page.strong("1.2"), "a bold label shows bold, and only it")
     heading.set_strong(false)
     page.advance(0I64)
@@ -239,7 +319,46 @@ fn test_a_row_of_keys_bold_labels_and_an_icon() //<
     page.advance(0I64)
     assert(page.icon().len == 0 && page.icon_type().len == 0,
         "an empty icon gives the browser's own back")
-    verdict.pass("one handler serves a row of keys; a label is bold; the window takes an icon.")
+    verdict
+        .pass("one handler serves a row of keys or toggles; a label is bold; the window takes an \
+            icon.")
+
+priv fn first_window_moved(path: U8[], arena: Arena$@) //<
+    //< A first window, with nothing remembered, that the person moves and resizes
+    defer win: = Window("w")
+    win.set_size(480, 360)
+    win.remember_bounds(path)
+    defer $page: = Page(win)
+    asked: = page.window_asked()
+    assert(asked.width == 480 && asked.height == 360,
+        "with nothing remembered yet, the window opens at the size the program gives")
+    page
+        .move_window(wire.Bounds::{ .x = -1200I64, .y = 80I64, .width = 640, .height = 400 })
+    kept: = io.read_file(path, arena) catch panic("the file is written")
+    assert(kept.equals("-1200 80 640 400\n"), "where the person left it is written down")
+
+fn test_a_window_opens_where_it_was_left(arena: Arena$@) //<
+    //< A size given for the first opening; the place and size the person leaves, kept in a file
+    verdict.start("[ksgui/place] a window opens at its size, and where it was left...")
+    fs.mkdir_all("out/tmp") catch panic("the test's folder")
+    dir: = fs.mkdir_unique("out/tmp", "place_", arena) catch panic("the test's folder")
+    path: = fs.join(dir, "window.txt", arena)
+    first_window_moved(path, arena)
+    defer win: = Window("w")
+    win.set_size(480, 360)
+    win.remember_bounds(path)
+    defer $page: = Page(win)
+    asked: = page.window_asked()
+    assert(asked.x == -1200I64 && asked.y == 80I64 && asked.width == 640 && asked.height == 400,
+        "the next window opens where the last one was left, a screen to the left too")
+    io.write_file(path, "a broken file") catch panic("the test's file")
+    defer other: = Window("w")
+    other.remember_bounds(path)
+    defer $second: = Page(other)
+    assert(second.window_asked().width == 0, "a file that does not read is passed over")
+    fs.remove_path(path) catch {}
+    fs.remove_path(dir) catch {}
+    verdict.pass("a window opens at its size, and where the person left it.")
 
 fn test_an_event_no_part_can_take_is_dropped() //<
     //< An event from an old page, for another kind of part, for a part switched off, or out of range
@@ -364,3 +483,27 @@ fn test_post_answers_false_once_the_window_has_ended() //<
     worker.free()
     assert(poster.closed_seen, "the worker's post was answered false, so it ended")
     verdict.pass("a post after the window's end is refused, and the worker ends by itself.")
+
+priv fn post_late(poster: Poster$@): Void$@ //< posts one call after 40 ms, as a device's answer
+    sys.sleep_ms(40)
+    if poster.counts.win.post(poster.counts, fn(state) { state.posted += 1 })
+        poster.sent += 1
+    return Void$@::poster
+
+fn test_advance_for_posts_takes_a_late_post_on_the_clock() //<
+    //< A worker posts in real time; the page's clock moves with it, and the timers keep their turns
+    verdict.start("[ksgui/testing] advance_for_posts takes a post that comes late...")
+    defer win: = Window("w")
+    $counts: = Counts::{ .win = win, .clicks = 0, .ticks = 0,
+        .label = win.body().label("-"), .last_text = Str(), .posted = 0 }
+    defer counts.last_text.free()
+    _timer: = win.timer(50I64, counts@, fn(state) { state.ticks += 1 })
+    defer $page: = Page(win)
+    $poster: = Poster::{ .counts = counts@, .sent = 0, .closed_seen = false }
+    $worker: = Thread.spawn(post_late, poster@) catch panic("the test's thread starts")
+    // Two seconds leave a loaded machine room to start the worker; the clock still steps exactly.
+    page.advance_for_posts(2000I64)
+    worker.free()
+    assert(poster.sent == 1 && counts.posted == 1, "the post that came after 40 ms ran")
+    assert(counts.ticks == 40, "the timer of 50 ms fired 40 times in two seconds, as in a real run")
+    verdict.pass("the clock moves with real time, and a late post runs on the window's thread.")

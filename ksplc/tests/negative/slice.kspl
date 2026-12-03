@@ -407,3 +407,43 @@ fn main(): I32
   s.skip_one()
   s.shrink()
   return I32::s.len
+// ==== case array_method_in_the_frame
+//< A slice method on an array in the frame still needs the written cast
+//< Behind a pointer or in a global an array takes one directly; here the view would point into the
+//< frame unseen. A local array, a local struct's array field and a by-value parameter's are all in
+//< the frame. A writable view asks what the cast asks: behind a read-only pointer it is refused,
+//< written or not.
+// EXPECT: array_method_in_the_frame.kspl:18:14: error: type 'U8[4]' has no field or method named 'sub'
+// EXPECT: array_method_in_the_frame.kspl:22:23: error: type 'U8$[8]' has no field or method named 'sub'
+// EXPECT: array_method_in_the_frame.kspl:25:23: error: type 'U8$[8]' has no field or method named 'sub'
+// EXPECT: It takes a slice method only behind a pointer or in a global
+// EXPECT: array_method_in_the_frame.kspl:28:8: error: cannot view a read-only array as the mutable slice type 'U8$[]'
+// EXPECT: array_method_in_the_frame.kspl:32:9: error: cannot view a read-only array as the mutable slice type 'U8$[]'
+// EXPECT: Finished with 5 error(s)
+struct Device
+  state: U8[8]
+
+priv fn local(): Sz
+  buf: U8[4] = ::{}
+  return buf.sub(0, 2).len
+
+priv fn field(): Sz
+  device: = Device::{}
+  return device.state.sub(0, 2).len
+
+priv fn by_value(device: Device): Sz
+  return device.state.sub(0, 2).len
+
+priv fn read_only(device: Device@)
+  w: = device.state.sub_mut(0, 2)
+  w[0] = 1
+
+priv fn read_only_written(device: Device@)
+  w: = (U8$[]::device.state).sub_mut(0, 2)
+  w[0] = 1
+
+fn main(): I32
+  $device: = Device::{}
+  read_only(device@)
+  read_only_written(device@)
+  return I32::(local() + field() + by_value(device))

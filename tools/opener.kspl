@@ -14,9 +14,9 @@
 // **The note, the log and the page are as sensitive as the token.** Each is written for its owner
 // alone (`aim.write_owned`, `aim.write_page`).
 // ==========================================
+import "kssrv/place"
 import "kssrv/window"
 import "std/argparse"
-import "std/chars"
 import "std/ds" { List }
 import "std/fs"
 import "std/http"
@@ -317,7 +317,23 @@ priv fn free_port(from: I32, arena: Arena$@): U8[] //<
         return arena.text().s("\{at\}").take()
     return ""
 
-priv fn page_for_browser(open_url: U8[], where: Where, arena: Arena$@): U8[] //<
+priv fn window_file(app: aim.App, arena: Arena$@): U8[]? //<
+    //< The file that keeps the app's window's place, in the system's folder for its state
+    //< **The window opens where it was left**, across workspaces. None where the app keeps no
+    //< place, or the system names no such folder.
+    if !app.keeps_place
+        return .none
+    folder: = place.state_dir(app.name, arena) catch
+        return .none
+    return .some(fs.join(folder, "window.txt", arena))
+
+priv fn opening_for(app: aim.App, arena: Arena$@): window.Opening //<
+    //< where the app's window opens: where it was left, or where the browser says
+    if path: = window_file(app, arena)
+        return place.opening(path, arena)
+    return window.anywhere()
+
+priv fn page_for_browser(open_url: U8[], where: Where, at: window.Opening, arena: Arena$@): U8[] //<
     //< Writes the page that hands the URL to the browser, and returns its path
     //< **Empty, with the reason said, where it cannot be written.**
     //< Caution: **Hand the browser the page, never the URL** (the reason is at `window.page_text`).
@@ -325,7 +341,7 @@ priv fn page_for_browser(open_url: U8[], where: Where, arena: Arena$@): U8[] //<
     // **Hand it an absolute path**: a browser already running reads a relative one from its own
     // working folder.
     dir: = fs.absolute(where.tmp, arena) catch where.tmp
-    return aim.write_page(open_url, where.app, dir, arena) catch
+    return aim.write_page(open_url, where.app, dir, at, arena) catch
         io.err()
             .s("\{sys.program_name()\}: cannot write the page for the browser in \{where.tmp\}\n")
         return ""
@@ -358,8 +374,9 @@ fn hand_and_tell(open_url: U8[], doc: U8[], show_only: Bool, where: Where, arena
     if show_only
         tell_how(doc, true, "", "", where.app.tip)
         return
-    page: = page_for_browser(open_url, where, arena)
-    if page.len > 0 && where.window && window.start_window(page, where.browser, arena)
+    at: = opening_for(where.app, arena)
+    page: = page_for_browser(open_url, where, at, arena)
+    if page.len > 0 && where.window && window.start_window(page, where.browser, at, arena)
         tell_how(doc, false, page, where.browser, where.app.tip)
         return
     if page.len > 0 && !window.start_tab(page, where.browser, arena)
@@ -463,6 +480,10 @@ fn open_or_start( //< finds the server for `root` in the note, or starts one and
     else if where.builder.len > 0
         told.push(arena.text().s("--builder=\{where.builder\}").take())
         told.push(arena.text().s("--allowed=\{where.allowed\}").take())
+    // **The window opens where it was left**, kept in the system's folder for the app's state,
+    // so it holds across workspaces. Where the system names none, it opens at the browser's size.
+    if path: = window_file(where.app, arena)
+        told.push(arena.text().s("--window=").s(path).take())
     if !show_only
         told.push(arena.text().s("--idle=\{IDLE_HOLD\}").take())
     argv: = told.slice()

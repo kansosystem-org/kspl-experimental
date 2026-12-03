@@ -11,7 +11,7 @@
 | Japanese text, an input method, a sharp high-DPI screen, a screen reader | The controls are the browser's own form controls, which already have them |
 | A test with no display | The parts live in the program, so a stand-in for the page drives them |
 
-**What it gives up**: the window is a browser's. Its menu bar stands inside the page, under the browser's own title bar. It has no tray icon, and no say over its own size. A machine needs Chrome, Edge, or any browser for a tab. A toolkit of native controls has each of these, and costs a backend per operating system.
+**What it gives up**: the window is a browser's. Its menu bar stands inside the page, under the browser's own title bar. It has no tray icon. A machine needs Chrome, Edge, or any browser for a tab. A toolkit of native controls has each of these, and costs a backend per operating system.
 
 ## The window keeps every part and every value
 
@@ -51,9 +51,26 @@
 
 **A part has one handler per event.** A second `on_click` replaces the first. A list of handlers would need a way to take one out again, for a use that one function already serves.
 
-**A button's handler can take a number, set with it: `on_click_with(state, key, fn(state, key) { … })`.** A handler captures nothing, so a loop could not give each of ten keys its own. The window keeps the number beside the handler, as a table's `on_press` gives the cell's place.
+**A button's or a toggle's handler can take a number, set with it: `on_click_with(state, key, fn(state, key) { … })`, or `on_change_with`.** A handler captures nothing, so a loop could not give each of ten keys its own. The window keeps the number beside the handler, as a table's `on_press` gives the cell's place.
 
 **Only the person's change calls a handler.** `set_text` and its like do not. Where the program's own change also called the handler, a handler that sets a value would call itself.
+
+## The window builds a text with a number in it
+
+**`win.text()` is a writer that the window owns: `label.set_text(win.text().s("\{n\} rows").take())`.** In KSPL an interpolated string pours into a writer and is not a value, so `set_text("\{n\} rows")` does not compile. A program that shows counts on every timer tick would otherwise make, fill and free a `Str` around each call.
+
+| Choice | Why not |
+| :-- | :-- |
+| A language change: an interpolated string as a value that lives to the statement's end | The language keeps interpolation inside a writer on purpose, so that no text is made where none is kept. ksgui alone needs no exception to that rule |
+| A `Str` that the program makes for each text | Three lines and a `defer` for one call; the text then lasts as long as the program says, which no call needs |
+| One text that each `text()` empties | Two texts built for one call, or in one handler, would share it, and the first would change under the second |
+| A writer on each part, such as `label.write()` | Every call that takes a text would need a second form: a cell, a log's line, an item, a title |
+
+* **The texts stand in an arena of the window's, emptied at the end of each turn.** Several texts of one turn stand apart, and memory does not grow from turn to turn.
+* **The turn is the lifetime.** A handler, a timer function and a posted function each run inside one turn, so a text passed on at once is always valid. Every call that takes a text copies it.
+* **`Label.set_number(value)` covers the commonest case, a number alone**, with no writer to name.
+
+**What it gives up**: a text kept past its turn is read after it is gone, and nothing checks it. The documents say so, and say to keep such a text in a `Str` of the program's own. The writer needs the window, so a handler's state holds the window where its handlers build texts.
 
 ## Three boxes that are CSS's own
 
@@ -76,6 +93,10 @@
 **A field brings its label, and the label takes a place of its own.** `line_edit("Host")` makes a label and an input. In a row they stand side by side, and in a grid they take two cells. So a grid of two columns is a form, with no second kind of box for forms.
 
 **A field with no label is refused.** The label is what a screen reader says for the field, and what a test finds it by. A control with no name is a fault that an accessibility check reports; here it cannot be written.
+
+**A button keeps its text on one line.** A browser breaks a button's text where a line may break, and between any two Japanese characters it may. A full row then showed a button as a column of letters. Unbroken, the button keeps the width of its text, and a label beside it wraps instead. A window too narrow for a row's buttons scrolls. A button whose text is cut or stacked cannot be read, and a scroll keeps it whole.
+
+**A spin box is as wide as its bounds' digits**, as the longer of `low` and `high` is written, with room for its arrows. A number field as wide as its column puts a short number far from its arrows, and a fixed width cuts a long one. The bounds say how long the number can be, so no call sets the width. It keeps that width in a column, in a grid's cell and in a full row; `stretch()` still gives it the free room.
 
 **A group is a column in a frame with a title**: `box.group("Connection")`. The page draws it as a `<fieldset>` with its `<legend>`, so a screen reader says the title for the parts in it. A group with no title is a column, so an empty title stops the program.
 
@@ -109,6 +130,7 @@
 | :-- | :-- | :-- |
 | `lib/ksgui/tint.kspl` | The colour of a text | `label.set_tint(.green)` |
 | `lib/ksgui/toggle.kspl` | A button that stays pressed | `box.toggle("Log")` |
+| `lib/ksgui/hold.kspl` | A button that a long press holds | `key.on_hold(state, call)` |
 | `lib/ksgui/image.kspl` | A picture made from pixels | `box.image("Screen", 128, 64, .mono, 2)` |
 | `lib/ksgui/table.kspl` | Rows of cells under headers | `box.table("Valves", headers)` |
 | `lib/ksgui/log.kspl` | Lines that keep coming | `box.log("Traffic")` |
@@ -206,12 +228,34 @@ Caution: **A tint must not carry a meaning alone.** Some people cannot tell red 
 **A changed cell travels alone.**
 
 * **A cell set to what it already shows sends nothing.** So a program redraws a whole table from its state each second, and pays for what changed.
+  * **A label, a button and a toggle do the same with their text, tint and weight.** The page writes a sent text again, and a selection in it ends; a label set each second could then never be copied.
 * **A row added at the end travels as that row**, and a row removed as its key. Only `clear` sends the table's rows anew.
 * **With no page, the list of removed rows does not grow.** Past a bound, the window drops it and sends every row to the next page.
 
 **It is meant for tens to hundreds of rows.** Every row is in the page, so the browser's search and a screen reader reach each one. A table of 500 rows is built in a fraction of a second, and one changed cell among them shows within a few milliseconds. `make measure-ksgui` prints both. A list that keeps growing is a log.
 
-**What it gives up**: no sorting, no cell the person writes in, no column the person resizes, and no selection of rows. A text is one line. A table of many thousands of rows builds slowly, since nothing is left out of the page.
+**A column can be hidden, and shown again** (`set_column_shown`). A program connected to devices of several kinds hides the columns one kind lacks.
+
+* **A hidden column keeps its header and its cells.** The program names every cell by the same places, hidden or not, so no code that fills the table changes.
+* **The page hides the column's cells, and keeps them.** A hidden cell takes no press, as a hidden tab's parts take none.
+* **New headers for a table that stands are left out.** Every row would go with them, and no program has needed it: hiding serves a device that lacks columns.
+
+**A row can be chosen, one at a time** (`on_select`). A list of devices beside one device's details needs it, and a column of buttons stood in for it with a small target.
+
+* **Only a table that asks for it takes a choice**, so a table of values does not mark rows a person merely presses on.
+* **The choice follows its row by the row's key**, as a press does. Where the row goes, no row is chosen, and no handler is called: the program removed it, so it knows.
+* **The chosen row is thinly tinted, with a bar of the chosen colour at its start.** A full background would hide a lamp's tint in the row.
+
+**A whole row takes a tint, or is switched off, in one call** (`set_row_tint`, `set_row_enabled`). A row stands for a device, and a device that stops answering changes the whole row. A loop over its cells was the only way. A button cell's text did not follow a colour given to its row.
+
+* **A cell's own setting wins.** The row's tint shows in each cell whose own tint is plain, so a lamp in a grey row keeps its own colour. A cell switched off stays off when its row comes back on.
+* **A button cell takes the row's tint as its own**, drawn as an outline in it. A row whose button alone stayed plain would read as two states.
+* **An off row shows its text in the colour of what cannot be used**, and a screen reader hears that it is off. Its controls take no press and no choice, in the page and again in the window.
+* **An off row can still be chosen.** Choosing it reads it, and the program decides what the chosen row's details allow.
+
+**A button cell set again with its own text sends nothing** (`set_button`). A panel redrawn from its state at each tick sets every cell, buttons among them. A button made anew each time would lose the person's focus and hover, and each tick would send the whole cell. A new text on a button travels as its text alone; `set_text` is the call for it.
+
+**What it gives up**: no sorting, no cell the person writes in, no column the person resizes, and no choice of several rows. A text is one line. A table of many thousands of rows builds slowly, since nothing is left out of the page.
 
 ## A log keeps its lines in the program
 
@@ -418,7 +462,12 @@ Caution: **A tint must not carry a meaning alone.** Some people cannot tell red 
 * **The picture travels in the stream, and the page makes it a blob.** No path of the server hands it out, and the page's policy allows a picture from a blob alone.
 * **Other kinds of bytes stop the program.** A browser shows nothing for them, with no word why.
 
-## Requests up, one stream down
+## A window opens where it was left
+
+**`set_size` and `remember_bounds` give the window a size and a place, which the browser takes as it starts, and the pages set again.** kssrv holds the page's script, the file and the system's folder for state; the reasons are "A window opens where it was left" in [`lib/kssrv/docs/DESIGN-local.md`](../../kssrv/docs/DESIGN-local.md).
+
+* **The file is the program's.** The program decides where its settings live; kssrv's `state_dir` names the system's usual folder.
+* **The page reports the place as an event on its stream**, which `remember_bounds` writes to the file.
 
 **The page reports with HTTP requests, and the program answers with one stream that never ends.** Both are in `std/http`. The page reads the stream with `fetch`.
 
@@ -481,8 +530,22 @@ Each row is absent by decision. ksgui has no plan left; a row comes back as a pl
 | Reading the clipboard | The person pastes into a line edit | "The page writes the clipboard" above |
 | A press on an image, and a cell the person writes in | Buttons beside the image; a line edit beside the table | Each needs a keyboard form first |
 | A background colour, and a colour for one line of a log | A tint on the text; a word at the line's start | "A tint, not a colour" above |
-| A window's size and place | The browser's own | An `--app` window takes a size only with a profile of its own |
 | A handler for Enter in a line edit | `on_change`, which Enter calls at once | One event per field covers a form |
 | A field with no label shown | Give it a label | A hidden label needs its own rule for what a screen reader says |
 | Showing and hiding a part | `set_enabled(false)` | No screen of the first program needs it |
 | The page's own notices in another language | They are English | Three notices only. The file dialog's words are the program's (`Dialog.set_words`) |
+
+## A long press holds a button
+
+**A button can serve a machine's key both ways: a short press is a press, and a long one holds it down** (`on_hold` in `lib/ksgui/hold.kspl`). A press of `HOLD_MS` or more holds the button: it stays pressed in once let go. The next press lets it go.
+
+| Choice | Why not |
+| :-- | :-- |
+| A toggle button beside each key | Two parts for one key take room, and the toggle's mark says something else |
+| The page times the press | The page decides nothing ("The program is native, and a page is its screen" above). The program would learn of a hold it did not decide |
+| Each program times the press itself, from the start and the end | Every program that wants a hold would write the same timing |
+
+* **The page reports when each press starts and ends, with the time of each**, by its own clock. The window takes the difference. So a turn of the loop that comes late does not make a long press short.
+* **A held button looks pressed in, with no mark.** Its sunken face says that it is held, as a key that stays down would.
+* **Space and Enter press it too**, and a finger. A long touch opens no browser menu over it.
+* **Only the person's press calls `on_hold`**, as every handler. `set_held` holds the button with no call.

@@ -145,7 +145,7 @@ priv struct Tag //< the run's label, copied so it outlives the caller's string
 
 impl Tag
     priv fn slice(r: Self@): U8[]
-        return (U8$[]::r.buf).sub(0, r.len)
+        return (U8[]::r.buf).sub(0, r.len)
 
 priv $run_tag: Tag = ::{ .buf = ::{}, .len = 0 }
 priv $failed: Names = ::{ .buf = ::{}, .len = 0, .count = 0, .kept = 0 }

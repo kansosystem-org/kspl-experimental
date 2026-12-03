@@ -36,8 +36,21 @@ impl Toggle
         state: T$@, //< what the function is called with; it lives as long as the window
         call: fn(state: T$@, pressed: Bool), //< the function, given the new state
     ): Toggle
-        via: fn(call: Void$@, state: Void$@, checked: Bool) = part.via_check<|T|>
+        via: fn(call: Void$@, state: Void$@, key: Sz, checked: Bool) = part.via_check<|T|>
         gui.handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Toggle.on_change")
+        return r
+
+    pub fn on_change_with<|T|>( //< as `on_change`, and the function is also given `key`
+        //< **One function serves a row of toggles**: each is set in a loop with its own number,
+        //< as a button's `on_click_with` is. A second call replaces the first.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        key: Sz, //< the number the function is given, such as the toggle's place in its row
+        call: fn(state: T$@, key: Sz, pressed: Bool), //< the function, given the new state
+    ): Toggle
+        via: fn(call: Void$@, state: Void$@, key: Sz, checked: Bool) = part.via_check_keyed<|T|>
+        gui.handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Toggle.on_change_with")
+        r.ref.win.parts[r.ref.id - 1].key = key
         return r
 
     pub fn pressed(r: Self): Bool //< whether it is pressed in

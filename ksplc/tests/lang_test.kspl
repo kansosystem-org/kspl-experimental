@@ -1,7 +1,6 @@
 //< The language's syntax and basic-type rules, checked by running them
 //< The type and place rules are in `lang_types_test.kspl`, declaration order in
 //< `lang_order_test.kspl`, and string interpolation in `lang_format_test.kspl`.
-import "std/chars"
 import "std/checked_int" { Checked_error }
 import "std/ds" + { Map }
 import "std/io"

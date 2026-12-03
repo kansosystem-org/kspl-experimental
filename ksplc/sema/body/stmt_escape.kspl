@@ -58,6 +58,29 @@ fn is_frame_storage(ctx: Sema_ctx$@, node: Ast_node$@): Bool //<
         return is_frame_storage(ctx, recv)
     return false
 
+fn outlives_frame(ctx: Sema_ctx$@, place: Ast_node$@): Bool //<
+    //< Whether a place surely outlives the current frame: it lies behind a pointer or a slice, or
+    //< in a global, following its fields and fixed-length arrays' elements
+    //< A view over it made unseen can then leave the frame, so a slice method may be called on an
+    //< array there with no cast written (view_array_receiver in `dot.kspl`). Unknown counts as no.
+    if pointer_under_place(ctx, place).is_some()
+        return true
+    $at: = place
+    for at != null
+        if at.kind_id == .k_expr_primary && at.children.len > 0
+            at = at.get_primary_inner_expr()
+            continue
+        if at.is_path_or_ident()
+            sym: = ctx.read_written_name(at).sym
+            return sym != null && sym.flags.is_global && sym.kind.is_value()
+        if at.kind_id != .k_expr_postfix
+            return false
+        op: = at.postfix_op_text()
+        if !op.equals(".") && !op.starts_with("[")
+            return false
+        at = at.get_postfix_receiver()
+    return false
+
 priv fn frame_depth(ctx: Sema_ctx@, depth: I32): I32 //<
     //< A scope depth, where every depth up to the function's own block counts as that block
     //< A parameter's scope and the function's block both live until the function returns
@@ -237,8 +260,14 @@ priv fn find_frame_escape(ctx: Sema_ctx$@, expr_node: Ast_node$@, with_address: 
         if with_address && is_frame_storage(ctx, recv) && storage_depth(ctx, recv) > deeper_than
             return .address(target)
         return .none
-    // Caution: Do not check any other call's result (`b.slice()` / `arena.alloc()`). Where it
-    // points is unknown, and rejecting it would forbid legitimately returning memory it allocated.
+    // **A method's result of its receiver's own type is a view of the receiver** (lent_argument),
+    // so it carries what the receiver carries: `(U8[]::a).sub(0, 2)` holds `a`'s storage as
+    // `U8[]::a` does.
+    if lent: = lent_argument(ctx, target)
+        return find_frame_escape(ctx, lent, with_address, deeper_than)
+    // Caution: Do not check any other call's result (`b.slice()` / `arena.alloc()`, `run(argv)`).
+    // Where it points is unknown, and rejecting it would forbid legitimately returning memory it
+    // allocated.
     if !target.is_explicit_cast() ||
         !(ctx.env.is_slice(target.type_id) || ctx.env.is_pointer(target.type_id))
         return .none
@@ -274,6 +303,32 @@ priv fn handed_back_receiver(ctx: Sema_ctx$@, call: Ast_node$@): Ast_node$@? //<
             return .some(recv)
         break
     return .none
+
+priv fn lent_argument(ctx: Sema_ctx$@, call: Ast_node$@): Ast_node$@? //<
+    //< The receiver of a method call whose result is read as a view of it, or none
+    //< **A method that returns its receiver's own type gives a view of the receiver**:
+    //< `s.sub(0, 2)`, `s.trim_spaces()`, `s.strip_prefix("a")` (an optional or a `T!E` of it
+    //< counts). The signature alone says so, as Rust's lifetime elision reads `&self` -> `&Self`.
+    //< The type must hold a pointer and be none itself: a method returning a pointer is read by
+    //< handed_back_receiver. Any other call's result stays unknown ("Which pointers into a frame
+    //< are stopped from leaving it" in docs/DESIGN-programming-language.md).
+    if call.kind_id != .k_expr_postfix || !call.postfix_op_text().equals("(")
+        return .none
+    callee: = call.get_postfix_receiver()
+    if callee == null || callee.kind_id != .k_method_access
+        return .none
+    recv: = callee.get_postfix_receiver()
+    if recv == null || holds_no_pointer(ctx, recv.type_id) ||
+        ctx.env.is_pointer(recv.type_id)
+        return .none
+    $got: = ctx.env.strip_result(call.type_id)
+    if ctx.env.is_option(got)
+        args: = ctx.env.instance_args(got)
+        if args.len == 1
+            got = ctx.env.get_clean_real_type(args[0])
+    if got != ctx.env.get_clean_real_type(recv.type_id)
+        return .none
+    return .some(recv)
 
 priv fn returns_only(node: Ast_node$@, parent: Ast_node$@, name: U8[], returns: Sz$@): Bool //<
     //< Whether each `return` under node gives back the bare name, which nothing under node hides

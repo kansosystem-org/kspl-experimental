@@ -7,7 +7,6 @@
 // The socket calls are the POSIX (socket(2)) and Windows (Winsock2) code in
 // `ksplc/gen/runtime/hosted_net.c`, which the LLVM builds link too; the overlapped connect is here.
 // ==========================================
-import "std/chars" // classifying and converting single characters
 import "std/mem" + { dealloc }
 
 extern fn kspl_tcp_listen(host_ptr: U8@, host_len: Sz, port: I32, backlog: I32): I64

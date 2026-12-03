@@ -12,7 +12,6 @@ import "kspeg/engine" as kspeg
 import "kspeg/notation" as kspeg_notation
 import "kspeg/rule" { Kspeg_signal }
 import "std/bytes" // `copy_from`
-import "std/chars"
 import "std/ds"
 import "std/io"
 import "std/mem" { Arena, alloc, dealloc }

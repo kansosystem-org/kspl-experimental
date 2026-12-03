@@ -10,7 +10,6 @@ import "ksai/tensor" { Tensor }
 import "ksai/tests/quant_case" + { Case, Product_case }
 import "std/bignat"
 import "std/bytes" as std_bytes
-import "std/chars"
 import "std/io"
 import "std/math"
 import "std/mem" + { Arena }

@@ -1,6 +1,6 @@
 # ksmd's server
 
-**This document is the agreement between ksmd's server and whoever starts it or calls it.** That is ksmd's launcher, a person at a terminal, or the editing page. It sets the server's command line, and the two endpoints it adds to the local server for a page's own functions.
+**This document is the agreement between ksmd's server and whoever starts it or calls it.** That is ksmd's launcher, a person at a terminal, or the editing page. It sets the server's command line, and the endpoints it adds to the local server: the window's place, and a page's own functions.
 
 **Everything else the server answers is the local server's protocol**, [`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md): the token, the host, the files, watching, listing, holding and stopping. kssrv, the library it is built on, serves them. The server listens on the loopback alone, so it takes no certificate and links no OpenSSL.
 
@@ -9,7 +9,8 @@
 **The command is `out/ksmd_server.exe`**, built by `make ksmd`, or by `make server` in `ksmd/`. ksmd's launcher starts it beside itself ("Opening a document" in [`SPEC-commands.md`](SPEC-commands.md)). This document writes it `ksmd_server`.
 
 ```sh
-ksmd_server <port> <root> --page=<file> [--idle=<seconds>] [--builder=<program> --allowed=<file>]
+ksmd_server <port> <root> --page=<file> [--idle=<seconds>] [--window=<file>]
+            [--builder=<program> --allowed=<file>]
 ```
 
 The port and the root are **positional**. The port is a whole number from 0 to 65535; 0 lets the system choose a free one. Options follow in any order.
@@ -18,12 +19,25 @@ The port and the root are **positional**. The port is a whole number from 0 to 6
 | :-- | :-- |
 | `--page=<file>` | **Names the editing page, returned for `/` and `/index.html`.** It is required: the URL the server prints carries the token, and a file the root holds must not get it. The server does not start when it names a folder, a FIFO or a device, or nothing |
 | `--idle=<seconds>` | **Stops the server once no page has held it, and nothing has been asked, for that long.** It takes 1 to 604800 (one week). Absent, it stays up ("Keeping the server alive while a page is open" in [`docs/SPEC-local-server.md`](../../docs/SPEC-local-server.md)) |
+| `--window=<file>` | **Names the file that keeps the window's place and size between runs.** ksmd's launcher names `window.txt` in the system's folder for state. Absent, `/api/window` does not exist (404) |
 | `--builder=<program>` | **Names the program that builds a page's own functions**: ksmd's `ksmd_own_build`. It goes with `--allowed`, and the server does not start when the program cannot be run. Absent, `/api/allow` and `/api/build` do not exist (404) |
 | `--allowed=<file>` | **Names the file that records which functions files the person allowed to build.** It goes with `--builder`, and its folder must stand. **The server does not start with a file under `<root>`**, since anyone who can write the root could then allow their own file |
 
 **It prints the URL to open once, at start**: `kssrv: I: open http://127.0.0.1:<port>/#t=<token>`. The token is the part after `#t=`. The other lines it prints are the local server's ("What the console says" in [kssrv](../../lib/kssrv/README.md)).
 
 **A start it refuses exits with 1 and one line that says why.** Wrong arguments exit with 2 and the usage.
+
+## The window's place
+
+**The page reports where its window settles, and the server keeps it in the file `--window` names.** On the next run, the page asks for it and sets its window there.
+
+| Request | Answer |
+| :-- | :-- |
+| `GET /api/window` | `{"x":<x>,"y":<y>,"width":<w>,"height":<h>}`, or `{}` where no place is kept, or the file cannot be read |
+| `PUT /api/window` | Keeps the place its JSON body names, in the same form, and answers `{}`. 400 when the body is not four whole numbers, or a side is outside 100 to 10000. 500 when the file cannot be written |
+
+* **The file is one line, `x y width height`.** A person can read it, and remove it to open the browser's own size again.
+* **The token and the host guard it** as they guard the file endpoints.
 
 ## Building a page's own functions
 

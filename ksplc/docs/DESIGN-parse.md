@@ -425,6 +425,11 @@ The list of expectations (`expected …`) holds **only words the user can type, 
 * Grouping parentheses hold one value, so nothing is said there (the case `laid_group_holds_one_value` in `tests/negative/laid.kspl`).
 * The Note says "may", because two values side by side can need an operator instead.
 
+**A missing `;` in braces inside a bracket is named where it goes.** Inside a bracket a line's end ends no statement, so an anonymous function's body over several lines needs a `;` after each statement. Without it, the parse stops on the first word of the next line, often its `})`.
+
+* **The error stands after the statement's last code**, a comment left out, and says `expected ';' after this statement` (`missing_stmt_end_at` in `parse/syntax_msg.kspl`).
+* **It fires only where a `;` was expected, the failure opens its line, and the braces stand inside a `(` or `[`.** A line indented too deep outside every bracket keeps its own message (the cases `laid_closure_statement_end_missing*` and `laid_deeper_line_is_no_missing_end` in `tests/negative/laid.kspl`).
+
 **Another language's habit is named with the line KSPL writes.** A model and a newcomer write Python's and JavaScript's forms first. The list of expectations names none of them. Each Note gives the line written in KSPL:
 
 | The habit | The function in `parse/syntax_habit.kspl` |

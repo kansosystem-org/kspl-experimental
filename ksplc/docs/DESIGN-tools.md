@@ -216,7 +216,7 @@ Caution: **Do not take a function's type from its symbol.** The symbol's `type_i
 
 ## Only the editor's parse recovers from a syntax error
 
-**When a file has a syntax error, the compiler stops at the first one. Where the editor is the reader, the file is read a second time with the recovering branches alive, and a tree is returned.** The grammar is a PEG (`kspl.kspeg`; a *PEG*, parsing expression grammar, tries each alternative in order). So half-written code (`p.`, say) still answers hover, jump to definition, references, renaming and the call hierarchy with one diagnostic, instead of five `null`s.
+**When a file has a syntax error, the compiler stops that file at the first one. Where the editor is the reader, the file is read a second time with the recovering branches alive, and a tree is returned.** The grammar is a PEG (`kspl.kspeg`; a *PEG*, parsing expression grammar, tries each alternative in order). So half-written code (`p.`, say) still answers hover, jump to definition, references, renaming and the call hierarchy with one diagnostic, instead of five `null`s.
 
 ### Why signature help is not offered
 
@@ -234,18 +234,27 @@ flowchart LR
     R1 -->|parses| OK["the tree: compiler and editor"]
     R1 -->|syntax error| D["one diagnostic"]
     D --> Q{"the editor<br/>asked?"}
-    Q -->|no, the compiler| STOP["stop"]
+    Q -->|no, the compiler| IMP["2nd run for its imports alone"] --> NEXT["the other files are read"] --> STOP["stop before the analysis"]
     Q -->|yes| R2["2nd run: lenient<br/>reports nothing"] --> T["a tree with broken nodes<br/>for hover and the rest"]
 ```
 
 | Run | Used by | Recovering branch | Diagnostics |
 | :-- | :-- | :-- | :-- |
 | 1st (strict) | the compiler and the editor | **dead** | this run alone reports them |
-| 2nd (lenient) | the editor alone, only where the 1st run failed | alive | **reports none** |
+| 2nd (lenient) | the editor, only where the 1st run failed; the compiler takes its imports alone | alive | **reports none** |
 
 **The branches are told apart by the rule's kind, not by the name's spelling**, so a mistyped rule cannot pass as an ordinary one.
 
 **The 2nd run reports nothing. Do not put a diagnostic out from a recovered result.** It sets off chains: one closing bracket lining up dozens of unrelated errors. The 1st run's one diagnostic is enough.
+
+### One syntax error per file
+
+**Each file that does not parse reports its first syntax error, and every file is still read.** A file that stops is read a second time, leniently, for its imports alone. So the files behind it are read, and so are its siblings (`imports_of_broken` and `load_and_parse_file` in `parse/load.kspl`). The run then stops before the analysis.
+
+* **Why every file:** with one mistake in each of many files, each mistake took a run of its own. The first file to stop hid the rest.
+* **Why only the first in a file:** past it, the parser must guess where the code goes on. A wrong guess makes errors that are not there. A file's later mistakes show once its first is fixed.
+* **Why no analysis:** the declarations of a file that stopped are missing. Each use of them elsewhere would be an error that is not there.
+* **What the lenient run gives is its imports alone**, and nothing is reported from it, as for the editor. An import line that does not parse is not in its tree, so no file is read for it.
 
 ### What a broken node holds
 

@@ -5,7 +5,6 @@ import "ksmd/model/model" { Block_kind, Cell_kind, Document, Inline, Inline_kind
 import "ksmd/syntax/reader"
 import "ksmd/syntax/writer"
 import "ksmd/tests/support" { read, written }
-import "std/chars"
 import "std/ds"
 import "std/io"
 import "std/mem" { Arena }

@@ -5,7 +5,9 @@
 //< `extern` names a symbol, not an import, so each action is in the page's wasm wherever it
 //< stands.
 import "ksmd/base/dates" { date_of }
-import "ksmd/calc/formula" { Positions, attachable, cycle_fixed, partner }
+import "ksmd/base/marker" { write_column }
+import "ksmd/calc/formula" { Address, Positions, Token_kind, attachable, cycle_fixed, partner,
+    token_at, write_address, write_table_name }
 import "ksmd/calc/functions_table" as functions
 import "ksmd/calc/help" { FORMS, Help, write_json }
 import "ksmd/calc/value"
@@ -13,7 +15,9 @@ import "ksmd/edit/editor" { Refused }
 import "ksmd/edit/editor_charts" { Chart_settings }
 import "ksmd/edit/editor_tables" { Copied_at, Group_edit, Table_edit }
 import "ksmd/edit/sort" { Sort_key, compare_keys, key_of }
-import "ksmd/model/format" { currency_of, format_of, show_plain, shows_same, write_format }
+import "ksmd/model/format" { Number_format, currency_of, format_of, round_digits, show, show_plain,
+    shows_same, write_format }
+import "ksmd/model/group" { innermost }
 import "ksmd/model/look" { Look_part }
 import "ksmd/model/model" { MAX_ROWS }
 import "ksmd/port/web/bridge_session" { begin, done, ed, ensure, full, number, out, refused, result,
@@ -22,7 +26,6 @@ import "ksmd/port/web/view" { CELL_BOOL, CELL_DATE, CELL_ERROR, CELL_NUMBER, CEL
 import "ksmd/syntax/chart" { kind_of }
 import "ksmd/syntax/clause" { parse_widths }
 import "ksmd/syntax/writer"
-import "std/chars"
 import "std/ds" { List }
 import "std/json"
 import "std/mem" { Arena }
@@ -231,6 +234,63 @@ extern fn ksmd_web_bracket_pair(len: Sz, caret: Sz): Sz //<
             return out.slice().len
     return 0
 
+extern fn ksmd_web_formula_at(len: Sz, caret: Sz): Sz //<
+    //< What stands at byte `caret` of a typed formula, as `{"w":[from,to],"c":[[name,arg],…]}`
+    //< `w` is where a function's name can be typed, from its start to its end in bytes, or null
+    //< where none can stand: inside quoted text, or after a number or a cell's letters. `c` holds
+    //< each call open at the caret, outermost first, with the argument it stands in from 0. A `(`
+    //< after no name holds an empty name. Empty where the text is no formula.
+    //< **The page reads no formula itself**: what it offers follows the editor's tokens.
+    ensure()
+    out.clear()
+    text: = text_in(len)
+    if text.len == 0 || text[0] != '=' || caret < 1 || caret > text.len
+        return 0
+    defer scratch: = Arena(4096)
+    $names: = List<|U8[]|>(scratch)
+    $args: = List<|Sz|>(scratch)
+    $word_from: Sz = caret
+    $word_to: Sz = caret
+    $can: = true
+    $prev: Token_kind = .end
+    $prev_text: U8[] = ""
+    $tok: = token_at(text, 1)
+    for tok.kind != .end && tok.start < caret
+        if tok.end >= caret && tok.kind == .name
+            word_from = tok.start
+            word_to = tok.end
+        else if tok.end > caret || tok.end == caret && is_value(tok.kind)
+            can = false
+        if tok.kind == .open
+            names.push(prev_text if prev == .name else "")
+            args.push(0)
+        else if tok.kind == .close && names.len > 0
+            names.pop()
+            args.pop()
+        else if tok.kind == .comma && args.len > 0
+            args.set(args.len - 1, args.get(args.len - 1) + 1)
+        prev = tok.kind
+        prev_text = tok.text
+        tok = token_at(text, tok.end)
+    if can && word_from == caret && tok.start == caret && tok.kind == .name
+        word_to = tok.end
+    out.s("{\"w\":")
+    if can
+        out.s("[\{word_from\},\{word_to\}]")
+    else
+        out.s("null")
+    out.s(",\"c\":[")
+    for i in Range.asc(names.len)
+        if i > 0
+            out.c(',')
+        out.s("[\"").s(names.get(i)).s("\",\{args.get(i)\}]")
+    out.s("]}")
+    return out.slice().len
+
+priv fn is_value(kind: Token_kind): Bool //< whether a token is a value, after which no name stands
+    return kind == .number || kind == .reference || kind == .text || kind == .broken ||
+        kind == .bad
+
 extern fn ksmd_web_paste_table(len: Sz): Sz //<
     //< Puts a new table made from a grid, written in as `ksmd_web_paste_cells` takes it
     if !begin()
@@ -285,6 +345,19 @@ extern fn ksmd_web_group(block: Sz, how: I32, columns: I32, first: Sz, last: Sz)
     what: Group_edit =
         (.group if how == 0 else .ungroup if how == 1 else .hide if how == 2 else .show)
     return done(ed.group_lines(block, columns == 1, first, last, what))
+
+extern fn ksmd_web_group_around(block: Sz, columns: I32, line: Sz): Sz //<
+    //< The place in the table's `"g"`, or with `columns` 1 its `"cg"`, of the smallest group that
+    //< holds the line, as the editor finds it to take away or to hide; -1 where none does
+    ensure()
+    if block < 0 || block >= ed.doc.blocks.len ||
+        ed.doc.blocks.get(block).kind != .table
+        return -1
+    t: = ed.doc.tables[ed.doc.blocks.get(block).first]@
+    found: =
+        innermost(t.column_groups@ if columns == 1 else t.groups@, line, line) catch
+            return -1
+    return found
 
 extern fn ksmd_web_choices(block: Sz, column: Sz, len: Sz): Sz //<
     //< Gives a column the choices typed as `Open, Done` in the `len` bytes written in; none for empty
@@ -473,6 +546,39 @@ extern fn ksmd_web_rename_table(block: Sz, len: Sz): Sz
         return full()
     return done(ed.rename_table(block, text_in(len)))
 
+extern fn ksmd_web_column_letters(column: Sz): Sz //< a column's letters by its place: 0 is `A`
+    //< **The page writes no reference itself**, so its letters are the ones a formula reads.
+    ensure()
+    out.clear()
+    if column >= 0
+        write_column(column, out)
+    return out.slice().len
+
+extern fn ksmd_web_write_reference(len: Sz, whole: I32, r1: Sz, c1: Sz, r2: Sz, c2: Sz): Sz //<
+    //< A reference as a formula writes it: `B3`, `A1:B3`, or with `whole` 1 the columns `B` or
+    //< `A:B`; each corner as given, so the page puts the upper left one first. The table's name
+    //< written in, where not empty, stands before it once, quoted where it is not plain:
+    //< `map.D1:D3`, `"Q1 sales".D:F`.
+    ensure()
+    name: = text_in(len)
+    out.clear()
+    if name.len > 0
+        write_table_name(name, out)
+        out.c('.')
+    if whole == 1
+        write_column(c1, out)
+        if c2 != c1
+            out.c(':')
+            write_column(c2, out)
+        return out.slice().len
+    a: = Address::{ .row = r1, .column = c1, .fixed_row = false, .fixed_column = false }
+    write_address(a, out)
+    if r2 != r1 || c2 != c1
+        out.c(':')
+        write_address(Address::{ .row = r2, .column = c2, .fixed_row = false,
+            .fixed_column = false }, out)
+    return out.slice().len
+
 extern fn ksmd_web_show_number(amount: F64): Sz //<
     //< A number the page worked out, such as a sum, as a cell shows it without a format
     //< **The page writes no number itself**: a second rule would round some numbers differently.
@@ -548,3 +654,59 @@ extern fn ksmd_web_functions(): Sz //<
     out.clear()
     write_json(Help[][]::{ Help[]::FORMS, Help[]::functions.HELP }, out)
     return out.slice().len
+
+priv const MARK_PLACES: Sz = 12 //< the most digits an axis mark shows after its point
+
+extern fn ksmd_web_chart_marks(low: F64, high: F64): Sz //<
+    //< A chart axis's marks from `low` to `high`, as JSON `[[mark,"text"],…]`
+    //< The marks are 1, 2 or 5 times a power of ten apart. The first stands at or below `low` and
+    //< the last at or above `high`, so every bar and point falls between them. The small allowance
+    //< keeps a value that is a mark, such as 1.1 over 0.1, from adding one.
+    //< **Each shows as a cell's Thousands format shows it**, with no zeros at the end of its
+    //< fraction, so the page writes no number itself.
+    ensure()
+    out.clear()
+    raw: = (high - low if high > low else 1.0) / 5.0
+    $power: = 1.0
+    $places: Sz = 0
+    for power * 10.0 <= raw
+        power *= 10.0
+    for power > raw
+        power /= 10.0
+        places += 1
+    $step: = power
+    for m in F64[3]::{ 2.0, 5.0, 10.0 }
+        if step >= raw
+            break
+        step = m * power
+    if step > power * 5.0 && places > 0
+        places -= 1
+    shown: = places if places < MARK_PLACES else MARK_PLACES
+    defer $text: = Str()
+    out.c('[')
+    first: = whole_below(low / step + 1.0e-9)
+    last: = -whole_below(1.0e-9 - high / step)
+    $k: = first
+    for k <= last
+        if k > first
+            out.c(',')
+        mark: = round_digits(F64::k * step, 12).unwrap_or(F64::k * step)
+        text.clear()
+        if mark < 1.0e15 && mark > -1.0e15
+            show(mark, Number_format::{ .kind = .grouped, .places = shown, .code = "" }, text@)
+        else
+            show_plain(mark, text@)
+        $len: = text.slice().len
+        if shown > 0 && mark < 1.0e15 && mark > -1.0e15
+            for text.slice()[len - 1] == '0'
+                len -= 1
+            if text.slice()[len - 1] == '.'
+                len -= 1
+        out.s("[\{mark\},\"").s(text.slice().sub(0, len)).s("\"]")
+        k += 1
+    out.c(']')
+    return out.slice().len
+
+priv fn whole_below(amount: F64): I64 //< the greatest whole number at or below `amount`
+    whole: = I64::amount
+    return whole - 1 if F64::whole > amount else whole

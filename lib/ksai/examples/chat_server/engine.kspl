@@ -8,7 +8,6 @@ import "ksai/qwen" { Qwen, Qwen_state }
 import "ksai/sampler"
 import "ksai/tensor" { Tensor }
 import "ksai/tokenizer"
-import "std/chars" // `sub`
 import "std/ds" { List }
 import "std/math"
 import "std/mem" { Arena }

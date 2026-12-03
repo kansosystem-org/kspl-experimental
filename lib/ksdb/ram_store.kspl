@@ -10,7 +10,6 @@
 // ==========================================
 import "ksdb/store" { Store }
 import "std/bytes" as std_bytes
-import "std/chars" // classifying and extracting one character
 import "std/math"
 
 // Only one buffer is held, because `Store` carries no context pointer.

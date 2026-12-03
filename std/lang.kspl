@@ -345,6 +345,46 @@ pub fn sub_count( //< the number of requested elements available within the sequ
     safe_len: Sz = 0 if len < 0 else len
     return safe_len if safe_len < remaining else remaining
 
+// ============================ Slice views ============================
+// They stand here, not in `std/chars`, so that cutting a slice needs no import.
+// A zero-copy view, **one method for every element type** (`std/seq`'s `take` / `skip` copy into
+// a `List`). Out of range, it returns empty.
+// Caution: **Do not build the descriptor by hand.** `sub_count` keeps the clamping in one place.
+impl<|T|> T[]
+    pub fn sub( //< a view of part of it, without copying; out of range gives empty
+        r: T[],
+        start: Sz, //< where the part begins
+        len: Sz, //< the most it covers; anything past the end is cut
+    ): T[]
+        n: = sub_count(r.len, start, len)
+        return (T[]::{ .ptr = null, .len = 0 } if n == 0
+            else T[]::{ .ptr = r.ptr + start, .len = n })
+
+    pub fn sub_from( //< a view from a position to the end, without copying
+        //< Caution: **Do not delegate to `sub`.** For a `U8[]$[]` receiver (what
+        //< `List<|U8[]|>.slice()` returns), the `T` resolved inside disagrees and it fails with
+        //< "expected 'U8[]$[]', but got 'U8[][]'". The clamping stays in `sub_count`.
+        r: T[],
+        start: Sz, //< where the part begins
+    ): T[]
+        n: = sub_count(r.len, start, r.len - start if U64::start < U64::r.len else 0)
+        return (T[]::{ .ptr = null, .len = 0 } if n == 0
+            else T[]::{ .ptr = r.ptr + start, .len = n })
+
+// The mutable version, for **writing** into the slice.
+// Caution: **Put `$` on the target.** Without it, a mutable view could be made from an
+// immutable receiver ("`impl<|T|> T$[]` is an ordinary generic impl" in
+// `../docs/DESIGN-programming-language.md`).
+impl<|T|> T$[]
+    pub fn sub_mut( //< a writable view of part of it, without copying
+        r: T$[],
+        start: Sz, //< where the part begins
+        len: Sz, //< the most it covers; anything past the end is cut
+    ): T$[]
+        n: = sub_count(r.len, start, len)
+        return (T$[]::{ .ptr = null, .len = 0 } if n == 0
+            else T$[]::{ .ptr = r.ptr + start, .len = n })
+
 // ============================ Range ============================
 pub struct Range //< an integer sequence with a fixed step for `for` iteration
     pub start: Sz //< the first value

@@ -214,7 +214,7 @@ So `ksplc run script.kspl > out.txt` leaves in `out.txt` what the script printed
 
 Caution: **Quote a path that a script or a Makefile passes from a variable.** Unquoted, a path holding a space (a folder such as `OneDrive - Kanso System`) is split by the shell, and the pieces arrive as file names.
 
-`ksplc fmt`'s own options (`--in-place`, `--style`) are in [§3.1](#31-basic-use) and [§3.2](#32-the-formatting-settings---style), and `--lint`'s levels in [§5.3](#53-enabling-disabling-or-promoting-a-diagnostic-to-an-error-lint----lint--ksplccfg).
+`ksplc fmt`'s own options (`--in-place`, `--style`) are in [§3.1](#31-basic-use) and [§3.2](#32-the-formatting-settings---style), `--lint`'s levels in [§5.3](#53-enabling-disabling-or-promoting-a-diagnostic-to-an-error-lint----lint--ksplccfg), and lint's own `--fail-on` in [§5.4](#54-ending-with-1-on-a-lighter-weight---fail-on).
 
 ### 2.4 Compilation stops at 50 errors
 
@@ -907,7 +907,12 @@ ksplc lint src/main.kspl
 # enable a code that is off by default / raise a severity (§5.3)
 ksplc lint --lint=W0601=on src/main.kspl
 ksplc lint --lint=I0307=off --lint=W0105=error src/main.kspl
+
+# end with 1 where a warning or an error is reported, for a script or CI (§5.4)
+ksplc lint --fail-on=warning src/main.kspl
 ```
+
+**The exit code is 1 where an error is reported, and 0 otherwise**, unless `--fail-on` says more ([§5.4](#54-ending-with-1-on-a-lighter-weight---fail-on)).
 
 ### 5.2 The diagnostics' four weights
 
@@ -989,6 +994,32 @@ A code off by default is advice that matters only for one kind of system, and is
 **There are no named combinations (presets)**: a name enabling one code would only be a second way to write the per-code setting. To cover a directory tree, list the codes in `ksplc.cfg` (for example `kssrv/ksplc.cfg`).
 
 **A code on by default is useful whatever is being built.** [H0701]'s `T?` is an enum resolved at compile time, so it serves either kind of system without touching run-time timing.
+
+### 5.4 Ending with 1 on a lighter weight (`--fail-on`)
+
+**`ksplc lint --fail-on=<weight>` ends with 1 where a diagnostic of that weight or a heavier one is reported.** The weight is `warning`, `information` or `hint` ([§5.2](#52-the-diagnostics-four-weights)). Without the option, only an error ends a lint with 1, so a script or CI that tests the exit code lets every warning through.
+
+| The option | Ends with 1 where it reports |
+| :-- | :-- |
+| none | an error |
+| `--fail-on=warning` | an error or a warning |
+| `--fail-on=information` | an error, a warning or an information |
+| `--fail-on=hint` | any diagnostic |
+
+```
+$ ksplc lint --fail-on=warning main.kspl
+main.kspl:5:5: warning: [W0207] Nothing reads local variable or parameter 'x'. Prefix with '_' to ignore.
+Finished with 0 error(s), 1 warning(s), 0 information(s), and 0 hint(s).
+The codes above are explained by `ksplc explain <code>`: W0207.
+Lint failed: --fail-on=warning counts the 1 diagnostic(s) above at the weight 'warning' or heavier.
+```
+
+* **Every diagnostic keeps its weight.** Only the exit code changes, and the last line says why. A compile is not affected; to refuse one code in every build, set it to `error` ([§5.3.1](#531-the-levels)).
+* **It counts what is reported.** A code set `off` is not counted, and a code off by default only once it is `on`.
+* **`--fail-on=error` is refused**: an error ends a lint with 1 already, so the word would change nothing.
+* Under `--diagnostic-format=json`, the closing object says `failed` ([§2.11](#211-diagnostics-a-program-reads---diagnostic-format)).
+
+**Why the default stays 0 on a warning**: a caller that already reads the summary line keeps working. A project chooses how strict its gate is. **Why it names a weight, not a count**: a count of warnings allowed lets a new warning in wherever an old one was fixed. **Why it does not turn warnings into errors**: an error stops a compile. A new check in a later ksplc would then stop builds that only lint should judge.
 
 ## 6. The project settings file (ksplc.cfg)
 

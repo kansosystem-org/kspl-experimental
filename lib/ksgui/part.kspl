@@ -5,7 +5,9 @@
 //< `Handler`, without its types, and is called under its own type again.
 //< The frame's members are set in `lib/ksgui/docs/SPEC-page.md`.
 import "ksgui/hub"
-import "ksgui/wire" + { Kind }
+import "ksgui/wire" + { Bounds, Kind }
+import "kssrv/place" as kept_place
+import "kssrv/window"
 import "std/ds" { List }
 import "std/str" { Str }
 import "std/strfmt" as _strfmt
@@ -33,8 +35,12 @@ fn via_plain<|T|>(call: Void$@, state: Void$@) //< calls a function that takes i
 fn via_unkeyed<|T|>(call: Void$@, state: Void$@, _key: Sz) //< a button's handler without its number
     ((fn(state: T$@))::call)(T$@::state)
 
-fn via_check<|T|>(call: Void$@, state: Void$@, checked: Bool) //< calls a checkbox's handler
+fn via_check<|T|>(call: Void$@, state: Void$@, _key: Sz, checked: Bool) //< a checkbox's handler
     ((fn(state: T$@, checked: Bool))::call)(T$@::state, checked)
+
+fn via_check_keyed<|T|>(call: Void$@, state: Void$@, key: Sz, checked: Bool) //<
+    //< calls a toggle's handler with its number (`on_change_with`)
+    ((fn(state: T$@, key: Sz, checked: Bool))::call)(T$@::state, key, checked)
 
 fn via_choose<|T|>(call: Void$@, state: Void$@, index: Sz) //< calls a handler given a place
     ((fn(state: T$@, index: Sz))::call)(T$@::state, index)
@@ -55,7 +61,7 @@ struct Part //< one part of the window, as the window keeps it
     value: Str //< a line edit's text
     items: List<|U8[]|> //< a drop-down's items, each the part's own (`hub.own`)
     index: Sz //< the chosen item's place
-    key: Sz //< the number a button's handler is given (`on_click_with`)
+    key: Sz //< the number a button's or a toggle's handler is given (`on_click_with`)
     checked: Bool
     number: I64 //< a spin box's value, and its bounds
     low: I64
@@ -145,3 +151,47 @@ impl Part
             wire.json_number(out, "number", r.number)
         default
             return
+
+struct Place //< where the window opens, and the file that remembers where it was left
+    at: Bounds //< the size and the place it opens at
+    sized: Bool //< `at` holds a size; else the browser's own
+    placed: Bool //< `at` holds a place; else the browser's own
+    path: Str //< the file that remembers it; empty where nothing is remembered
+
+fn new_place(): Place //< a window that opens where and as large as the browser says
+    return Place::{ .at = Bounds::{ .x = 0I64, .y = 0I64, .width = 0, .height = 0 }, .sized = false,
+        .placed = false, .path = Str() }
+
+impl Place
+    fn write(r: Self@, out: Str$@) //< writes a whole frame's `bounds`, where it holds any
+        //< **Only a page that opens takes it**: a person who resized the window meanwhile keeps
+        //< the size they chose.
+        if !r.sized && r.path.len == 0
+            return
+        out.s(",\"bounds\":{\"remember\":").s("true" if r.path.len > 0 else "false")
+        if r.sized
+            out.s(",\"width\":\{r.at.width\},\"height\":\{r.at.height\}")
+        if r.placed
+            out.s(",\"x\":\{r.at.x\},\"y\":\{r.at.y\}")
+        out.c('}')
+
+    fn opening(r: Self@): window.Opening //< where the browser opens the window, as it starts it
+        return window.Opening::{ .sized = r.sized, .width = r.at.width, .height = r.at.height,
+            .placed = r.placed, .x = r.at.x, .y = r.at.y }
+
+    fn take(r: Self$@, at: Bounds) //< keeps where the person left the window, and writes it
+        //< **A file that cannot be written is passed over**: the window goes on, and opens at
+        //< the browser's size next time.
+        if r.path.len == 0
+            return
+        same: =
+            r.sized && r.placed && r.at.x == at.x && r.at.y == at.y && r.at.width == at.width &&
+            r.at.height == at.height
+        if same
+            return
+        r.at = at
+        r.sized = true
+        r.placed = true
+        kept_place.write(r.path.slice(),
+            kept_place.Bounds::{ .x = at.x, .y = at.y, .width = at.width, .height = at.height })
+            catch {}

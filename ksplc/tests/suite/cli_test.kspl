@@ -286,6 +286,35 @@ priv fn case_summary_codes(arena: Arena$@) //<
         r.out.find_str("does not explicitly implement trait").is_some() &&
         r.out.find_str("explained by `ksplc explain <code>`: I0401.").is_some(), r.out)
 
+priv fn case_fail_on(arena: Arena$@) //<
+    //< `ksplc lint --fail-on=<weight>` ends with 1 where that weight or a heavier one is reported
+    //< The sample gives one warning ([W0207]) and one information ([I0401]). **Without the option
+    //< lint still ends with 0**, so a caller that reads only the summary keeps working.
+    dir: = harness.sandbox("cli_fail_on")
+    src: = fs.join(dir, "fail_on.kspl", arena)
+    io.write_file(src, "import \"std/json\"\n\nfn main(): I32\n  v: = 3\n  return 0\n") catch
+        verdict.check("--fail-on: the sample can be written", false, src)
+        return
+    ok_case("--fail-on: without it, a lint with a warning ends with 0",
+        U8[][]::{ std_flag(), "lint", src }, "1 warning(s), 1 information(s)")
+    ng_case("--fail-on=warning: a warning ends the lint with 1, and the last line says why",
+        U8[][]::{ std_flag(), "lint", "--fail-on=warning", src },
+        "Lint failed: --fail-on=warning counts the 1 diagnostic(s) above")
+    ng_case("--fail-on=hint: it counts every lighter weight too",
+        U8[][]::{ std_flag(), "lint", "--fail-on=hint", src },
+        "--fail-on=hint counts the 2 diagnostic(s) above")
+    ok_case("--fail-on=warning: an information alone passes",
+        U8[][]::{ std_flag(), "lint", "--fail-on=warning", "--lint=W0207=off", src },
+        "0 warning(s), 1 information(s)")
+    ng_case("--fail-on=information: an information alone fails",
+        U8[][]::{ std_flag(), "lint", "--fail-on=information", "--lint=W0207=off", src },
+        "--fail-on=information counts the 1 diagnostic(s) above")
+    ng_case("--fail-on=error is refused: an error ends a lint with 1 already",
+        U8[][]::{ std_flag(), "lint", "--fail-on=error", src },
+        "expected warning, information or hint, not 'error'")
+    ng_case("--fail-on takes effect on lint alone",
+        U8[][]::{ std_flag(), "--fail-on=hint", src }, "It takes effect on: lint")
+
 priv const SHORT_FN_HEAD: U8[] = "[Short Fn] " //< the head of `--stats`' group, as ksplc prints it
 
 priv const SHORT_FN_SRC: U8[] =
@@ -622,6 +651,26 @@ priv fn case_fmt_in_place_safe(arena: Arena$@) //<
         !f.exited_with(0) && f.out.find_str("safely replaced").is_some() && kept && !part,
         arena.text().s("old bytes kept: \{kept\}, .part left: \{part\}\n").s(f.out).take())
 
+priv fn case_syntax_error_per_file(arena: Arena$@) //<
+    //< A syntax error stops its own file only: each file's first one is reported in one run
+    //< The entry and the file it imports hold one each, so the import is found in a file that does
+    //< not parse. The entry's second mistake stays out: a file's parse stops at its first.
+    dir: = harness.sandbox("cli_syntax_per_file")
+    entry: = fs.join(dir, "main.kspl", arena)
+    side: = fs.join(dir, "side.kspl", arena)
+    io.write_file(entry, "import \"./side\"\n\nfn a(\n    x: I32 = 1\n\nfn main()\n    b: = (2\n")
+        catch
+            verdict.check("syntax per file: the sample can be written", false, entry)
+            return
+    io.write_file(side, "fn q(\n    y: Bool = 5\n") catch
+        verdict.check("syntax per file: the sample can be written", false, side)
+        return
+    r: = harness.run_in(U8[][]::{ harness.ksplc_exe(), std_flag(), entry, "out.c" }, dir)
+    verdict.check("syntax per file: each file's first syntax error is reported, and no more",
+        !r.exited_with(0) && r.out.find_str("main.kspl:4:").is_some() &&
+        r.out.find_str("side.kspl:2:").is_some() &&
+        r.out.find_str("Finished with 2 error(s)").is_some(), r.out)
+
 priv fn case_bad_utf8(arena: Arena$@) //< checks that a byte that is not UTF-8 stops the read
     //< A string's stray byte went on to C, and a comment's passed unseen. **Ask `fmt` too**: it
     //< parses on its own path, and passing it would write the bytes back as if they were text.
@@ -901,6 +950,7 @@ fn main(): I32
     case_main_failure_status(arena)
     case_explain(arena)
     case_summary_codes(arena)
+    case_fail_on(arena)
     case_stats_short_fn(arena)
     case_stats_impl_reads(arena)
     case_refusals()
@@ -912,6 +962,7 @@ fn main(): I32
     case_help_matches_behavior(arena)
     case_bom(arena)
     case_bad_utf8(arena)
+    case_syntax_error_per_file(arena)
     case_fmt_reads_back(arena)
     case_fmt_in_place_safe(arena)
     case_stdin(arena)

@@ -20,7 +20,6 @@ import "ksgui/tabs" as _tabs
 import "ksgui/tint" { Tint }
 import "ksgui/toggle" { Toggle }
 import "std/channel" { Channel }
-import "std/chars"
 import "std/io"
 import "std/str" { Str }
 import "std/strfmt" as _strfmt

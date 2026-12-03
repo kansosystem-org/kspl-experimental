@@ -53,7 +53,7 @@
 **An `import` names another file by its path, and the program reaches that file's names through the path's last part**: after `import "std/io"`, it writes `io.out()`. A name listed in braces (`{ List }`) is written bare instead.
 
 ```kspl
-import "std/chars" // `find_char`, `sub` and `sub_from` on a `U8[]`
+import "std/chars" // `find_char` on a `U8[]`
 import "std/ds" { List }
 import "std/io"
 import "std/mem" { Arena }

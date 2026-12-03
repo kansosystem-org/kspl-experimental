@@ -15,6 +15,7 @@ import "std/ds" + { List }
 import "std/json"
 import "std/mem" { Arena }
 import "std/str" { Str }
+import "std/sys"
 
 priv struct Shown_cell //< one cell of a table, as the page shows it
     kind: U8[]
@@ -27,6 +28,8 @@ priv struct Shown_cell //< one cell of a table, as the page shows it
 priv struct Shown_row //< one row of a table, as the page shows it
     key: Sz
     cells: List<|Shown_cell|>
+    tint: U8[] //< the tint of its cells whose own is plain
+    off: Bool //< the person can use none of its cells
 
 priv struct Shown_item //< one line of a menu, as the page shows it
     text: U8[] //< empty for the line that parts two sets of items
@@ -68,12 +71,16 @@ priv struct Shown //< one part, as the page shows it
     off: Bool
     tint: U8[]
     strong: Bool //< a label's text is bold
+    holds: Bool //< a button that a long press holds (`ksgui/hold`); `checked` is whether it is held
     width: Sz //< an image's size, its format, its two colours and its bytes
     height: Sz
     format: U8[]
     colours: U32[2]
     pixels: List<|U8|>
     columns: Sz //< a table's columns and rows
+    hidden: U64 //< a table's hidden columns, one bit each
+    selectable: Bool //< a press chooses a table's row
+    chosen: Sz //< the key of a table's chosen row; 0 for none
     rows: List<|Shown_row|>
     lines: List<|U8[]|> //< a log's lines
     asks_more: Bool //< the window holds more of a log's lines for this page
@@ -88,6 +95,7 @@ pub struct Page //< a window's page, held by a test
     priv title: U8[]
     priv shown_icon: List<|U8|> //< the window's icon, as its bytes; empty for the browser's own
     priv shown_icon_type: U8[]
+    priv asked: wire.Bounds //< the size and place the window asked to open at; 0 where none
     priv id: Sz //< this page's number; 0 while it is closed
     priv now_ms: I64
     priv last_n: Sz //< the number of the last frame taken
@@ -144,8 +152,10 @@ impl Page
         arena: = Arena(64 * 1024)
         $page: = Page::{ .win = win, .hub = win.hub_of(), .arena = arena,
             .parts = List<|Shown|>(arena), .title = "", .shown_icon = List<|U8|>(arena),
-            .shown_icon_type = "", .id = 0, .now_ms = 0I64, .last_n = 0, .lost = false,
-            .over = false, .awaited = win.posts_done(), .frames = Str(),
+            .shown_icon_type = "",
+            .asked = wire.Bounds::{ .x = 0I64, .y = 0I64, .width = 0, .height = 0 }, .id = 0,
+            .now_ms = 0I64, .last_n = 0, .lost = false, .over = false,
+            .awaited = win.posts_done(), .frames = Str(),
             .ask = Shown_ask::{ .serial = 0, .message = false, .title = "", .text = "",
             .buttons = List<|U8[]|>(arena), .folder = "", .folders = List<|U8[]|>(arena),
             .files = List<|U8[]|>(arena), .drives = List<|U8[]|>(arena), .name = "" }, .dialogs = 0,
@@ -186,6 +196,26 @@ impl Page
         r.now_ms = target
         r.settle()
 
+    pub fn advance_for_posts(r: Self$@, ms: I64) //<
+        //< `advance`, over the same real time, taking posts
+        //< **The clock moves with real time, and each call another thread posts runs as it comes**,
+        //< at the clock's time then. Timers fire at their own times, in order. For a worker that
+        //< talks to a real device or process and posts what it hears; `await_post` waits for one
+        //< post with no clock at all.
+        begin: = r.now_ms
+        start: = sys.mono_us() / 1000I64
+        target: = begin + ms
+        for
+            real: = begin + sys.mono_us() / 1000I64 - start
+            r.advance((real if real < target else target) - r.now_ms)
+            if r.now_ms >= target
+                return
+            next: = r.win.next_due_ms().unwrap_or(target)
+            wake: = next if next < target else target
+            wait: = wake - r.now_ms
+            if wait > 0I64 && r.win.handle_within(r.now_ms, I32::wait)
+                r.settle()
+
     pub fn await_post(r: Self$@) //< waits until one more call posted by another thread has run
         //< **Each wait answers for one posted call, in order**: the first returns once one has
         //< run since the page was made, the second once two have. So a call that ran before its
@@ -209,6 +239,15 @@ impl Page
     pub fn icon(r: Self@): U8[] //< the bytes of the window's icon; empty for the browser's own
         return U8[]::{ .ptr = r.shown_icon.ptr, .len = r.shown_icon.len }
 
+    pub fn window_asked(r: Self@): wire.Bounds //< where the window asked this page to open
+        //< Its size and place; a width of 0 asks for none, and a place of 0, 0 may be none.
+        return r.asked
+
+    pub fn move_window(r: Self$@, at: wire.Bounds) //< moves or resizes the window to `at`
+        //< **What a person does by dragging the window or its edge.** The page reports where it
+        //< stands, as the real page does once the window settles.
+        r.send(1, .bounds(at), "move_window", "")
+
     pub fn icon_type(r: Self@): U8[] //< its media type: `image/png` or `image/svg+xml`, or empty
         return r.shown_icon_type
 
@@ -229,13 +268,29 @@ impl Page
             r.send(part.id, .check(part.checked), "click", name)
             return
         part: = r.usable(name, "button", "click")
+        if part.holds
+            // A button that holds hears a press's start and end, as the page sends them.
+            r.press_for(name, 0I64)
+            return
         r.send(part.id, .click, "click", name)
+
+    pub fn press_for(r: Self$@, name: U8[], ms: I64) //< presses a button that long, then lets go
+        //< **The button must hold** (`ksgui/hold`): only such a button hears how long a press
+        //< lasts. The window's clock does not move.
+        part: = r.usable(name, "button", "press_for")
+        if !part.holds
+            fail("press_for", name, "the button has no on_hold, so it hears no press's length")
+        id: = part.id
+        r.send(id, .down(true, r.now_ms), "press_for", name)
+        r.send(id, .down(false, r.now_ms + ms), "press_for", name)
 
     pub fn press_cell(r: Self$@, name: U8[], row: Sz, column: Sz) //< presses a table cell's button
         //< `name` is the table's; `row` and `column` are the cell's places, counted from 0.
         table: = r.reachable(r.of_kind(name, "table", "press_cell"), "press_cell", name)
         cell: = cell_in(table, row, column, "button", "press_cell")
-        if cell.off
+        if (table.hidden & (1U64 << U64::column)) != 0U64
+            fail("press_cell", name, "the cell's column is hidden, so a person cannot use it")
+        if cell.off || table.rows[row].off
             fail("press_cell", name, "the cell is switched off, so a person cannot use it")
         r.send(table.id, .press(table.rows[row].key, column), "press_cell", name)
 
@@ -243,7 +298,9 @@ impl Page
         //< chooses an item of a table cell's drop-down by its text
         table: = r.reachable(r.of_kind(name, "table", "choose_cell"), "choose_cell", name)
         cell: = cell_in(table, row, column, "dropdown", "choose_cell")
-        if cell.off
+        if (table.hidden & (1U64 << U64::column)) != 0U64
+            fail("choose_cell", name, "the cell's column is hidden, so a person cannot use it")
+        if cell.off || table.rows[row].off
             fail("choose_cell", name, "the cell is switched off, so a person cannot use it")
         for i in Range.asc(cell.items.len)
             if cell.items[i].equals(item)
@@ -298,6 +355,9 @@ impl Page
     pub fn pressed(r: Self$@, name: U8[]): Bool //< whether the toggle button of that name is in
         return r.of_kind(name, "toggle", "pressed").checked
 
+    pub fn held(r: Self$@, name: U8[]): Bool //< whether the button of that name is held
+        return r.of_kind(name, "button", "held").checked
+
     pub fn tint(r: Self$@, name: U8[]): Tint //< the colour of the text of the label of that name
         return tint.named(r.of_kind(name, "label", "tint").tint)
 
@@ -317,6 +377,29 @@ impl Page
         return U32::part.pixels[at] << 16U32 | U32::part.pixels[at + 1] << 8U32 | U32::part
             .pixels[at + 2]
 
+    pub fn select_row(r: Self$@, name: U8[], row: Sz) //<
+        //< chooses a table's row, as a press on it does
+        //< `row` is the row's place, counted from 0. A table that lets no row be chosen stops the
+        //< test.
+        table: = r.reachable(r.of_kind(name, "table", "select_row"), "select_row", name)
+        if !table.selectable
+            fail("select_row", name, "the table lets no row be chosen; give it on_select")
+        if row >= table.rows.len
+            fail("select_row", name, "the table shows no row at that place")
+        table.chosen = table.rows[row].key
+        r.send(table.id, .select(table.rows[row].key), "select_row", name)
+
+    pub fn selected_row(r: Self$@, name: U8[]): Sz? //< the place of the row a table shows chosen
+        table: = r.of_kind(name, "table", "selected_row")
+        for i in Range.asc(table.rows.len)
+            if table.rows[i].key == table.chosen
+                return .some(i)
+        return .none
+
+    pub fn column_shown(r: Self$@, name: U8[], column: Sz): Bool //<
+        //< whether the table of that name shows a column, counted from 0
+        return (r.of_kind(name, "table", "column_shown").hidden & (1U64 << U64::column)) == 0U64
+
     pub fn rows(r: Self$@, name: U8[]): Sz //< how many rows the table of that name shows
         return r.of_kind(name, "table", "rows").rows.len
 
@@ -329,14 +412,15 @@ impl Page
         return cell.text
 
     pub fn cell_tint(r: Self$@, name: U8[], row: Sz, column: Sz): Tint //<
-        //< the colour of the text of a table's cell
-        return tint
-            .named(cell_in(r.of_kind(name, "table", "cell_tint"), row, column, "", "cell_tint").tint)
+        //< The colour of the text of a table's cell: its own tint, or else its row's
+        table: = r.of_kind(name, "table", "cell_tint")
+        own: = cell_in(table, row, column, "", "cell_tint").tint
+        return tint.named(own if own.len > 0 else table.rows[row].tint)
 
     pub fn cell_enabled(r: Self$@, name: U8[], row: Sz, column: Sz): Bool //<
-        //< whether the person can use a table cell's button or drop-down
-        return !cell_in(r.of_kind(name, "table", "cell_enabled"), row, column, "", "cell_enabled")
-            .off
+        //< Whether the person can use a table's cell: false where it or its row is switched off
+        table: = r.of_kind(name, "table", "cell_enabled")
+        return !cell_in(table, row, column, "", "cell_enabled").off && !table.rows[row].off
 
     pub fn lines(r: Self$@, name: U8[]): U8[][] //< the lines the log of that name shows
         //< **These are the lines its filter lets through**, oldest first. The view ends at the
@@ -640,6 +724,11 @@ impl Page
             r.title = r.arena.dup_str(title)
         if doc.val.find("icon").is_some()
             r.take_icon(doc.val.get("icon"))
+        if bounds: = doc.val.find("bounds")
+            r.asked = wire.Bounds::{ .x = bounds.get("x").as_int64().unwrap_or(0I64),
+                .y = bounds.get("y").as_int64().unwrap_or(0I64),
+                .width = Sz::bounds.get("width").as_int64().unwrap_or(0I64),
+                .height = Sz::bounds.get("height").as_int64().unwrap_or(0I64) }
         if whole
             r.parts.clear()
             r.ask.serial = 0
@@ -665,13 +754,13 @@ impl Page
                     .items = List<|U8[]|>(r.arena), .index = 0, .checked = false, .number = 0I64,
                     .low = entry.get("low").as_int64().unwrap_or(0I64),
                     .high = entry.get("high").as_int64().unwrap_or(0I64), .off = false, .tint = "",
-                    .strong = false,
+                    .strong = false, .holds = false,
                     .width = Sz::entry.get("width").as_int64().unwrap_or(0I64),
                     .height = Sz::entry.get("height").as_int64().unwrap_or(0I64),
                     .format = r.kept(entry, "format"), .colours = ::{},
-                    .pixels = List<|U8|>(r.arena), .columns = 0,
-                    .rows = List<|Shown_row|>(r.arena), .lines = List<|U8[]|>(r.arena),
-                    .asks_more = false })
+                    .pixels = List<|U8|>(r.arena), .columns = 0, .hidden = 0U64,
+                    .selectable = false, .chosen = 0, .rows = List<|Shown_row|>(r.arena),
+                    .lines = List<|U8[]|>(r.arena), .asks_more = false })
             r.change(id, entry)
 
     priv fn kept(r: Self$@, entry: json.Value, key: U8[]): U8[] //<
@@ -699,12 +788,25 @@ impl Page
                 part.tint = r.arena.dup_str(word)
             if strong: = entry.get("strong").as_bool()
                 part.strong = strong
+            if holds: = entry.get("holds").as_bool()
+                part.holds = holds
+            if held: = entry.get("held").as_bool()
+                part.checked = held
             if entry.find("items").is_some()
                 r.texts(entry.get("items"), part.items@)
             if chosen: = entry.get("chosen").as_int64()
                 part.index = Sz::chosen
             if share: = entry.get("share").as_int64()
                 part.number = share
+            if selectable: = entry.get("selectable").as_bool()
+                part.selectable = selectable
+            if chosen: = entry.get("selected").as_int64()
+                part.chosen = Sz::chosen
+            if entry.find("hidden").is_some()
+                part.hidden = 0U64
+                defer $hidden: = entry.get("hidden").arr_list(null)
+                for k in Range.asc(hidden.len)
+                    part.hidden |= 1U64 << U64::hidden[k].as_int64().unwrap_or(0I64)
             if entry.find("menus").is_some()
                 r.change_menus(part, entry.get("menus"))
             if entry.find("ask").is_some()
@@ -773,8 +875,8 @@ impl Page
         r.clip_text = r.kept(copy, "text")
 
     priv fn change_table(r: Self$@, part: Shown$@, entry: json.Value) //< takes a table's members
-        //< **The order is the real page's**: every row, or else the rows gone, the new rows and
-        //< the changed cells.
+        //< **The order is the real page's**: every row, or else the rows gone, the new rows, the
+        //< changed rows and the changed cells.
         if entry.find("columns").is_some()
             defer $columns: = entry.get("columns").arr_list(null)
             part.columns = columns.len
@@ -791,6 +893,13 @@ impl Page
                         break
         if entry.find("add").is_some()
             r.add_rows(part, entry.get("add"))
+        if entry.find("row_changes").is_some()
+            defer $marks: = entry.get("row_changes").arr_list(null)
+            for k in Range.asc(marks.len)
+                key: = Sz::marks[k].get("key").as_int64().unwrap_or(0I64)
+                for i in Range.asc(part.rows.len)
+                    if part.rows[i].key == key
+                        r.change_row(part.rows[i]@, marks[k])
         if entry.find("cells").is_some()
             defer $cells: = entry.get("cells").arr_list(null)
             for k in Range.asc(cells.len)
@@ -804,7 +913,8 @@ impl Page
         for k in Range.asc(list.len)
             $row: = Shown_row::{ .key =
                 Sz::list[k].get("key").as_int64().unwrap_or(0I64),
-                .cells = List<|Shown_cell|>(r.arena) }
+                .cells = List<|Shown_cell|>(r.arena), .tint = "", .off = false }
+            r.change_row(row@, list[k])
             for _c in Range.asc(part.columns)
                 row.cells
                     .push(Shown_cell::{ .kind = "text", .text = "", .tint = "",
@@ -813,6 +923,12 @@ impl Page
             for c in Range.asc(cells.len)
                 r.change_cell(row@, cells[c])
             part.rows.push(row)
+
+    priv fn change_row(r: Self$@, row: Shown_row$@, entry: json.Value) //< takes a row's own members
+        if word: = entry.get("tint").as_str()
+            row.tint = r.arena.dup_str(word)
+        if off: = entry.get("off").as_bool()
+            row.off = off
 
     priv fn change_cell(r: Self$@, row: Shown_row$@, entry: json.Value) //< takes a cell's members
         //< A cell that names its kind is made anew, as the real page makes it.

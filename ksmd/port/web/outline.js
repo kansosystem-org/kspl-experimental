@@ -99,13 +99,11 @@ function ksmdOutline(ks) {
     return b;
   }
 
-  // The smallest group that holds a line, as [first, last, closed, depth], or null.
-  function around(groups, row) {
-    let best = null;
-    for (const g of groups || []) {
-      if (g[0] <= row && row <= g[1] && (!best || g[1] - g[0] < best[1] - best[0])) best = g;
-    }
-    return best;
+  // The smallest group of table block `block`, shown in `wrap`, that holds a line, as [first,
+  // last, closed, depth], or null: the one the editor takes away or hides.
+  function around(block, wrap, columns, line) {
+    const at = ks.w.ksmd_web_group_around(block, columns ? 1 : 0, line);
+    return at < 0 ? null : (columns ? wrap.columnGroups : wrap.groups)[at];
   }
 
   ks.root.addEventListener("click", (e) => {
@@ -131,7 +129,7 @@ function ksmdOutline(ks) {
     const r = ks.table.range();
     const wrap = r && ks.view.blocks()[r.block];
     if (!wrap) return false;
-    const g = around(columns ? wrap.columnGroups : wrap.groups, columns ? r.c1 : Math.max(r.r1, 0));
+    const g = around(r.block, wrap, columns, columns ? r.c1 : Math.max(r.r1, 0));
     return !!g && (closed === null || !!g[2] === closed);
   };
   // **Whole lines say what is grouped, as in Excel.** With whole columns chosen by their letters,
@@ -184,7 +182,7 @@ function ksmdOutline(ks) {
         return ks.act("ksmd_web_group", r.block, 1, flag, first, last);
       }
       const wrap = ks.view.blocks()[r.block];
-      const g = around(columns ? wrap.columnGroups : wrap.groups, first);
+      const g = around(r.block, wrap, columns, first);
       if (!g) {
         ks.say(columns ? "No group holds this column. Choose a column inside a group." :
           "No group holds this row. Choose a row inside a group.");

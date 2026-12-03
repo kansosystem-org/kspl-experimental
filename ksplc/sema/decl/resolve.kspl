@@ -457,6 +457,18 @@ impl Ast_node
             if t_node != null
                 item.type_id = t_node.resolve_type(ctx)!
 
+    fn resolve_type_quietly(r: Ast_node$@, ctx: Sema_ctx$@): I32 //<
+        //< The type a type node names, resolved with nothing reported; 0 where none
+        if r == null
+            return 0
+        if r.type_id != 0 && !sema_type_env.is_unknown(r.type_id)
+            return r.type_id
+        prev_sup: = ctx.suppress_errors
+        ctx.suppress_errors = true
+        defer ctx.suppress_errors = prev_sup
+        t: = r.resolve_type(ctx) catch 0
+        return 0 if sema_type_env.is_unknown(t) else t
+
     fn resolve_type(r: Ast_node$@, ctx: Sema_ctx$@): I32!Sema_error
         if r == null
             return 0

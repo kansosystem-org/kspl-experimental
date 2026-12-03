@@ -9,7 +9,6 @@
 //   +0x0C targetAddr                 +0x1C familyID (when flags has familyID present)
 // ==========================================
 import "std/bytes"
-import "std/chars" // tests on one character, and slicing
 import "std/ds" { List, Map }
 import "std/io"
 import "std/mem" { Arena }

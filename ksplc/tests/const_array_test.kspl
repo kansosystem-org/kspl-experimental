@@ -304,3 +304,38 @@ fn test_another_files_constant_sizes_an_array()
         "each field holds the screen's 1024 bytes")
     assert(shot.pixels[1023] == 0, "a new picture is dark")
     verdict.pass("Another file's constant, worked out from its own names, sizes an array.")
+
+// ==========================================
+// A `const` array's or slice's `.len` sizes an array: its type or the run of elements its literal
+// lists fixes it (const_len in `sema/decl/eval.kspl`). A user sized a row of buttons by a table of
+// operations this way.
+// ==========================================
+priv struct Op_row //< an operation's name, as a table of them holds it
+    name: U8[]
+
+priv const OPS: Op_row[] = ::{::{ .name = "read" }, ::{ .name = "write" } }
+priv const OPS_ARRAY: Op_row[_] = ::{::{ .name = "a" }, ::{ .name = "b" }, ::{ .name = "c" } }
+priv const SPARSE: I32[_] = ::{[4] = 1 }
+priv const FIXED: I32[6] = ::{ 1 }
+priv const OPS_COUNT: Sz = OPS.len //< a slice's fixed `.len` folds in an initializer too
+
+priv struct Panel //< one field per way of naming a constant's length
+    by_slice: I32[OPS.len]
+    by_array: I32[OPS_ARRAY.len]
+    by_index: I32[SPARSE.len]
+    by_type: I32[FIXED.len]
+    by_file: I32[screen.MODES.len + 1]
+
+fn test_const_len_sizes_an_array()
+    verdict.start("[sema] a const array's or slice's '.len' as an array size test...")
+    p: = Panel::{}
+    assert(p.by_slice.len == 2 && p.by_array.len == 3 && p.by_slice[1] == 0,
+        "a run of elements gives the length")
+    assert(p.by_index.len == 5, "the largest index written counts, as for 'T[_]'")
+    assert(p.by_type.len == 6, "a written length wins over the elements listed")
+    assert(p.by_file.len == 4, "another file's constant is counted in its own file")
+    $local: I32[OPS.len*2] = ::{}
+    local[3] = 7
+    assert(local.len == 4 && local[3] == 7 && OPS_COUNT == 2,
+        "a local and an initializer read it too")
+    verdict.pass("A constant's length, fixed where it is written, sizes an array.")

@@ -32,26 +32,6 @@ function ksmdChart(ks) {
 
   const node = ks.svg;
 
-  // An axis mark as a cell's Thousands format shows it: `,` between thousands and `.` for the
-  // point, as the file writes numbers everywhere. Past 15 digits the short form `1e+21` stays.
-  const markText = (m) => Math.abs(m) < 1e15 ?
-    m.toLocaleString("en-US", { maximumFractionDigits: 12 }) : String(m);
-
-  // Round marks for an axis from `lo` to `hi`: 1, 2 or 5 times a power of ten apart. The first
-  // mark is at or below `lo` and the last at or above `hi`, so every bar and point falls between
-  // them. The small allowance keeps a value that is a mark, such as 1.1 over 0.1, from adding one.
-  function ticks(lo, hi) {
-    const span = hi - lo || 1;
-    const raw = span / 5;
-    const power = 10 ** Math.floor(Math.log10(raw));
-    const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw);
-    const first = Math.floor(lo / step + 1e-9);
-    const last = Math.ceil(hi / step - 1e-9);
-    const out = [];
-    for (let k = first; k <= last; k++) out.push(Number((k * step).toPrecision(12)));
-    return out;
-  }
-
   function draw(b) {
     const svg = node("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "chart-svg" });
     svg.setAttribute("aria-label", b.title || `Chart of ${b.ser.map((s) => s.n).join(", ")}`);
@@ -66,14 +46,16 @@ function ksmdChart(ks) {
         if (v > hi) hi = v;
       }
     }
-    const marks = ticks(lo, hi);
-    const top = marks[marks.length - 1];
-    const bottom = marks[0];
+    // Each mark is `[value, text]`, worked out and written by the editor
+    // (`ksmd_web_chart_marks`), so a mark shows as a cell's Thousands format shows it.
+    const marks = JSON.parse(ks.out(ks.w.ksmd_web_chart_marks(lo, hi)));
+    const top = marks[marks.length - 1][0];
+    const bottom = marks[0][0];
     const y = (v) => PAD.top + (H - PAD.top - PAD.bottom) * (top - v) / (top - bottom || 1);
     // The left edge makes room for the widest mark, so 12,000,000 keeps its first digits.
-    const texts = marks.map(markText);
+    const texts = marks.map((m) => m[1]);
     const left = Math.max(56, 12 + Math.max(...texts.map(textWidth)));
-    marks.forEach((m, i) => {
+    marks.forEach(([m], i) => {
       svg.appendChild(node("line", { x1: left, x2: W - PAD.right, y1: y(m), y2: y(m),
         class: m === 0 ? "chart-zero" : "chart-grid" }));
       svg.appendChild(node("text", { x: left - 6, y: y(m) + 4, "text-anchor": "end",

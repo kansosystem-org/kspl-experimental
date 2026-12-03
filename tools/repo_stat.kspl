@@ -7,8 +7,9 @@
 // ==========================================
 // Usage, and what it writes:
 //     ./out/ksplc_stage1.exe run tools/repo_stat.kspl [output folder]   # default out/log
-//   <out>/repo_stat.txt  the line count and comment rate per file, the total per extension, and
-//                        the total per role (functional, test, tooling, prose)
+//   <out>/repo_stat.txt  the line count and comment rate per file, each group's subtotal with the
+//                        total, the total per extension, and the total per role (functional,
+//                        test, tooling, prose)
 // ==========================================
 import "std/argparse"
 import "std/chars"
@@ -106,11 +107,11 @@ priv fn git_list(args: U8[][], arena: Arena$@): U8[]!fs.Fs_error //< what `git <
             throw .operation_failed
     return listed
 
-priv fn write_files(out: Str$@, exts: List<|Ext_row|>$@, roles: List<|Stat|>$@, arena: Arena$@):
-    Void!fs.Fs_error //<
-        //< 1. The line count per file
+priv fn write_files(out: Str$@, subs: Str$@, exts: List<|Ext_row|>$@, roles: List<|Stat|>$@,
+    arena: Arena$@): Void!fs.Fs_error //<
+        //< 1. The line count per file; `subs` gets 2., every subtotal, then the total
         //< Grouped by top-level folder, and by package under `lib/`, with a subtotal after each
-        //< group and the total last. The files are git's: the tracked and the untracked that are
+        //< group. The files are git's: the tracked and the untracked that are
         //< not ignored (`path_kind.listed`).
     tracked: = git_list(U8[][]::{ "ls-files" }, arena)!
     others: = git_list(U8[][]::{ "ls-files", "--others", "--exclude-standard" }, arena)!
@@ -147,29 +148,38 @@ priv fn write_files(out: Str$@, exts: List<|Ext_row|>$@, roles: List<|Stat|>$@, 
         // consecutive.
         if !cur.equals(top)
             if top.len > 0
-                write_cols(out, sub)
-                out.s("\{top\}/ subtotal\n\n")
+                write_sub(out, subs, sub, top)
             top = cur
             sub = Stat::{}
         write_cols(out, st)
         out.s("\{path\}\n")
         sub.add(st)
     if top.len > 0
-        write_cols(out, sub)
-        out.s("\{top\}/ subtotal\n\n")
+        write_sub(out, subs, sub, top)
     out.s(rootb.slice())
-    write_cols(out, root)
-    out.s("(files directly under the root) subtotal\n\n")
-    write_cols(out, total)
-    out.s("total (hand-written)\n")
-    write_cols(out, gen)
-    out.s("ksplc/seed.c (generated. not in the total above)\n\n")
+    write_sub(out, subs, root, "")
+    subs.c('\n')
+    write_cols(subs, total)
+    subs.s("total (hand-written)\n")
+    write_cols(subs, gen)
+    subs.s("ksplc/seed.c (generated. not in the total above)\n\n")
+
+priv fn write_sub(out: Str$@, subs: Str$@, sub: Stat, top: U8[]) //<
+    //< A group's subtotal, after its files and again among the subtotals; an empty `top` is the
+    //< files directly under the root
+    for to in Str$@[2]::{ out, subs }
+        write_cols(to, sub)
+        if top.len > 0
+            to.s("\{top\}/ subtotal\n")
+        else
+            to.s("(files directly under the root) subtotal\n")
+    out.c('\n')
 
 priv fn write_exts(out: Str$@, exts: List<|Ext_row|>@, arena: Arena$@) //<
-    //< 2. The total per extension
+    //< 3. The total per extension
     //< **The rate is shown only for extensions that have a comment mark** (`.md`'s 0% would be
     //< misread as "no comments").
-    out.s("== 2. per extension ==\n\n   files\{HEADER\}ext\n")
+    out.s("== 3. per extension ==\n\n   files\{HEADER\}ext\n")
     sorted: = exts.order_by(fn(left, right; ) { return I32::(right.st.lines - left.st.lines) },
         arena)
     for e in sorted
@@ -179,10 +189,10 @@ priv fn write_exts(out: Str$@, exts: List<|Ext_row|>@, arena: Arena$@) //<
     out.c('\n')
 
 priv fn write_roles(out: Str$@, roles: List<|Stat|>@) //<
-    //< 3. Functional code against test code
+    //< 4. Functional code against test code
     //< **Compare the `body` column**: comments and blank lines change with writing habits. The
     //< ratio is test code's body lines per 100 of functional code's.
-    out.s("== 3. per role ==\n\n\{HEADER\}role\n")
+    out.s("== 4. per role ==\n\n\{HEADER\}role\n")
     for role in path_kind.Role.variants()
         write_cols(out, roles[Sz::role])
         out.s("\{role.variant_name()\}\n")
@@ -198,7 +208,10 @@ priv fn write_stat(out_dir: U8[], arena: Arena$@): Void!fs.Fs_error
     $roles: = List<|Stat|>(arena)
     for _role in path_kind.Role.variants()
         roles.push(Stat::{})
-    write_files(b@, exts@, roles@, arena)!
+    defer $subs: = Str()
+    subs.s("== 2. per subtotal ==\n\n\{HEADER\}path\n")
+    write_files(b@, subs@, exts@, roles@, arena)!
+    b.s(subs.slice())
     write_exts(b@, exts@, arena)
     write_roles(b@, roles@)
     save(out_dir, "repo_stat.txt", b.slice(), arena)!

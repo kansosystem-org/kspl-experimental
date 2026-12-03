@@ -231,6 +231,18 @@ fn name_path_of(node: Ast_node$@): Ast_node$@? //<
     add_chain(path, node)
     return .some(path)
 
+fn len_owner(node: Ast_node$@): Ast_node$@? //< the `X` of a written `X.len`, as a name
+    if path: = name_path_of(node)
+        n: = path.children.len
+        if n >= 2 && path.get_child(n - 1).text.equals("len")
+            if n == 2
+                return .some(path.get_child(0))
+            owner: = Ast_node(.k_expr_path, "", node.loc)
+            for i in Range.asc(n - 1)
+                owner.add_child(path.get_child(i))
+            return .some(owner)
+    return .none
+
 priv fn names_member(node: Ast_node$@): Bool //< whether node is a `.` followed by a name
     if node.kind_id != .k_expr_postfix && node.kind_id != .k_method_access
         return false

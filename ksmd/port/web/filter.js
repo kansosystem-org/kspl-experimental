@@ -137,8 +137,8 @@ function ksmdFilter(ks) {
       note = ks.el("div", "filter-note");
       wrap.insertBefore(note, wrap.querySelector("table"));
     }
-    note.textContent = `Showing ${shown} of ${rows.length} rows. `;
-    note.appendChild(ks.button("Show all rows", "filter-clear"));
+    // The heading's drop-down, and Filter, Show all rows, take the filter away; the line only says so.
+    note.textContent = `Showing ${shown} of ${rows.length} rows.`;
   }
 
   // What `seen` holds for a table now, `shown` still to fill: the rows it holds that it did not
@@ -220,7 +220,7 @@ function ksmdFilter(ks) {
     const sorts = ks.el("div", "filter-sorts");
     const up = ks.button("Sort ascending (A to Z, 0 to 9)");
     const down = ks.button("Sort descending");
-    const clear = ks.button("Clear filter from this column");
+    const clear = ks.button("Clear filter from this column", "filter-clear-column");
     clear.disabled = !cond;
     sorts.append(up, down, clear);
     el.appendChild(sorts);
@@ -496,11 +496,6 @@ function ksmdFilter(ks) {
     if (panel && panel.block === block && panel.column === column) close();
     else open(block, column);
   }, true);
-
-  ks.root.addEventListener("click", (e) => {
-    const all = e.target.closest && e.target.closest(".filter-clear");
-    if (all) clearAll(ks.view.blocks().indexOf(all.closest(".table")));
-  });
 
   // Sorting stands here too: the column's panel offers it first, as Excel's does.
   ks.handle(["sort-up", "sort-down"],

@@ -4,7 +4,7 @@
 //< **A gate that cannot fail stays green while what it checks breaks**, and a time bound fixed in
 //< a test fails on a busy machine while the code is right. Both kinds of fault reached CI many
 //< times, each found only after it had hidden something.
-import "std/chars" // `find_str`, `sub` and the character classes
+import "std/chars" // `find_str` and the character classes
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/str"

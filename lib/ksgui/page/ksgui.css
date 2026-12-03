@@ -17,7 +17,10 @@
   --off-ink: GrayText;
   /* A line between a table's rows, and around a log: the text's colour, thinned. */
   --line: color-mix(in srgb, CanvasText 25%, Canvas);
-  /* The shadow under a menu that stands over the window. */
+  /* A table's chosen row: the colour of a chosen thing, thinned, so a tint on it still reads, and
+     a bar of the full colour at its start. */
+  --row-chosen: color-mix(in srgb, SelectedItem 14%, Canvas);
+  /* The shadow under a menu that stands over the window, and inside a key held down. */
   --shade: color-mix(in srgb, CanvasText 25%, transparent);
   /* The tints a program names (`ksgui/tint`). Each has a shade for a light screen and one for a
      dark screen, and each stands at 4.5:1 or more against the page and against a button. */
@@ -300,16 +303,32 @@ body {
 button, input, select {
   font: inherit;
 }
+/* A button's text stays on one line: in a full row, a text without spaces, such as Japanese,
+   would otherwise break letter by letter. The button keeps its width, and the text beside it
+   wraps instead. */
+button {
+  white-space: nowrap;
+}
 input[type="text"], input[type="number"], select {
   box-sizing: border-box;
   min-width: 0;
 }
-/* In a row a field keeps a usable width; in a column or a grid its holder gives it one. */
+/* In a row a line edit keeps a usable width; in a column or a grid its holder gives it one. */
 .row > input[type="text"]:not(.stretch) {
   width: 12em;
 }
-.row > input[type="number"]:not(.stretch) {
-  width: 7em;
+/* A spin box is as wide as its bounds' longest number (`--digits`, which the script sets), with
+   room for its arrows. It does not take a column's or a grid cell's whole width, and a full row
+   does not squeeze it below that. */
+input[type="number"]:not(.stretch) {
+  width: calc(var(--digits, 6) * 1ch + 2.5em);
+  flex-shrink: 0;
+}
+.column > input[type="number"]:not(.stretch) {
+  align-self: start;
+}
+.grid > input[type="number"] {
+  justify-self: start;
 }
 .check {
   display: inline-flex;
@@ -343,7 +362,8 @@ button[data-tint] {
   padding: 1px 6px;
   background: var(--paper);
 }
-button[data-tint]:disabled {
+/* A tinted control that is off shows the colour of what cannot be used, as an untinted one does. */
+button[data-tint]:disabled, select[data-tint]:disabled {
   color: var(--off-ink);
 }
 /* A toggle button keeps the system's button colours, and takes the system's colours for a chosen
@@ -363,6 +383,23 @@ button[data-tint]:disabled {
   content: "\2713\00a0";
 }
 .toggle:disabled {
+  color: var(--off-ink);
+}
+/* A button that a long press holds looks as a toggle button does, so its size stays as it is
+   held. Held, it looks pressed in, with no mark: its sunken face says so. */
+.holds {
+  border: 1px solid var(--button-line);
+  border-radius: 4px;
+  padding: 1px 8px;
+  background: var(--button-face);
+  color: var(--button-ink);
+}
+.holds[aria-pressed="true"] {
+  background: var(--chosen);
+  color: var(--chosen-ink);
+  box-shadow: inset 0 2px 3px var(--shade);
+}
+.holds:disabled {
   color: var(--off-ink);
 }
 /* An image: the canvas keeps its size, and its pixels are enlarged with no smoothing. */
@@ -387,6 +424,19 @@ button[data-tint]:disabled {
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
   font-weight: normal;
+}
+.table.selectable tbody tr {
+  cursor: default;
+}
+/* A row that is off shows its text, tinted or not, in the colour of what cannot be used. */
+.table tbody tr[aria-disabled="true"] > * {
+  color: var(--off-ink);
+}
+.table tbody tr[aria-selected="true"] > * {
+  background: var(--row-chosen);
+}
+.table tbody tr[aria-selected="true"] > :first-child {
+  box-shadow: inset 4px 0 0 var(--chosen);
 }
 .table thead th {
   position: sticky;

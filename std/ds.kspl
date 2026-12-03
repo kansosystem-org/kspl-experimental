@@ -2,7 +2,6 @@
 //< Both allocate from an `Arena` or from the heap, so a structure built inside an arena is freed
 //< all at once when that arena is reset.
 //< **`ds` never imports `std/io`** (the reason is at `grow_cap`).
-import "std/chars" as _chars // reaches the single-character tests and slicing
 import "std/libc" // `memcmp`, for comparing two strings
 import "std/mem" + { Arena }
 

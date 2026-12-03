@@ -27,7 +27,6 @@ import "ksmd/model/look" { font_bits, is_plain }
 import "ksmd/model/model" { Block_kind, Chart, Diagram, Document, Drawing, Table, UNBOUND }
 import "ksmd/model/rule" { no_rule }
 import "ksmd/syntax/chart" { column_at, row_named, split_names }
-import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/str" { Str }

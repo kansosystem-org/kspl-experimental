@@ -149,7 +149,10 @@ enum Mode //< what the tool was asked to do
     fmt(in_files: List<|U8[]|>$@, in_place: Bool, config: fmt_style.Config)
     lsp
     lsp_worker
-    lint(in_path: U8[])
+    lint(in_path: U8[], fail_on: base_diag.Diagnostic_severity?) //<
+        //< It analyses one file and prints the diagnostics
+        //< fail_on is the lightest weight `--fail-on=` counts toward exit code 1; none where it is
+        //< not given.
     run(script: U8[], script_args: List<|U8[]|>$@) //<
         //< It builds a script and runs it, with the result cached (ksplc/tools/run.kspl)
         //< A script of `-` is read from standard input.
@@ -187,6 +190,7 @@ priv struct Cli //< what the command line asked for, before it is checked
     sanitize: U8[]
     eval_source: U8[]
     lint_specs: List<|U8[]|>$@
+    fail_on: U8[]
 
 priv fn declare_faces(parser: argparse.Parser$@, cli: Cli$@) //< it declares every row of `FACES`
     // A mode is a command rather than a flag, so that argparse sees it set twice. As a flag,
@@ -272,6 +276,10 @@ priv fn declare_options(parser: argparse.Parser$@, cli: Cli$@) //<
     parser.str_list_opt("--lint", cli.lint_specs, "lint's CODE=off|on|error (it can be repeated)")
     // A compile too, whose diagnostics it can silence as well.
     parser.only_for("--lint", "compile lint")
+    parser.str_opt("--fail-on", cli.fail_on@,
+        "end lint with 1 where a diagnostic of this weight or heavier is reported: warning, \
+            information or hint")
+    parser.only_for("--fail-on", "lint")
     parser.str_opt("--diagnostic-format", cli.diag_format@,
         "how diagnostics are written: text (the default) or json (one JSON object per line)")
     parser.only_for("--diagnostic-format", "compile lint")
@@ -579,7 +587,8 @@ priv fn read_mode(parser: argparse.Parser$@, face: Face, kind: Output_kind,
         face.no_operand(in_files)
         return .lsp_worker
     case .lint
-        return .lint(source_input(face.only_input(in_files, "one input file")))
+        input: = source_input(face.only_input(in_files, "one input file"))
+        return .lint(input, read_fail_on(cli.fail_on))
     case .info
         if in_files.len != 1
             why: = operand_refusal("ksplc info: it takes one subject", in_files)
@@ -729,7 +738,7 @@ impl Mode
             .script_args = List<|U8[]|>.create(base_core.arena), .deps_path = "", .libs_path = "",
             .surface_scope = "", .style = "", .std_dir = "", .pkg_src_dir = "", .split_units = "",
             .diag_format = "", .cflags = "", .sanitize = "", .eval_source = "",
-            .lint_specs = List<|U8[]|>.create(base_core.arena) }
+            .lint_specs = List<|U8[]|>.create(base_core.arena), .fail_on = "" }
         p: = argparse.Parser.create("ksplc", "", base_core.arena)
         // Kept so print_usage can build the usage list from the declarations.
         usage.cli = p
@@ -868,6 +877,23 @@ priv fn check_interface_paths() //<
                 why: = base_core.arena.text().s("--library: '").s(path).s("' is named twice\n")
                     .take()
                 usage.error_exit(why)
+
+priv fn read_fail_on(word: U8[]): base_diag.Diagnostic_severity? //<
+    //< The lightest weight `--fail-on=` counts; none where it is not given, and a wrong word exits
+    //< **`error` is refused**: an error ends a lint with 1 already, so the word would change
+    //< nothing.
+    if word.len == 0
+        return .none
+    switch base_diag.Diagnostic_severity.from_variant_name(word)
+    case .some(weight)
+        if weight != .error
+            return .some(weight)
+    case .none {}
+    why: = base_core.arena.text()
+        .s("--fail-on: expected warning, information or hint, not '\{word\}'. An error ends ksplc \
+            lint with 1 already\n").take()
+    usage.error_exit(why)
+    return .none
 
 priv fn apply_lint_setting(spec: U8[]) //< it applies one `--lint=CODE=level`
     //< Both the code and the level are checked against the registry, and an unknown one is an

@@ -125,9 +125,11 @@ fn test_an_event_written_is_read_back_the_same(arena: Arena$@) //<
     //< What `ksgui/testing` writes for an event is what the server's reader takes it for
     verdict.start("[ksgui/wire] an event written is read back the same...")
     defer $body: = Str()
-    changes: = wire.Change[11]::{ .click, .text("line \"1\"\n日本"), .check(false), .choose(4),
-        .number(65535I64), .press(3, 2), .pick(3, 1, 5), .more, .answer(6, 1),
-        .name(6, "C:\\logs\\ログ.txt"), .done(7, true) }
+    place: = wire.Bounds::{ .x = -1920I64, .y = 40I64, .width = 480, .height = 360 }
+    changes: = wire.Change[14]::{ .click, .down(true, 1234I64), .select(7),
+        .text("line \"1\"\n日本"), .check(false), .choose(4), .number(65535I64), .press(3, 2),
+        .pick(3, 1, 5), .more, .answer(6, 1), .name(6, "C:\\logs\\ログ.txt"), .done(7, true),
+        .bounds(place) }
     for change in changes
         body.clear()
         wire.encode_event(body@, wire.Event::{ .page = 9, .id = 12, .change = change })
@@ -144,6 +146,10 @@ fn test_an_event_written_is_read_back_the_same(arena: Arena$@) //<
             assert(!on, "a mark comes back")
         case .click
             assert(is_click(change), "a click comes back")
+        case .down(on, at_ms)
+            assert(on && at_ms == 1234I64, "a press's start comes back, with its time")
+        case .select(row)
+            assert(row == 7, "a row chosen comes back, by its key")
         case .press(row, column)
             assert(row == 3 && column == 2, "a press in a table comes back")
         case .pick(row, column, index)
@@ -156,6 +162,9 @@ fn test_an_event_written_is_read_back_the_same(arena: Arena$@) //<
             assert(serial == 6 && text.equals("C:\\logs\\ログ.txt"), "a file's name comes back")
         case .done(serial, ok)
             assert(serial == 7 && ok, "a copy's report comes back")
+        case .bounds(at)
+            assert(at.x == -1920I64 && at.y == 40I64 && at.width == 480 && at.height == 360,
+                "a window's place comes back, left of the main screen too")
     verdict.pass("every kind of event written for a test is read back as it was.")
 
 fn test_a_stream_is_cut_into_whole_frames() //<

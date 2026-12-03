@@ -116,9 +116,6 @@ std/channel	Receive_end.timed_out	timed_out
 std/channel	Send_refused	pub enum Send_refused<|T|>
 std/channel	Send_refused.closed	closed(value: T)
 std/channel	Send_refused.timed_out	timed_out(value: T)
-std/chars	T$[].sub_mut	pub fn sub_mut(r: T$[], start: Sz, len: Sz): T$[]
-std/chars	T[].sub	pub fn sub(r: T[], start: Sz, len: Sz): T[]
-std/chars	T[].sub_from	pub fn sub_from(r: T[], start: Sz): T[]
 std/chars	U8.hex_val	pub fn hex_val(r: Self): I32?
 std/chars	U8.is_alnum	pub fn is_alnum(r: Self): Bool
 std/chars	U8.is_alpha	pub fn is_alpha(r: Self): Bool
@@ -679,11 +676,14 @@ std/lang	Sub	pub trait Sub<|Rhs, Output|>
 std/lang	Sub.sub	fn sub(r: Self, rhs: Rhs): Output
 std/lang	T!E.is_err	pub fn is_err(r: Self@): Bool
 std/lang	T$[].at #inline	pub fn at(r: Self@, index: Sz, file: U8[], line: Sz): T$@
+std/lang	T$[].sub_mut	pub fn sub_mut(r: T$[], start: Sz, len: Sz): T$[]
 std/lang	T$[]:Index_place<|Sz, T|>	impl<|T|> T$[]: Index_place<|Sz, T|>
 std/lang	T?.is_none	pub fn is_none(r: Self@): Bool
 std/lang	T?.is_some	pub fn is_some(r: Self@): Bool
 std/lang	T?.unwrap_or	pub fn unwrap_or(r: Self, alt: T): T
 std/lang	T[].at_ref #inline	pub fn at_ref(r: Self@, index: Sz, file: U8[], line: Sz): T@
+std/lang	T[].sub	pub fn sub(r: T[], start: Sz, len: Sz): T[]
+std/lang	T[].sub_from	pub fn sub_from(r: T[], start: Sz): T[]
 std/lang	T[]:Index_ref<|Sz, T|>	impl<|T|> T[]: Index_ref<|Sz, T|>
 std/lang	Writer	pub trait Writer
 std/lang	Writer.c	fn c(r: Self, val: U8): Self

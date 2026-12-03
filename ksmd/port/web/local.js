@@ -69,6 +69,22 @@ function ksmdLocal() {
       }
       return { root: String(said.root) };
     },
+    // The window's place and size the server keeps (`/api/window`): an object with `x`, `y`,
+    // `width` and `height` where one is kept, `{}` where none is yet, and null where the server
+    // keeps none at all.
+    async window() {
+      try {
+        const got = await send("/api/window");
+        return got.ok ? await got.json() : null;
+      } catch (_) {
+        return null;
+      }
+    },
+    // Keeps the place the window settled at. A refusal changes nothing the person sees.
+    keepWindow(at) {
+      send("/api/window", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(at) }).catch(() => {});
+    },
     // A file's bytes: { status, bytes } on 200, else { status, why }.
     async read(path) {
       try {

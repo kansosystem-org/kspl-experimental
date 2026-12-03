@@ -108,6 +108,7 @@ $(WEB_WASM): $(KSPLC_FILE) $(WEB_SRC)/bridge.kspl $(WEB_SRC)/imports.txt \
 # The page is one file: `page.html` names the style and scripts that go inside it, from its folder
 # and from kssrv's, which holds the local server's client and the step that bundles a page.
 $(WEB_PAGE): $(WEB_WASM) $(KSPLC_FILE) $(KSSRV_PAGE)/bundle.kspl $(KSSRV_PAGE)/client.js \
+		$(KSSRV_PAGE)/place.js \
 		$(wildcard $(WEB_SRC)/*.html $(WEB_SRC)/*.js $(WEB_SRC)/*.css) port/desktop/ksmd.svg
 	@echo "# BUNDLING the ksmd page into one file"
 	"$(KSPLC)" run "$(KSSRV_PAGE)/bundle.kspl" $(WEB_SRC)/page.html "$(WEB_PAGE)" \

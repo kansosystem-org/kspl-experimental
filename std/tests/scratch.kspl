@@ -2,7 +2,6 @@
 //< **It holds no test**, so a test of another package can import it (`tools/tests/page_test.kspl`)
 //< without taking std's tests into a program whose suite does not run them ([W0214]). Why it
 //< stands here is "What tests share stands in std" in `docs/DESIGN-repository.md`.
-import "std/chars"
 import "std/ds"
 import "std/fs"
 import "std/io"

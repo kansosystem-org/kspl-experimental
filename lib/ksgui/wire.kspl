@@ -100,27 +100,44 @@ const MAX_EVENT_BYTES: Sz = 64 * 1024 //< the longest event a page can send, its
     //< **A line edit's text is the only part that grows**, and one line of 64 KiB is past any use.
     //< The server refuses a longer body with 413 before it reads it.
 
+pub struct Bounds //< a window's place and size on the screen, in the browser's points
+    pub x: I64 //< the left edge, from the screens' own origin
+    pub y: I64 //< the top edge
+    pub width: Sz //< the whole window's, its frame included
+    pub height: Sz //< the whole window's too
+
 enum Change //< what the person did to a part
     click //< pressed a button
+    down(on: Bool, at_ms: I64) //<
+        //< a button that holds went down or came up; `at_ms` is the page's time
     text(value: U8[]) //< left this text in a line edit
     check(on: Bool) //< set or cleared a checkbox, or pressed a toggle button in or out
     choose(index: Sz) //< chose the item at this place in a drop-down
     number(value: I64) //< left this number in a spin box
     press(row: Sz, column: Sz) //< pressed the button in a table's cell; `row` is the row's key
     pick(row: Sz, column: Sz, index: Sz) //< chose an item of the drop-down in a table's cell
+    select(row: Sz) //< chose a table's row; `row` is the row's key
     more //< the page has shown a log's lines and can take the next piece
     answer(serial: Sz, button: Sz) //< pressed a button of the dialog with that number
     name(serial: Sz, text: U8[]) //< asked a file dialog for a name: a file's, or a folder's
     done(serial: Sz, ok: Bool) //< nothing: the page says whether a copy reached the clipboard
+    bounds(at: Bounds) //< moved or resized the window; it names the window's body, part 1
 
 impl Change
+    fn bounds_of(r: Self): Bounds? //< the window's new place and size, where it names them
+        switch r
+        case .bounds(at)
+            return .some(at)
+        default
+            return .none
+
     fn is_persons(r: Self): Bool //< whether a dialog holds it back: a person's act elsewhere
         //< **A dialog holds back what a person does elsewhere**, and never the page's messages.
         //< **A field's text is no act**: a line edit or a spin box sends what was typed in it when
         //< it loses the focus, and a dialog that opens takes the focus. Held back, the text would
         //< be lost with no sign, while the page shows it.
         switch r
-        case .more, .done, .text, .number
+        case .more, .done, .text, .number, .bounds
             return false
         default
             return true
@@ -142,14 +159,17 @@ enum Event_error //< why a page's event was not taken
 priv const CLICK: U8[] = "click"
 priv const TEXT: U8[] = "text"
 priv const CHECK: U8[] = "check"
+priv const DOWN: U8[] = "down"
 priv const CHOOSE: U8[] = "choose"
 priv const NUMBER: U8[] = "number"
 priv const PRESS: U8[] = "press"
 priv const PICK: U8[] = "pick"
+priv const SELECT: U8[] = "select"
 priv const MORE: U8[] = "more"
 priv const ANSWER: U8[] = "answer"
 priv const NAME: U8[] = "name"
 priv const DONE: U8[] = "done"
+priv const BOUNDS: U8[] = "bounds"
 
 priv fn above_zero(found: json.Value?): Sz? //< the member as a count above 0, or nothing
     if value: = found
@@ -180,6 +200,12 @@ fn decode_event(body: U8[], arena: Arena$@): Event!Event_error //<
         on: = value.as_bool() catch
             throw .bad_value
         return Event::{ .page = page, .id = id, .change = .check(on) }
+    if kind.equals(DOWN)
+        on: = value.as_bool() catch
+            throw .bad_value
+        at_ms: = doc.val.get("at").as_int64() catch
+            throw .bad_value
+        return Event::{ .page = page, .id = id, .change = .down(on, at_ms) }
     if kind.equals(CHOOSE)
         index: = value.as_int64() catch
             throw .bad_value
@@ -192,6 +218,18 @@ fn decode_event(body: U8[], arena: Arena$@): Event!Event_error //<
         return Event::{ .page = page, .id = id, .change = .number(number) }
     if kind.equals(MORE)
         return Event::{ .page = page, .id = id, .change = .more }
+    if kind.equals(BOUNDS)
+        x: = value.get("x").as_int64() catch
+            throw .bad_value
+        y: = value.get("y").as_int64() catch
+            throw .bad_value
+        width: = above_zero(value.find("width")) catch
+            throw .bad_value
+        height: = above_zero(value.find("height")) catch
+            throw .bad_value
+        return Event::{ .page = page, .id = id,
+            .change =
+            .bounds(Bounds::{ .x = x, .y = y, .width = width, .height = height }) }
     if kind.equals(ANSWER) || kind.equals(NAME) || kind.equals(DONE)
         serial: = above_zero(doc.val.find("serial")) catch
             throw .no_serial
@@ -208,6 +246,10 @@ fn decode_event(body: U8[], arena: Arena$@): Event!Event_error //<
         if button < 0I64
             throw .bad_value
         return Event::{ .page = page, .id = id, .change = .answer(serial, Sz::button) }
+    if kind.equals(SELECT)
+        row: = above_zero(doc.val.find("row")) catch
+            throw .no_cell
+        return Event::{ .page = page, .id = id, .change = .select(row) }
     if kind.equals(PRESS) || kind.equals(PICK)
         row: = above_zero(doc.val.find("row")) catch
             throw .no_cell
@@ -234,6 +276,8 @@ fn encode_event(out: Str$@, event: Event) //< writes the request body a page sen
         out.s(TEXT).s("\",\"value\":\"").escape_and_append(value).s("\"}")
     case .check(on)
         out.s(CHECK).s("\",\"value\":").s("true" if on else "false").s("}")
+    case .down(on, at_ms)
+        out.s(DOWN).s("\",\"value\":").s("true" if on else "false").s(",\"at\":\{at_ms\}}")
     case .choose(index)
         out.s(CHOOSE).s("\",\"value\":\{index\}}")
     case .number(value)
@@ -242,6 +286,8 @@ fn encode_event(out: Str$@, event: Event) //< writes the request body a page sen
         out.s(PRESS).s("\",\"row\":\{row\},\"column\":\{column\}}")
     case .pick(row, column, index)
         out.s(PICK).s("\",\"row\":\{row\},\"column\":\{column\},\"value\":\{index\}}")
+    case .select(row)
+        out.s(SELECT).s("\",\"row\":\{row\}}")
     case .more
         out.s(MORE).s("\"}")
     case .answer(serial, button)
@@ -250,6 +296,9 @@ fn encode_event(out: Str$@, event: Event) //< writes the request body a page sen
         out.s(NAME).s("\",\"serial\":\{serial\},\"value\":\"").escape_and_append(text).s("\"}")
     case .done(serial, ok)
         out.s(DONE).s("\",\"serial\":\{serial\},\"value\":").s("true" if ok else "false").s("}")
+    case .bounds(at)
+        out.s(BOUNDS).s("\",\"value\":{\"x\":\{at.x\},\"y\":\{at.y\},\"width\":\{at.width\},")
+            .s("\"height\":\{at.height\}}}")
 
 // ==========================================
 // A frame: one message of the stream, as server-sent events write it
@@ -304,6 +353,14 @@ fn json_texts(out: Str$@, key: U8[], values: U8[][]) //< writes `,"key":["a","b"
             out.c(',')
         out.c('"').escape_and_append(values[i]).c('"')
     out.c(']')
+
+fn icon_type(picture: U8[]): U8[] //< a picture's media type for a frame's icon: PNG, SVG or empty
+    //< An SVG may open with an XML declaration or a comment, so its `<svg` is looked for near
+    //< the start.
+    if picture.len >= 4 && picture[0] == 0x89U8 && picture.sub(1, 3).equals("PNG")
+        return "image/png"
+    head: = picture.sub(0, 1024 if picture.len > 1024 else picture.len)
+    return "image/svg+xml" if head.find_str("<svg").is_some() else ""
 
 priv fn base64_value(letter: U8): Sz? //< the six bits a base64 character stands for, or nothing
     if letter >= 'A' && letter <= 'Z'

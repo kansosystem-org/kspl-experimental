@@ -2,7 +2,6 @@
 //< **`T[]` is sugar for `Slice<|$T|>` in `std/lang`** ("`T[]` is sugar for `Slice<|$T|>`" in
 //< `../../docs/DESIGN-programming-language.md`). It is the only spelling of it as a type, so an
 //< impl over `T$[]` is an ordinary generic impl.
-import "std/chars"
 import "std/ds"
 import "std/mem" { Arena }
 import "std/verdict"
@@ -95,7 +94,7 @@ fn test_generic_impl_over_slices()
 
 fn test_subsequence_over_slices() //<
     //< It checks a subsequence (`sub` / `sub_from` / `sub_mut`) works for any element type
-    //< The three are in `std/chars`.
+    //< The three are in `std/lang`, so this file calls them with no import of `std/chars`.
     //< Caution: **Test it with more than `U8[]`**, or a return to `impl U8[]` goes unnoticed.
     //< **Always include a slice from `List.slice()`**: `U8[]$[]` resolves differently from
     //< `U8[][]`.
@@ -304,3 +303,32 @@ fn test_slice_run_without_its_type() //< a run in a slice's place, the type not 
     none: U8[] = ::{}
     assert(none.len == 0, "an empty ::{} in a slice's place is the empty slice")
     verdict.pass("a constant, a variable, an argument and a field take the run as a slice.")
+
+// ==========================================
+// A slice method called on a fixed-length array that outlives the frame: behind a pointer or in a
+// global (view_array_receiver in `sema/body/dot.kspl`). A local array still needs the cast; the
+// case `array_method_in_the_frame` in `tests/negative/slice.kspl` pins that.
+// ==========================================
+priv struct Device //< a device's state, kept in an array field
+    state: U8[8]
+    used: Sz
+
+$g_line: U8[4] = ::{ 'a', 'b', 'c', 'd' }
+priv const NAMES: U8[3] = ::{ 'x', 'y', 'z' }
+
+priv fn used_state(device: Device@): U8[] //< the part in use, behind a read-only pointer
+    return device.state.sub(0, device.used)
+
+priv fn mark(device: Device$@) //< writes through a writable view, behind a writable pointer
+    w: = device.state.sub_mut(1, 2)
+    w[0] = 'M'
+    w[1] = 'N'
+
+fn test_slice_method_on_an_array_that_outlives_the_frame()
+    verdict.start("[Slice] a slice method on an array behind a pointer or in a global...")
+    $d: = Device::{ .state = ::{ 'a', 'b', 'c' }, .used = 3 }
+    mark(d@)
+    assert(used_state(d@).equals("aMN"), "a view behind a pointer, written through `sub_mut`")
+    assert(g_line.sub_from(2).equals("cd") && NAMES.sub(1, 5).equals("yz"),
+        "a global's and a constant's array take a slice method too")
+    verdict.pass("an array behind a pointer or in a global takes a slice method with no cast.")

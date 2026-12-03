@@ -3,7 +3,6 @@
 //< The broken files are built here field by field, so each test breaks exactly one thing.
 import "ksai/gguf" { Gguf, Gguf_error, Gguf_type }
 import "ksai/quant" { Quant_format }
-import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/str" { Str }

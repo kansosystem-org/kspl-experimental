@@ -9,7 +9,6 @@ import "ksplc/lsp/msg" as lsp_msg
 import "ksplc/lsp/state" { Doc_state }
 import "ksplc/sema/session/ctx" { Sema_ctx }
 import "ksplc/sema/type/scope" { Sema_symbol }
-import "std/chars"
 import "std/ds" { List }
 import "std/json"
 import "std/mem" { Arena }

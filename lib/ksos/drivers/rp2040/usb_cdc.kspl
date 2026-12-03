@@ -19,7 +19,6 @@ import "ksos/drivers/rp2040/resets"
 import "ksos/drivers/rp2040/usb_desc"
 import "ksos/drivers/rp2040/usb_hw" as hw
 import "std/bytes"
-import "std/chars"
 import "std/ring"
 
 const MAC_ADDR: U8[6] = ::{ 0x02, 0x00, 0x00, 0x00, 0x00, 0x01 } //< the device's own MAC

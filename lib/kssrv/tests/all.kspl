@@ -4,6 +4,7 @@
 //< that unit" in `../../../docs/DESIGN-repository.md`). The server itself is tested from outside,
 //< through a real server (`kssrv/tests/main.kspl`).
 import "kssrv/tests/guard_test"
+import "kssrv/tests/place_test"
 import "kssrv/tests/window_test"
 import "std/mem" { Arena }
 import "std/suite"

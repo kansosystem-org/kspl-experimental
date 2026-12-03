@@ -84,15 +84,16 @@ async function parts(t) {
   // A line edit, by a press and real keys.
   await t.press("Host");
   await t.d.js("document.activeElement.select()");
-  await t.d.type("pump7");
-  check(await t.d.until(`${textOf("status")} === 'Not connected. Ready for pump7:9000'`),
+  await t.d.type("pump");
+  check(await t.d.until(`${textOf("status")} === 'Not connected. Ready for pump:9000'`),
     "a line edit's text reaches the program after a pause, with no key but the text's own",
     await t.d.js(textOf("status")));
   // The program takes the space off and sets the field, which the person is still writing in.
-  // Its frame also sets the status line, after the field: once that is seen, the frame is in.
+  // Its frame also sets the new status line, after the field: once that is seen, the frame is
+  // in. A status line set to the text it shows would send nothing, so the host must change.
   await t.d.js(`window.statusSets = 0; new MutationObserver(() => { window.statusSets += 1; })
     .observe(${part("status")}, { childList: true }); true`);
-  await t.d.type(" ");
+  await t.d.type("7 ");
   check(await t.d.until("window.statusSets > 0"), "the program answers the text with a space at its end");
   check(await t.d.js(`${part("Host")}.value`) === "pump7 " &&
     await t.d.js("document.activeElement.dataset.name") === "Host",

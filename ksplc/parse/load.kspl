@@ -229,6 +229,13 @@ enum Parse_error
     kspeg(err: Kspeg_signal)
 
 impl Parse_error
+    priv fn is_reported(r: Self): Bool //< whether it is the signal "already reported, stop"
+        switch r
+        case .syntax_error
+            return true
+        default
+            return false
+
     priv fn report_bad_import(r: Self, decl: Ast_node$@, wanted: U8[], importer: U8[],
         importer_src: U8[]): Bool //<
             //< It reports an import that could not be read, at the position where it is written
@@ -311,7 +318,7 @@ fn parse_raw_ast(src: U8[], file_path: U8[], parser: kspeg.Target$@, laid_out: B
             defer $msg: = parse_syntax_msg.build_parse_error_msg(target_parser@, src, max_pos,
                 laid_out)
             starts: = src.line_starts(base_core.arena)
-            at: = parse_syntax_msg.parse_error_at(src, max_pos)
+            at: = parse_syntax_msg.parse_error_at(target_parser@, src, max_pos)
             base_diag.print_syntax_error(file_path, src, at, msg.slice(), starts)
         // **The diagnostic is printed; the lenient run below adds none.** A second one, taken from
         // a recovered tree, would list a dozen unrelated errors behind one missing bracket. **Only
@@ -397,6 +404,22 @@ priv fn parse_leniently(src: U8[], file_path: U8[], parser: kspeg.Target$@): Ast
     if top: = tree
         return to_ast_node(top, file_path, 0)
     return .none
+
+priv fn imports_of_broken(src: U8$[], path: U8[], parser: kspeg.Target$@,
+    out: List<|Ast_node$@|>$@) //<
+        //< Appends the imports a file with a syntax error still writes, read from the lenient run
+        //< **Only its imports are taken**, so the files behind it are read and their own syntax
+        //< errors reported. Nothing else in the recovered tree is used, and nothing is reported
+        //< from it ("Two runs: strict for everybody, lenient for the editor alone" in
+        //< `../docs/DESIGN-tools.md`).
+    raw: = parse_leniently(src, path, parser).unwrap_or(null)
+    if raw == null
+        return
+    if file_node: = raw.normalize_ast(src, 0)
+        for child in file_node.children
+            decl: = child.unwrap_top_level()
+            if decl != null && decl.kind_id == .k_decl_import
+                out.push(decl)
 
 priv fn print_at_import(why: U8[], decl: Ast_node$@, importer: U8[], importer_src: U8[]) //<
     //< It prints one rejection at the position of the import that caused it
@@ -510,8 +533,18 @@ fn load_and_parse_file(import_path: U8[], loaded_files: List<|U8$[]|>$@, root_fi
         hit = ast_cache.load(p, import_path, perm_src, decls)
     t_cache_end: = sys.mono_us()
     prof.cache_us += t_cache_end - t_cache_start
+    // **A syntax error stops its own file, never the others**: the files it imports and its
+    // siblings are still read, so each file's first syntax error is reported in one run. Nothing
+    // past the loading runs (the rule is "One syntax error per file" in
+    // `../docs/DESIGN-tools.md`).
+    $failed: = false
     if !hit
-        parse_into_decls(perm_src, import_path, parser, decls)!
+        parse_into_decls(perm_src, import_path, parser, decls) catch e
+            if !e.is_reported() || base_core.config.recover_syntax
+                throw e
+            failed = true
+            imports_of_broken(perm_src, import_path, parser, decls)
+    if !hit && !failed
         append_enum_members(decls, import_path, parser)!
         // **A source is stored unless it is a buffer being typed into.** Its entry per keystroke
         // would fill the cache up. Bytes from disk are worth an entry however they arrive ("The
@@ -553,7 +586,12 @@ fn load_and_parse_file(import_path: U8[], loaded_files: List<|U8$[]|>$@, root_fi
             false) catch e
                 if e.report_bad_import(decl, next_path, import_path, perm_src)
                     throw .syntax_error
-                throw e
+                // Reported below: **the next import is still read**, and so is its syntax error.
+                if !e.is_reported() || base_core.config.recover_syntax
+                    throw e
+                failed = true
+    if failed
+        throw .syntax_error
 
     check_embeds(decls, import_path, perm_src)!
     for decl in decls

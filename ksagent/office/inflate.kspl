@@ -4,7 +4,6 @@
 //< before decoding** (a zip entry names it), so the caller gives a buffer of exactly that size.
 //< Data that would run past it, or stop short of it, is refused, so a forged size cannot make the
 //< decoder write more than the caller allowed.
-import "std/chars"
 import "std/mem"
 
 priv const MAX_BITS: Sz = 15 //< the longest code DEFLATE has

@@ -23,11 +23,13 @@ const PIECE_BYTES: Sz = 256 * 1024 //< the most text one frame carries for one l
     //< it can show.
 
 pub struct Filter //< how a log's filter reads its text, as an editor's three switches do
-    match_case: Bool //< letters match only in the case written (`Aa`); off, ASCII letters match in
+    pub match_case: Bool //<
+        //< letters match only in the case written (`Aa`); off, ASCII letters match in
         //< either case
-    whole_word: Bool //< a match starts and ends at a word's edge (`ab`), as `grep -w` reads it: no
+    pub whole_word: Bool //<
+        //< a match starts and ends at a word's edge (`ab`), as `grep -w` reads it: no
         //< letter, digit or `_` stands right before or after it
-    regex: Bool //< the text is a pattern of `std/regex` (`.*`)
+    pub regex: Bool //< the text is a pattern of `std/regex` (`.*`)
 
 priv struct State //< a log, as the window keeps it
     at: gui.Ref

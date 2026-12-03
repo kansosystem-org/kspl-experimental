@@ -11,7 +11,6 @@
 import "ksmd/base/attribute" { write_invisible }
 import "ksmd/calc/formula" { find_table }
 import "ksmd/model/model" { Chart, Chart_kind, Document, MAX_SERIES, Table, UNBOUND }
-import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/str" { Str }

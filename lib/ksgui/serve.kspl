@@ -31,6 +31,7 @@ embed "ksgui/page/menu.js" as menu_js
 embed "ksgui/page/split.js" as split_js
 embed "ksgui/page/table.js" as table_js
 embed "ksgui/page/tabs.js" as tabs_js
+embed "kssrv/page/place.js" as place_js //< the window's place, as ksmd's page keeps it too
 
 const SHOW_ENV: U8[] = "KSGUI_SHOW" //< set to anything, it makes `start` print the URL only
     //< **The whole URL goes out, token included, and no browser is started**, as the launchers'
@@ -124,7 +125,8 @@ impl Server
     fn where(r: Self@): Where //< the port and the token, for a test that asks as a page does
         return Where::{ .port = r.port, .token = r.token }
 
-    fn announce(r: Self$@, title: U8[]) //< opens the page in a browser, or prints its URL
+    fn announce(r: Self$@, title: U8[], at: window.Opening) //<
+        //< opens the page in a browser, or prints its URL
         //< **The browser is handed a page's path, never the URL**: a command line is open to
         //< every user, and the URL holds the token (`window.page_text`).
         defer arena: = Arena(16 * 1024)
@@ -144,14 +146,14 @@ impl Server
         prefix: = arena.text().s(name).c('-').take()
         page: =
             fs.write_unique(dir, prefix, ".html",
-            window.page_text(url.slice(), title, text@), arena) catch _e
+            window.page_text(url.slice(), title, at, text@), arena) catch _e
                 io.err()
                     .s("\{name\}: cannot write the page for the browser in \{dir\}. Set \
                         \{SHOW_ENV\}=1 to get the URL instead\n")
                 return
         r.handed.s(page)
         log: = arena.text().s(page).s(LOG_END).take()
-        if window.start_window(page, log, arena) || window.start_tab(page, log, arena)
+        if window.start_window(page, log, at, arena) || window.start_tab(page, log, arena)
             return
         io.err().s("\{name\}: could not start a browser. Open \{page\} in one yourself\n")
 
@@ -361,6 +363,8 @@ priv fn fixed_file(path: U8[]): Fixed? //< the fixed file at a path, or nothing
         return .some(Fixed::{ .kind = script, .bytes = table_js })
     if path.equals("/tabs.js")
         return .some(Fixed::{ .kind = script, .bytes = tabs_js })
+    if path.equals("/place.js")
+        return .some(Fixed::{ .kind = script, .bytes = place_js })
     if path.equals("/ksgui.css")
         return .some(Fixed::{ .kind = "text/css; charset=utf-8", .bytes = page_css })
     return .none

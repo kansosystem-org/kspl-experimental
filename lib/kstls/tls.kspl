@@ -10,7 +10,6 @@
 // OpenSSL's own C API, called directly; `##link` names its libraries, so no build file does. No
 // OpenSSL header is in any translation unit, so these declarations are the only ones C sees.
 // ==========================================
-import "std/chars"
 import "std/math"
 import "std/mem" + { dealloc }
 import "std/net"

@@ -46,31 +46,36 @@ pub fn probe(): I32
     return v
   return 0
 // ==== case local_hides_module
-//< A local or a parameter with an imported module's name hides it for the rest of its scope
-//< KSPL reaches a module's member and a value's with the same `.`. So below the local an `io.out()`
-//< reads the local and fails as a missing member, far from the cause. Quiet: a name no import binds
-//< (`std/mem` as `{ Arena }` binds `Arena` alone), the prelude's `lang`, and a name led by `_`.
-// EXPECT: local_hides_module.kspl:14:15: warning: [W0502] 'json' hides the imported module
-// EXPECT: local_hides_module.kspl:24:3: warning: [W0502] 'io' hides the imported module
-// EXPECT-NOT: 'mem' hides
-// EXPECT-NOT: 'lang' hides
-// EXPECT-NOT: '_io' hides
+//< A local or a parameter with an imported module's name hides it, where a read names the module's
+//< KSPL reaches a module's member and a value's with the same `.`. So `io.out()` below a local `io`
+//< reads the local, and fails as a missing member far from the cause. The warning stands at that
+//< read. Quiet: a read of a field the module lacks (the parameter's `n`), and a name no import line
+//< binds (`std/mem` as `{ Arena }` binds `Arena` alone).
+// EXPECT: local_hides_module.kspl:23:19: warning: [W0502] 'json.parse' reads the parameter 'json'
+// EXPECT: declared on line 22, not the imported module 'json', which also has 'parse'
+// EXPECT: local_hides_module.kspl:30:10: warning: [W0502] 'io.out' reads the local 'io' declared
+// EXPECT-NOT: 'json.n'
+// EXPECT-NOT: 'mem.
+// EXPECT-NOT: error:
 import "std/io"
 import "std/json"
 import "std/mem" { Arena }
 
-priv fn shown(json: I32): I32 //< a parameter named as a module
-  return json + 1
+priv struct Desk
+  n: I32
+  parse: I32
+  out: I32
+  alloc: I32
+
+priv fn shown(json: Desk@): I32 //< a parameter named as a module
+  return json.n + json.parse
 
 pub fn main(): I32
-  arena: = Arena(1024)
-  defer arena.free()
+  defer arena: = Arena(1024)
   io.out().s(json.Value.null_val.as_str().unwrap_or(""))
-  mem: = 3
-  lang: = 4
-  _io: = 5
-  io: = shown(mem + lang + _io)
-  return io
+  mem: = Desk::{ .n = 2, .parse = 3, .out = 4, .alloc = 5 }
+  io: = mem
+  return io.out + mem.alloc + shown(mem@)
 // ==== case naming_and_shadowing
 //< The naming conventions, and an inner declaration that hides an outer one
 //< With both, a reader mistakes "which declaration am I looking at".

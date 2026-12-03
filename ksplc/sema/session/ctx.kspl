@@ -836,7 +836,9 @@ impl Sema_ctx
         return true
 
     priv fn report_hidden_name(r: Self$@, name: U8[], target_node: Ast_node$@) //<
-        //< Reports a local that hides an outer local [I0501] or an imported module [W0502]
+        //< [I0501] Reports a local that hides an outer local
+        //< A local that hides an imported module is reported where it is read ([W0502],
+        //< `warn_hidden_module` in `../body/dot.kspl`).
         existing_sym: = r.symtab.resolve(name).unwrap_or(null)
         if existing_sym != null && !existing_sym.flags.is_global &&
             existing_sym.kind.is_var_or_const()
@@ -844,17 +846,6 @@ impl Sema_ctx
                 .s("[I0501] Declaration of '\{name\}' shadows an existing declaration in an outer \
                     scope.")
             r.information(target_node, r.scratch.slice())
-        // **A local with an imported module's name hides the module**, and KSPL reaches both with
-        // `.`. An `io.out()` below it reads the local and fails as a missing member, far from the
-        // cause. A warning, not an error: shadowing stays legal ("Scope and shadowing" in
-        // docs/SPEC-programming-language.md). The prelude's `lang`, an import nobody wrote, is
-        // excluded.
-        named: = r.peek_file_alias(r.file_name, name)
-        if named != null && named.decl_node != null
-            r.clear_scratch()
-                .s("[W0502] '\{name\}' hides the imported module '\{name\}'. Within the remaining \
-                    scope, '\{name\}.x' refers to this declaration. Rename it.")
-            r.warn(target_node, r.scratch.slice())
 
     priv fn lint_declared_name(r: Self$@, name: U8[], sym: Sema_symbol$@, target_node: Ast_node$@) //<
         //< [I0502] Reports a name off its kind's convention

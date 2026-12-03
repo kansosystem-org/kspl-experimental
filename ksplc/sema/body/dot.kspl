@@ -10,8 +10,12 @@ import "ksplc/base/ast_spell" as base_ast_spell
 import "ksplc/base/core" as base_core
 import "ksplc/base/locate" as base_locate
 import "ksplc/base/near" as base_near
+import "ksplc/sema/body/coerce" as _sema_body_coerce // `wrap_implicit_cast`
+import "ksplc/sema/body/postfix" as sema_body_postfix
 import "ksplc/sema/body/resolve_path" as sema_body_resolve_path
+import "ksplc/sema/body/stmt_escape" as sema_body_stmt_escape
 import "ksplc/sema/decl/access" as sema_decl_access
+import "ksplc/sema/decl/mono" as _sema_decl_mono // `slice_type_of`
 import "ksplc/sema/decl/mono_name" as sema_decl_mono_name
 import "ksplc/sema/decl/mono_queue" as sema_decl_mono_queue
 import "ksplc/sema/decl/name" as sema_decl_name
@@ -190,6 +194,38 @@ fn infer_namespace_access(ctx: Sema_ctx$@, node: Ast_node$@, left: Ast_node$@,
             return I32::sema_type_env.Builtin_type_id.unknown
     return sema_body_resolve_path.infer_path_expr(node, ctx, expected_id)!
 
+fn warn_hidden_module(ctx: Sema_ctx$@, left: Ast_node$@, node: Ast_node$@, sym: Sema_symbol$@) //<
+    //< [W0502] Reports `io.out` where a local or parameter `io` hides the module `io` that has `out`
+    //< **Warn at the read, not at the declaration.** A parameter `desk: Desk$@` beside the module
+    //< `desk` hides nothing while the function reads only the parameter's own members. Only a read
+    //< of a name the module also publishes is open to two readings. The prelude's `lang`, which no
+    //< import line binds, is not reported.
+    member: = node.get_postfix_member()
+    if ctx.suppress_errors || sym == null || sym.flags.is_global || member == null
+        return
+    is_bare: =
+        left.kind_id == .k_identifier ||
+        (left.kind_id == .k_expr_path && left.children.len <= 1)
+    name: = left.get_path_name()
+    if !is_bare
+        return
+    alias: = ctx.peek_file_alias(ctx.file_name, name)
+    if alias == null || alias.decl_node == null
+        return
+    file_env: = ctx.env.files.get(alias.target_path).unwrap_or(null)
+    found: =
+        file_env.symbols.get(member.text).unwrap_or(null) if file_env != null else null
+    published: = found != null && found.vis != sema_type_scope.Visibility.file_private
+    if !published && !ctx.file_has_type(alias.target_path, member.text)
+        return
+    what: = "parameter" if sym.node != null && sym.node.kind_id == .k_fn_param else "local"
+    line: = ctx.line_of(sym.node.loc) if sym.node != null else 0
+    ctx.clear_scratch()
+        .s("[W0502] '\{name\}.\{member.text\}' reads the \{what\} '\{name\}' declared on line \
+            \{line\}, not the imported module '\{name\}', which also has '\{member.text\}'. Rename \
+            the \{what\}.")
+    ctx.warn(left, ctx.scratch.slice())
+
 fn check_builtin_dot_access(ctx: Sema_ctx$@, node: Ast_node$@, left: Ast_node$@, recv_id: I32,
     member_node: Ast_node$@): I32? //<
         //< Resolves a member of a built-in type: a slice's, a Result's or an array's; else none
@@ -347,6 +383,10 @@ fn infer_dot_access(ctx: Sema_ctx$@, node: Ast_node$@, _left: Ast_node$@, target
         member_node.type_id = s_id
         break
 
+    if !found && ctx.fn_ctx.callee == node && ctx.env.is_array(recv_id)
+        if view_id: = view_array_receiver(ctx, node, member_name_raw, recv_id)
+            return infer_dot_access(ctx, node, node.get_postfix_receiver(), view_id, view_id,
+                expected_id)
     if !found
         if target_id != 0 && !sema_type_env.is_unknown(target_id)
             report_missing_member(ctx, member_node, recv_id, target_id,
@@ -364,6 +404,39 @@ fn infer_dot_access(ctx: Sema_ctx$@, node: Ast_node$@, _left: Ast_node$@, target
         node.children = new_children
 
     return type_id
+
+priv fn view_array_receiver(ctx: Sema_ctx$@, node: Ast_node$@, name: U8[], array_id: I32): I32? //<
+    //< The slice type a fixed-length array is viewed as to take slice method `name`, or none
+    //< **Only where the array outlives the frame** (`outlives_frame` in `stmt_escape.kspl`): behind
+    //< a pointer or in a global, `d.state.sub(0, n)` reads as `(U8[]::d.state).sub(0, n)`. Over a
+    //< local array the view would be a pointer into the frame with no cast on the page, so the
+    //< cast stays written there ("Which pointers into a frame are stopped from leaving it" in
+    //< docs/DESIGN-programming-language.md). The read-only view is tried first; a writable one
+    //< (`sub_mut`) asks of the array what the written cast `U8$[]::` asks.
+    elem_id: = ctx.env.strip_array(array_id)
+    left: = node.get_postfix_receiver()
+    if ctx.env.is_array(elem_id) || left == null ||
+        !sema_body_stmt_escape.outlives_frame(ctx, left)
+        return .none
+    for view_id in I32[]::{ ctx.slice_type_of(ctx.env.make_const(elem_id)),
+        ctx.slice_type_of(elem_id) }
+        if !has_method(ctx, view_id, name)
+            continue
+        left.wrap_implicit_cast(ctx, array_id, view_id)
+        sema_body_postfix.check_slice_cast_writability(ctx, left, view_id)
+        return .some(view_id)
+    return .none
+
+priv fn has_method(ctx: Sema_ctx$@, recv_id: I32, name: U8[]): Bool //<
+    //< Whether `recv_id`'s type has method `name`, found as infer_dot_access finds one
+    for search_id in I32[]::{ recv_id, ctx.env.strip_const_deep(recv_id) }
+        search: = ctx.env.get_str(search_id)
+        s_id: = ctx.env.get_or_add(search)
+        ctx.ensure_instance_methods(recv_id) catch {}
+        entry: = ctx.env.id_to_type.get(ctx.env.get_real_type(s_id))
+        if find_method(ctx, entry, s_id, search, name).def != null
+            return true
+    return false
 
 priv fn find_field(ctx: Sema_ctx$@, node: Ast_node$@, member_node: Ast_node$@,
     s_entry: sema_type_def.Entry$@, search_type: U8[]): I32? //<
@@ -505,16 +578,19 @@ priv fn report_missing_member(ctx: Sema_ctx$@, member_node: Ast_node$@, recv_id:
         ctx.err(member_node, ctx.scratch.slice())
         return
 
-    // A fixed-length array has no slice methods by design. The answer is the cast, not the import
-    // note. Rust and C convert implicitly, so readers expect it to work.
+    // A fixed-length array in the frame takes no slice method (view_array_receiver says where one
+    // does). The answer is the cast, not the import note. Rust and C convert implicitly, so readers
+    // expect it to work.
     if ctx.env.is_array(recv_id)
         at: = base_type_str.rfind_char('[').unwrap_or(base_type_str.len)
         elem: = base_type_str.sub(0, at)
         ctx.clear_scratch()
             .s("type '\{base_type_str\}' has no field or method named '\{member_name_raw\}'\n  \
-                Note: a fixed-length array is not a slice. Slice methods are not available on it. \
-                View it as a slice with an explicit cast: '(\{elem\}[]::x).\{member_name_raw\}(…)', \
-                where x is the array. Use parentheses so that the cast covers only the array.")
+                Note: a fixed-length array is not a slice. It takes a slice method only behind a \
+                pointer or in a global, since a view of a local array would point into this frame \
+                unseen. View it as a slice with an explicit cast: \
+                '(\{elem\}[]::x).\{member_name_raw\}(…)', where x is the array. Use parentheses so \
+                that the cast covers only the array.")
         ctx.err(member_node, ctx.scratch.slice())
         return
 

@@ -8,7 +8,7 @@
 // Caution: **Do not discard a broken frame silently**, or the sender learns only that "nothing
 // comes back".
 // ==========================================
-import "std/chars" // `find_str` / `find_char` / `sub_from` / `trim_spaces`
+import "std/chars" // `find_str` / `find_char` / `trim_spaces`
 import "std/json" + { Json_builder }
 import "std/mem" + { Arena }
 import "std/str" { Str }

@@ -44,5 +44,7 @@ fn named(name: U8[]): Tint //< the tint the page reads that word as; `plain` for
 impl Label
     pub fn set_tint(r: Self, tint: Tint) //< changes the colour of the label's text
         gui.require_ui(r.ref.win, "Label.set_tint")
+        if r.ref.win.parts[r.ref.id - 1].tint.equals(tint.name())
+            return
         r.ref.win.parts[r.ref.id - 1].tint = tint.name()
         r.ref.win.touch(r.ref.id, part.D_LOOK)

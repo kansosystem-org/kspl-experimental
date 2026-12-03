@@ -9,7 +9,6 @@ import "ksai/quant" { Quant_error, Quant_format, Quant_matrix }
 import "ksai/tensor" + { Tensor }
 import "std/bignat"
 import "std/bytes" // `get_u32_le` / `get_u64_le`
-import "std/chars" // `sub`
 import "std/checked_int"
 import "std/ds" { List, Map }
 import "std/mem" + { Arena }

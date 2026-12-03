@@ -2,7 +2,6 @@ import "ksdb/log" as ksdblog
 import "ksdb/ram_store" as ram
 import "ksdb/store" { Store }
 import "std/bytes"
-import "std/chars" // `sub`
 import "std/ds"
 import "std/prng"
 import "std/verdict"

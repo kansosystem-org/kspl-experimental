@@ -362,11 +362,11 @@ flowchart LR
 * **Definition**: a view onto a memory region that something else owns: a *fat pointer*, a pointer and a length together. It has two read-only fields: `.ptr`, a raw pointer to the first element (`T@`), and `.len`, the element count (`Sz`). A write to either, or a writable address of either, is a compile error, since the bounds check trusts them. A new slice is made whole instead (`s = s.sub(1)`, or a literal `T[]::{ .ptr = p, .len = n }`).
 * **The only spelling**: it is `std/lang`'s `Slice<|$T|>`, but `Slice<|T|>` written as a type is a compile error naming `T[]` (`T$[]` for writable elements), an `impl`'s target included.
 * **Safety**: every read or write by index is checked against the range at run time.
-* **Constraint**: there is no slicing syntax (`arr[start .. end]`). `std/chars`'s `sub(start, len)` / `sub_from(start)` / `sub_mut(start, len)` return zero-copy views. They are generic methods on `impl<|T|> T[]`, so an `I32[]` and a `U8[][]` are sliced alike.
+* **Constraint**: there is no slicing syntax (`arr[start .. end]`). `std/lang`'s `sub(start, len)` / `sub_from(start)` / `sub_mut(start, len)` return zero-copy views, with no import. They are generic methods on `impl<|T|> T[]`, so an `I32[]` and a `U8[][]` are sliced alike.
 
 2. **Fixed-length array (`T[N]`)**:
 
-* **Definition**: `N` is a compile-time constant from 1 to 2147483647, the largest `I32` (`U8[10]`). An array variable is the contiguous memory itself, not a pointer to its first element: a value type, copied whole when assigned or passed.
+* **Definition**: `N` is a compile-time constant from 1 to 2147483647, the largest `I32` (`U8[10]`). **A `const` array's or `const` slice's `.len` is such a constant** where its declaration fixes it: by its type (`T[N]`), or by the run of elements its literal lists (`T[_]`, `T[]`). So `I32[OPS.len]` holds one element for each entry of `const OPS: Op[] = ::{ … }`. An array variable is the contiguous memory itself, not a pointer to its first element: a value type, copied whole when assigned or passed.
 * **Letting the compiler count the elements (`T[_]`)**: with a compound literal `::{ ... }` on the right, `_` takes the number of initial values written. With an array of fixed length on the right (a variable, a row `m[1]`, a field `s.a`), `_` takes that length. For `m: I32[3][2]`, `r: I32[_] = m[1]` is `r: I32[3] = m[1]`, whether `m` is immutable or not.
   * **Only in a variable declaration.** `T[_]` as a struct field's type is a compile error (the field layout needs the size first).
 
@@ -979,7 +979,7 @@ The initialization rules differ with where a variable is declared:
 * **A fixed address**: `g@` of a global `g`, or of a field or a constant index inside one (`g.a[2]@`). A slice over such an array (`T[]::table`) or over an array literal (`T[]::{ … }`) counts too. So does a pointer cast of an address, or of an integer on a declaration marked `#raw_address` (`U32@::0x4000_0000`; [6.4](#64-type-conversion--and-implicit-casts)).
 * **A conditional whose condition folds**, standing for the branch it picks.
 
-Anything else is refused. A run-time computation (a function call, reading another variable, dereferencing a pointer) is refused as `top-level variable initializer is not a compile-time constant`; for run-time initialization, call an initialization function from `main`. **Nor can an initializer read a part of another value**: an element (`a[2]`, `"abc"[1]`), a field (`p.x`) or a slice's `.len` or `.ptr`, even of a `const`. That is `a top-level initializer cannot read a part of another value`; write the value itself. An array's `.len` is no read: it comes from the type. An address reached through a pointer or a computed index is `a top-level initializer can take only a fixed address`. Any other form that does not fold is `this cannot stand in a top-level initializer`.
+Anything else is refused. A run-time computation (a function call, reading another variable, dereferencing a pointer) is refused as `top-level variable initializer is not a compile-time constant`; for run-time initialization, call an initialization function from `main`. **Nor can an initializer read a part of another value**: an element (`a[2]`, `"abc"[1]`), a field (`p.x`) or a slice's `.len` or `.ptr`, even of a `const`. That is `a top-level initializer cannot read a part of another value`; write the value itself. An array's `.len` is no read: it comes from the type. Nor is the `.len` of a `const` slice over a run of elements (`const OPS: Op[] = ::{ … }`), which the run fixes. An address reached through a pointer or a computed index is `a top-level initializer can take only a fixed address`. Any other form that does not fold is `this cannot stand in a top-level initializer`.
 
 **Top-level declarations are not bound by their order.** Code can refer to a function, type or constant defined later in the file, and so can an initializer, an array's length and `sizeof` ([6.7](#67-built-in-operators)). Only constants referring to each other are refused, as `circular constant definition detected`.
 
@@ -1045,7 +1045,7 @@ inner:
     x: = x.len // OK: shadowing in an inner scope is allowed
 ```
 
-**A local or a parameter named like a module the file imports hides that module the same way**, for the rest of its scope. Below `io: = 5`, `io.out()` reads the local, since a module's member and a value's are both reached with `.`. It stays legal, and gets a warning at its declaration (`ksplc explain W0502`). A name the file does not bind as a module is free: `import "std/mem" { Arena }` binds `Arena` alone.
+**A local or a parameter named like a module the file imports hides that module the same way**, for the rest of its scope. Below `io: = 5`, `io.out()` reads the local, since a module's member and a value's are both reached with `.`. It stays legal. A read such as `io.out`, where the module also has `out`, gets a warning (`ksplc explain W0502`). A name the file does not bind as a module is free: `import "std/mem" { Arena }` binds `Arena` alone.
 
 ### 4.6 Embedding resources
 
@@ -1488,6 +1488,11 @@ b: = Meters::{ .val = 123 } // OK: a compound literal
 **A function type casts only to its own signature.** `(fn(x: I64): I64)::f` for an `f: fn(x: I32): I32` is a compile error. The parameters' names and an alias do not count. A function pointer that arrives as `Void@` from C casts to a function type.
 
 **A fixed-length array `T[N]` casts explicitly to a slice `T[]`** of the same base type (`s: = I32[]::a`): a slice over the whole array, with no allocation. The length comes from the type.
+
+**A slice method takes an array without the cast only where the array outlives the frame**: behind a pointer, or in a global. `d.state.sub(0, n)` with `d: Dev@` and `state: U8[64]` reads as `(U8[]::d.state).sub(0, n)`. Over a local array, a local value's field or a by-value parameter's, the cast is written: there the view points into the function's frame ([8.4.5](#845-tracking-a-free-with-manual_free)).
+
+* **A writable view asks what the written cast asks.** `sub_mut` needs the array writable: behind a `T$@`, or in a `$` global.
+* **Behind a read-only pointer (`T@`) the array is read-only**, so `U8$[]::d.state` is refused there, written or not.
 
 Caution: Do not build the descriptor by hand. `T[]::{ .ptr = a@, .len = 4 }` fixes the length as a literal, which does not follow when the array is widened.
 
@@ -2385,12 +2390,13 @@ The record uses a free field in the header, so **an allocation takes no extra by
 
 The compiler notices when a local variable is used after it was freed. It recognizes a free by the variable's type conforming to `Manual_free`, or by a call to `dealloc`.
 
-**Touching memory whose lifetime has ended is undefined** ([14.2](#142-undefined---no-answer-is-fixed)). KSPL has no borrow check, so it refuses only what one function's code shows. The one exception is a method that returns only its receiver (below).
+**Touching memory whose lifetime has ended is undefined** ([14.2](#142-undefined---no-answer-is-fixed)). KSPL has no borrow check, so it refuses only what one function's code shows, and a method's signature. The one exception is a method that returns only its receiver (below).
 
 * **A pointer into the function's frame cannot leave by `return` or `throw`.** The frame holds its local variables and by-value parameters. The rule covers a written address (`x@`, `a[0]@`, `s.f@` of a local `s`, `v@` of a parameter `v`). It also covers one the compiler makes: a slice over a local array or a run ([6.6.1](#661-compound-literal-forms)), or a trait value such as a closure ([8.1.3](#813-closures)). It is refused anywhere inside the value (`.some(x@)`, a struct's field, a pointer stepped by `+`). It is refused through a local set from one (`p: = x@; return p`), or whose field or element is set from one later (`h.s = U8[]::a; return h`). **A part read out of such a local carries its pointer too**: `return h.s`, `return s.ptr` and `return s[1]@` are refused. **So does a value read through a pointer to such a local**: `return pp$` after `pp: = p@` is refused. So are `hp.p` after `hp: = h@`, `s[0]` of a slice over a local array, and `(s.ptr + 0)$`. **A name bound out of such a local carries its pointer too**: a `case .some(v)` or `if v: = o` binding, and a `for p in ps` item. **The value a `catch` gives stands for the value it replaces**: `catch x@` and `fallback x@` are refused as `x@` is. A field that no frame pointer set, and a number, pass.
   * **A method that returns only its receiver hands back the address it was called on.** A builder's `s` ends in `return r`. So `return b.s("a")` on a local `b` is refused as `return b@` is, with no `@` written.
   * It is refused through a chain (`b.s("a").c('b')`) and through a local set from the call. A `throw` is refused the same way.
   * The compiler reads the method's body for this. Each `return` in it must give back the receiver by its own name. The receiver must not be declared `$`, and nothing in the body may bind its name again. Any other body passes.
+  * **A method that returns its receiver's own type gives a view of the receiver**, read from its signature alone. The receiver is no pointer and can hold one. The result is that type, an optional of it or a `T!E` of it. So `return (U8[]::a).sub(0, 2)` over a local `a` is refused as `return U8[]::a` is, and so is its store into a global.
 * **A store of a written address into a global or behind a pointer is allowed** (`g = x@`), for a place cleared before the function returns. One the compiler makes is refused there as well.
 * **A local's storage ends with its block**, and so does a temporary's, such as a closure or a run of elements. So a pointer the compiler makes cannot be stored into a local of an outer block: in `inner:`, `c = fn(x: I32; n: I32): I32 { … }` is refused where `c` is declared outside `inner`. A written address stored so is the writer's, as above, and reading through it after the block ends is a dangling pointer.
 
@@ -3129,7 +3135,7 @@ KSPL leaves these features out on purpose. The table names each one and what to 
 | **`::` as a path separator** (`Arena::new(1024)`, `io::out()`, `Shade::dark`) | `.`, for an imported file's member, a type's own and a value's alike: `io.out()`, `Shade.dark`, and `Arena(1024)` for `new` ([6.3](#63-method-calls-and-namespaces)). Written as a path, `::` is an error naming the `.` spelling. |
 | **Range syntax (`a..b`)** | `for x in` over `std/lang`'s `Range` (`Range.asc(n)` / `Range.desc(n)` / `Range(start, stop, step)`; `stop` is exclusive). |
 | **A rename inside an import's braces** (Python's `from p import a as b`, JavaScript's `import { a as b }`) | The file under a name of its own (`import "p" as q`, then `q.a`), or `typedef B = A` for a type ([9.2](#92-which-names-an-import-brings-in)). `{ A as B }` is a syntax error whose note says so. |
-| **`a[i..j]` for cutting out a slice** | `s.sub(start, len)` / `s.sub_from(start)` / `sub_mut` from `std/chars`: a view, not a copy, for any element type ([3.2](#32-derived-types)). `std/seq`'s `take` / `skip` copy into a `List`. |
+| **`a[i..j]` for cutting out a slice** | `s.sub(start, len)` / `s.sub_from(start)` / `sub_mut` from `std/lang`: a view, not a copy, for any element type ([3.2](#32-derived-types)). `std/seq`'s `take` / `skip` copy into a `List`. |
 | **Tuples** (unnamed groups of values, such as `(1, "a")`) | A struct (`struct`). |
 | **A named local function** | Bind a closure ([8.1](#81-definitions)), or write a non-public method or a top-level function. |
 | **A closure that can be taken outside its function** | A `struct` holding the values to capture, passed as an argument. |

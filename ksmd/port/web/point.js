@@ -39,24 +39,14 @@ function ksmdPoint(ks) {
     return referencePlace(input.value.slice(0, from)) ? { from, to: input.selectionEnd } : null;
   }
 
-  // A table's name as a formula writes it, as `write_table_name` in `ksmd/calc/formula.kspl` does:
-  // plain where it is `[a-z][a-z0-9_]*`, else in quotes as formula text, with each `"` twice and
-  // each `\` as it is.
-  const tableName = (name) => (/^[a-z][a-z0-9_]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`);
-
   // A cell's reference, `B3`, or a range's, `A1:B3`, its upper left corner first; whole columns
   // are `B` or `A:B`. A reference into another table has that table's name before it, once for a
-  // range: `map.D1:D3`, `map.D:F`.
+  // range: `map.D1:D3`, `map.D:F`. The editor writes it (`ksmd_web_write_reference`), so a name
+  // is quoted as a formula reads it.
   function reference(a, b) {
-    const letter = (column) => ks.table.letters(column);
-    const c1 = Math.min(a.column, b.column);
-    const c2 = Math.max(a.column, b.column);
-    const named = a.own ? "" : `${tableName(a.table)}.`;
-    if (a.whole) return named + letter(c1) + (c1 === c2 ? "" : `:${letter(c2)}`);
-    const cell = (row, column) => `${letter(column)}${row + 1}`;
-    const r1 = Math.min(a.row, b.row);
-    const r2 = Math.max(a.row, b.row);
-    return named + (r1 === r2 && c1 === c2 ? cell(r1, c1) : `${cell(r1, c1)}:${cell(r2, c2)}`);
+    return ks.out(ks.w.ksmd_web_write_reference(ks.put(a.own ? "" : a.table), a.whole ? 1 : 0,
+      Math.min(a.row, b.row), Math.min(a.column, b.column), Math.max(a.row, b.row),
+      Math.max(a.column, b.column)));
   }
 
   // Whether two points can make one range: the same table, and both cells or both whole columns.

@@ -4,7 +4,6 @@
 //< test. OpenSSL's default store reads a file.
 import "kstls/tests/cert" + { Test_ca }
 import "kstls/tls"
-import "std/chars" // `sub_mut`
 import "std/ds"
 import "std/mem" { Arena }
 import "std/net"

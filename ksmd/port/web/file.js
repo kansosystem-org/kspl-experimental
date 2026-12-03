@@ -335,14 +335,10 @@ function ksmdFiles(ks, api) {
     "//< =twice(A1) calls the one below. \"Your own functions\" in ksmd/docs/SPEC-editing-page.md says more.\n\n" +
     "pub fn twice(x: F64): F64 //< the number doubled\n    return x * 2.0\n";
 
-  // A path from the root, written from the folder `from` (no slash at either end).
-  function relative(from, path) {
-    const a = from === "" ? [] : from.split("/");
-    const b = path.split("/");
-    let same = 0;
-    while (same < a.length && same < b.length - 1 && a[same] === b[same]) same++;
-    return [...a.slice(same).map(() => ".."), ...b.slice(same)].join("/");
-  }
+  // A path from the root, written from the folder `from` (no slash at either end), as the editor
+  // writes it (`ksmd_web_path_from`).
+  const relative = (from, path) => ks.out(ks.w.ksmd_web_path_from(ks.put(from + path),
+    ks.view.u8len(from)));
 
   // What Insert, Functions and Insert, Include each pick, the name the dialog offers in the
   // document's data folder, the text a new file starts with, and the action that puts the clause in.
@@ -812,6 +808,13 @@ function ksmdFiles(ks, api) {
       `#t=${encodeURIComponent(local.token)}`, "_blank", "noopener");
   };
 
+  // The window opens at the size and place it was left at, kept by the server between runs
+  // (`--window`). A server that keeps none, and a tab, leave the browser's own.
+  async function placeWindow() {
+    const kept = await local.window();
+    if (kept) kssrvPlace(kept, local.keepWindow);
+  }
+
   return (async () => {
     const s = await local.status();
     if (!s.root) {
@@ -827,6 +830,7 @@ function ksmdFiles(ks, api) {
     showFileItems();
     local.hold();
     keep.prune();
+    placeWindow();
     // The new document is open, and the address keeps the one to open until it opens.
     placeEditor("");
     doc = { path: "", base: null, clean: model(), id: newId() };

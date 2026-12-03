@@ -10,7 +10,7 @@
 //< `KANSO_REQUIRE_TSAN=1`** (`mk/test.mk` sets them on Linux). Elsewhere a C compiler without the
 //< sanitizers gives a `SKIP` line.
 import "ksplc/tests/support/harness" as ksplc_harness
-import "std/chars" // `find_str`, `sub` and `sub_from`
+import "std/chars" // `find_str`
 import "std/ds" { List }
 import "std/fs"
 import "std/io"

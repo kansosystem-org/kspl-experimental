@@ -15,7 +15,10 @@ const CHOICE_COLOURS = {
 };
 
 function ksmdChoices(ks) {
-  const lower = (s) => s.toLowerCase();
+  // A choice's text with A to Z in lower case and every other letter as it is, as the editor
+  // compares a value with its list (`compare_text` in `ksmd/base/marker.kspl`). So a cell the page
+  // marks as off its list is the one the editor refuses.
+  const lower = (s) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
 
   // Paints a cell with a choice's colours; the cell's own look gives way, as to a rule.
   function tint(el, [, color, fill]) {

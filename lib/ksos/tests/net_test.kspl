@@ -2,7 +2,6 @@ import "ksos/net/link" as netlink
 import "ksos/net/mini_ipv4" as net
 import "ksos/net/tcp_conn" as tcpc
 import "std/bytes"
-import "std/chars" // tests on one character, and slicing
 import "std/verdict"
 
 // ==========================================

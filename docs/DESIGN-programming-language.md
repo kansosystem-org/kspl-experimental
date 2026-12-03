@@ -86,7 +86,7 @@ Note: `type_args` in `ksplc/kspl.kspeg` fails at once unless it sees `"<|"`, so 
 
 **What keeping `::` costs the writer, and the answer**: a Rust writer's `Arena::new(1024)` would give three errors, none naming the fix. So where `T` is a module or a type, and `name` is nothing in scope, `T::name` is reported as one error naming the fix. For a type's `new`, that is the type call `Arena(1024)`; otherwise, the `.` spelling. A cast of a value in scope (`I32::count`) is left alone.
 
-**The one weakness of `.` everywhere** is that a local named like an imported module hides it: below `io: = 5`, `io.out()` reads the local. Such a local is a warning at its declaration (`[W0502]` in [`../ksplc/docs/SPEC-diagnostics.md`](../ksplc/docs/SPEC-diagnostics.md)), not an error. Shadowing stays legal ("4.5 Scope and shadowing" in [`SPEC-programming-language.md`](SPEC-programming-language.md)). A second separator for modules would collide with the cast.
+**The one weakness of `.` everywhere** is that a local named like an imported module hides it: below `io: = 5`, `io.out()` reads the local. **The warning stands at a read the hiding changes, not at the declaration** (`[W0502]` in [`../ksplc/docs/SPEC-diagnostics.md`](../ksplc/docs/SPEC-diagnostics.md)): `io.out`, where the module also has `out`. A parameter `desk: Desk$@` beside a module `desk` is the natural name. While the function reads only the parameter's own fields, the hiding changes nothing. Warned at the declaration, such a parameter had to be renamed for nothing. It is a warning, not an error. Shadowing stays legal ("4.5 Scope and shadowing" in [`SPEC-programming-language.md`](SPEC-programming-language.md)). A second separator for modules would collide with the cast.
 
 ### Why immutability is the default
 
@@ -410,7 +410,7 @@ Immutable accepts mutable, so widening a declaration toward the immutable side n
 
 **A function carving out a view must not assemble the descriptor itself.** `T$[]::{ .ptr = xs.ptr + s, .len = xs.len - s }` gives a negative length when `xs` is empty, and nothing stops it.
 
-One function, `sub_count(count, start, len)` (`std/lang`), decides how many elements a range really holds. Every slice's `sub` / `sub_from` / `sub_mut` (`std/chars`) and `std/ds`'s `List.sub` / `List.sub_from` go through it.
+One function, `sub_count(count, start, len)` (`std/lang`), decides how many elements a range really holds. Every slice's `sub` / `sub_from` / `sub_mut` (`std/lang`) and `std/ds`'s `List.sub` / `List.sub_from` go through it.
 
 | What is inspected | What happens if it is dropped |
 | :-- | :-- |
@@ -1087,6 +1087,20 @@ It lowers to `return (Shape){ .obj = (void*)&s, … };`, with no `@` written. **
 * **What it costs:** a caller's refusal depends on a body it does not show. A change to that body changes the answer only between "surely the receiver" and "unknown". So a refusal it adds is always right, and one it removes only goes back to the writer.
 * **The call counts as a written `@`, so only `return` and `throw` refuse it.** The receiver's name stands on the page, as the local stands before an `@`. A store of the call (`ctx.out = b.s("a")`) is the writer's, for the same reason as a store of `b@`.
 
+**A method that returns its receiver's own type gives a view of the receiver.** `(U8[]::a).sub(0, 2)` points into `a` as `U8[]::a` does. Before this rule, it passed every check: the cast is no longer at the top of the value, and a call's result was not followed.
+
+* **The signature alone decides, with no body read.** The receiver is not a pointer, it can hold one, and the result is its type, an optional of it or a `T!E` of it. `sub`, `sub_from`, `trim_spaces` and a type's own view methods all have that shape.
+* **The result carries what the receiver carries, and nothing more.** So `(U8[]::g).sub(0, 2)` of a global passes, and so does `s.sub(1)` of a parameter's slice.
+* **Why only that shape:** a method returning another type, or a function taking a slice, often returns memory it allocated (`run(argv)`, `arena.dup_str(s)`). Reading every call's result as a view of its arguments refused more than ten correct functions in this repository. A method returning its receiver's own type rarely allocates.
+* **What it costs:** such a method that does allocate is refused at a `return` of a view over a local. Copy through the arena first (`arena.dup_str(…)`), as the refusal's fix says.
+
+**A slice method takes a fixed-length array with no cast only where the array outlives the frame**: behind a pointer, or in a global. There `d.state.sub(0, n)` reads as `(U8[]::d.state).sub(0, n)` ("6.4 Type conversion (`::`) and implicit casts" in [`SPEC-programming-language.md`](SPEC-programming-language.md)).
+
+* **Why there:** the view the compiler makes cannot point into the frame, so it can leave like any slice. Writing the cast bought nothing there, and a struct holding a buffer behind `r: Self@` needed it at every read.
+* **Why not over a local array:** the view would point into the frame with no `@` and no cast on the page. This section refuses that shape. The written cast keeps it in sight, and the check above follows it through the method's result.
+* **What is given up:** one call reads differently by where its array lives. The refusal over a local array says so, and names the cast.
+* **A writable view asks of the array what the written cast asks.** `sub_mut` needs a `T$@` or a `$` global. Behind a `T@` the array is read-only, and `U8$[]::d.state` is refused there too; it once passed.
+
 | Returned or thrown | Stopped? | Why |
 | :-- | :-- | :-- |
 | `s`, a local value, as a trait (`Shape`) | Yes | The compiler would write `&s` unseen |
@@ -1097,10 +1111,11 @@ It lowers to `return (Shape){ .obj = (void*)&s, … };`, with no `@` written. **
 | A local set from any of those forms | Yes | The mark follows the name (below) |
 | `pp$`, `hp.p` or `s[0]`, read through a pointer or a slice to such a local | Yes | The value read is that local's, so it carries the local's mark |
 | `b.s("a")` of a local `b`, where `s` returns only its receiver | Yes | The call gives back `b@` (above) |
+| `(U8[]::a).sub(0, 2)`, or another method returning its receiver's type, over a local array | Yes | The result is a view of the receiver (above) |
 | `builder.slice()`, `arena.alloc()` | No | The compiler does not know where any other call's result points |
 | A global or its address, a pointer parameter as a trait, `p$@`, `p.f@` through a pointer `p` | No | None of them points into the frame |
 
-Caution: **Do not reject other calls' results, or widen the check to "do not return a slice" or "do not return a pointer".** Returning allocated memory, or what a pointer parameter points at, is legitimate.
+Caution: **Do not reject other calls' results, or widen the check to "do not return a slice" or "do not return a pointer".** Only the two shapes above are followed through a call. Returning allocated memory, or what a pointer parameter points at, is legitimate.
 
 **The forms are found anywhere inside the value** (`g = .some(c)`, `return .some(x@)`):
 
@@ -1304,6 +1319,8 @@ Caution: **Mixing them makes a correct program fail to build only when the numbe
 **A generic's instantiation is excluded.** `put<|W, T: Formattable|>` in `std/lang` cannot import every file serving its bound. A conformance holds wherever its file is in the program.
 
 **What is given up**: one import line per file, stating a dependency the call already has.
+
+**Cutting a slice needs no import, since `sub`, `sub_from` and `sub_mut` stand in `std/lang`.** The rule above does not change: they are `std/lang`'s methods, and every file imports `std/lang`. KSPL has no slicing syntax, so these methods take its place, and a file cuts a slice as often as it indexes one. When they stood in `std/chars`, about 60 files imported `std/chars` for them alone. **The other text methods stay in `std/chars`** (`find_char`, `trim_spaces`, the character tests). Only text needs them, and `std/lang` holds only what nearly every file uses.
 
 ### A name the file cannot see is refused where selected
 

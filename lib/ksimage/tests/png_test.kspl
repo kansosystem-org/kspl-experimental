@@ -3,7 +3,6 @@
 //< when both are wrong; IEND's 12 bytes are the same in every PNG file.
 import "ksimage/png" + { Png_error }
 import "std/bytes"
-import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/verdict"

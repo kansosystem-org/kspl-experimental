@@ -1,7 +1,7 @@
 //< Tests of `std/subproc`'s Windows rules: the command line, the lookup and the end code
 //< **Each runs on every OS.** The C runtime builds these rules on every OS, since they touch no OS
 //< (`ksplc/gen/runtime/hosted_spawn.c` and `hosted_proc.c`).
-import "std/chars" // `sub` / `find_char`
+import "std/chars" // `find_char`
 import "std/ds" { List }
 import "std/mem" { Arena, alloc, dealloc }
 import "std/str" // `Str`

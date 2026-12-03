@@ -11,10 +11,9 @@ import "ksgui/serve"
 import "ksgui/wire" + { Kind }
 import "std/base64"
 import "std/channel" { Channel }
-import "std/chars"
 import "std/ds" { List }
 import "std/mem"
-import "std/str" { Str }
+import "std/str" { Arena_str, Str }
 import "std/strfmt" as _strfmt
 import "std/sys"
 import "std/thread"
@@ -62,10 +61,12 @@ pub struct Window //< one window: its parts, its timers, and the loop that runs 
     priv icon: Str //< the window's icon in base64; empty for the browser's own
     priv icon_type: U8[] //< its media type: `image/png` or `image/svg+xml`
     priv icon_dirty: Bool
+    place: part.Place //< its size and place at opening (`ksgui/place`)
     priv ended: Bool
     priv refused: Sz //< how many events of a page were not taken
     priv posts_run: Sz //< how many posted calls have run
     priv frame: Str //< the frame being written
+    priv scratch: mem.Arena$@ //< the texts `text` builds; emptied at the end of each turn
 
 struct Ref //< where a handle points: its window and its part's number
     win: Window$@
@@ -114,7 +115,8 @@ impl Window
             .timers = List<|Timer_slot|>(null), .page = 0, .ever_open = false, .gone_at_ms = 0I64,
             .sent = 0, .built = 0, .whole = false, .changed = false, .modal = 0,
             .title_dirty = false, .icon = Str(), .icon_type = "", .icon_dirty = false,
-            .ended = false, .refused = 0, .posts_run = 0, .frame = Str() })
+            .place = part.new_place(), .ended = false, .refused = 0, .posts_run = 0,
+            .frame = Str(), .scratch = mem.Arena(64 * 1024) })
         win.title.s(title)
         win.add(.column, 0, "")
         return win
@@ -136,7 +138,7 @@ impl Window
         //< copied, and the page shows them as its icon, so programs open side by side are told
         //< apart in the taskbar.
         require_ui(r, "Window.set_icon")
-        r.icon_type = icon_type_of(picture)
+        r.icon_type = wire.icon_type(picture)
         if picture.len > 0 && r.icon_type.len == 0
             stop("Window.set_icon", "an icon is a PNG's or an SVG's bytes")
         r.icon.clear()
@@ -176,6 +178,16 @@ impl Window
         return r.hub
             .post(via, Void$@::call, Void$@::state, thread.current_id() != r.owner)
 
+    #gives_view
+    pub fn text(r: Self$@): Arena_str$@ //< a builder for a text that lasts until the turn ends
+        //< **A formatted text is one expression**, such as a count on a label:
+        //< `label.set_text(win.text().s("\{n\} rows").take())`.
+        //< Caution: **The text ends with the turn**: once the handler, timer or posted call that
+        //< made it has returned and the window has sent what changed. Made before `run`, it ends
+        //< with the first turn. Every call that takes a text copies it, so pass it on at once.
+        require_ui(r, "Window.text")
+        return r.scratch.text()
+
     pub fn close(r: Self$@) //< ends `run` after the turn that is running
         //< The page then says that the program has ended.
         require_ui(r, "Window.close")
@@ -188,7 +200,7 @@ impl Window
         //< false.
         require_ui(r, "Window.run")
         server: = r.start_server()!
-        server.announce(r.title.slice())
+        server.announce(r.title.slice(), r.place.opening())
         r.loop_to_end(server)
 
     fn run_told(r: Self$@, told: Channel<|serve.Where|>@): Void!Run_error //<
@@ -236,6 +248,7 @@ impl Window
         if r.ever_open && r.page == 0 && now_ms - r.gone_at_ms >= GRACE_MS
             r.ended = true
         r.flush()
+        r.scratch.reset()
 
     fn wait_ms(r: Self@, now_ms: I64): I32 //< how long `run` can sleep before a turn is due
         $wait: I64 = 60000I64
@@ -260,6 +273,14 @@ impl Window
 
     fn hub_of(r: Self$@): Hub$@ //< the queue and the outbox, for the page of `ksgui/testing`
         return r.hub@
+
+    fn handle_within(r: Self$@, now_ms: I64, wait_ms: I32): Bool //<
+        //< `handle_next`, for `wait_ms` at most
+        //< False where nothing came in that time, or the window has ended.
+        msg: = r.hub.inbox.receive_for(wait_ms) catch _end
+            return false
+        r.handle(msg, now_ms)
+        return true
 
     fn handle_next(r: Self$@, now_ms: I64): Bool //< waits for one piece of work and does it
         //< False once the window has ended and nothing waits. A test waits here for a worker's
@@ -307,6 +328,9 @@ impl Window
         //< A change the part cannot take is dropped: its kind differs, or it is switched off.
         if id < 1 || id > r.parts.len
             return false
+        if at: = change.bounds_of()
+            r.place.take(at)
+            return true
         // A dialog that stands holds back what the person does to any other part.
         if r.modal != 0 && id != r.modal && change.is_persons()
             return false
@@ -336,9 +360,10 @@ impl Window
             if p.kind != .checkbox && p.kind != .toggle
                 return false
             p.checked = checked
+            key: = p.key
             if on.via != null
-                ((fn(call: Void$@, state: Void$@, checked: Bool))::on.via)(on.call, on.state,
-                    checked)
+                ((fn(call: Void$@, state: Void$@, key: Sz, checked: Bool))::on.via)(on.call,
+                    on.state, key, checked)
         case .choose(index)
             if p.kind != .dropdown || index >= p.items.len
                 return false
@@ -389,6 +414,8 @@ impl Window
             wire.json_text(r.frame@, "title", r.title.slice())
         if r.icon_dirty || (r.whole && r.icon.len > 0)
             r.write_icon()
+        if r.whole
+            r.place.write(r.frame@)
         // **A part made since the last frame travels alone**, as a new part: the parts the page
         // has stay as they are, with the person's place in each.
         if r.whole
@@ -414,7 +441,7 @@ impl Window
         if r.icon.len == 0
             r.frame.s(",\"icon\":null")
             return
-        // The type is one of two fixed words (`icon_type_of`), so it needs no escaping.
+        // The type is one of two fixed words (`wire.icon_type`), so it needs no escaping.
         r.frame.s(",\"icon\":{\"type\":\"").s(r.icon_type).c('"')
         wire.json_text(r.frame@, "data", r.icon.slice())
         r.frame.c('}')
@@ -473,7 +500,9 @@ impl Window: Manual_free //< it owns its parts, its queue and itself
         r.timers.free()
         r.title.free()
         r.icon.free()
+        r.place.path.free()
         r.frame.free()
+        r.scratch.free()
         r.hub.free()
         mem.dealloc(Void$@::r)
 
@@ -523,19 +552,14 @@ fn enable(at: Ref, on: Bool, call: U8[]) //< switches a control on or off for th
     at.win.touch(at.id, part.D_OFF)
 
 fn set_text_of(at: Ref, text: U8[], call: U8[]) //< changes the text a part shows
+    //< A text equal to the part's own sends nothing, so a selection in it on the page stays.
     require_ui(at.win, call)
     p: = at.win.parts[at.id - 1]@
+    if p.text.view().equals(text)
+        return
     p.text.clear()
     p.text.s(text)
     at.win.touch(at.id, part.D_TEXT)
-
-priv fn icon_type_of(picture: U8[]): U8[] //< a picture's media type, PNG or SVG; empty for neither
-    //< An SVG may open with an XML declaration or a comment, so its `<svg` is looked for near
-    //< the start.
-    if picture.len >= 4 && picture[0] == 0x89U8 && picture.sub(1, 3).equals("PNG")
-        return "image/png"
-    head: = picture.sub(0, 1024 if picture.len > 1024 else picture.len)
-    return "image/svg+xml" if head.find_str("<svg").is_some() else ""
 
 fn handle_with(at: Ref, via: Void$@, call: Void$@, state: Void$@, name: U8[]) //<
     //< sets a part's handler
@@ -673,10 +697,18 @@ impl Label
     pub fn set_text(r: Self, text: U8[]) //< changes the text
         set_text_of(r.ref, text, "Label.set_text")
 
+    pub fn set_number(r: Self, value: I64) //< shows a whole number as the text, in decimal
+        //< As with `set_text`, an equal text sends nothing. A fraction or a text around the
+        //< number goes through `Window.text`.
+        require_ui(r.ref.win, "Label.set_number")
+        set_text_of(r.ref, r.ref.win.scratch.text().s("\{value\}").take(), "Label.set_number")
+
     pub fn set_strong(r: Self, strong: Bool) //< makes the text bold, or plain again
         //< **For a heading beside its value**, such as `Ver.:` before `1.2`: give the heading a
         //< label of its own, and make that one bold.
         require_ui(r.ref.win, "Label.set_strong")
+        if r.ref.win.parts[r.ref.id - 1].strong == strong
+            return
         r.ref.win.parts[r.ref.id - 1].strong = strong
         r.ref.win.touch(r.ref.id, part.D_LOOK)
 
@@ -685,7 +717,7 @@ impl Label
         return r.ref.win.parts[r.ref.id - 1].text.view()
 
 pub struct Button //< a button the person presses
-    priv ref: Ref
+    ref: Ref
 
 impl Button
     pub fn stretch(r: Self): Button //< lets it take the free room along its holder
@@ -763,7 +795,7 @@ impl Checkbox
         state: T$@, //< what the function is called with; it lives as long as the window
         call: fn(state: T$@, checked: Bool), //< the function, given the new mark
     ): Checkbox
-        via: fn(call: Void$@, state: Void$@, checked: Bool) = part.via_check<|T|>
+        via: fn(call: Void$@, state: Void$@, key: Sz, checked: Bool) = part.via_check<|T|>
         handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Checkbox.on_change")
         return r
 

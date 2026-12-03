@@ -244,13 +244,13 @@ A function named `test_…` stands in a file that only files with no suite impor
 The `X` of `impl <type>: X` names a different declaration with the same name as a trait the compiler knows (`Ref_counted` / `Move_only` / `Manual_free` / `Interior_mutable`). The known traits are matched by FQN (`std.lang.Ref_counted` and so on). So the look-alike turns on none of ARC, the move checks, free tracking or `defer` in front of a declaration. Nor does a `const` that holds a lock get refused. **Nothing else reports this for these four.**
 * **Fix**: to conform to the real trait, qualify it with `lang.`, as in `impl <type>: lang.Ref_counted` (the `std/lang` item in ["9. Files and import" in `../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md#9-files-and-import)). Where the name serves an unrelated purpose, rename it, or write `##lint(W0501 = off)` in that one file.
 
-### [W0502] A local or parameter hiding an imported module
-A local or parameter has the name an import line binds to a module (`import "std/io"` binds `io`, and `import "std/json" + { Value }` binds `json`). In its scope `io.out()` reads the local, and fails far from the cause or reads the wrong member. Shadowing stays legal ("4.5 Scope and shadowing" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md)).
-* **Fix**: rename the local. Where the file uses the module only for names a selective import could bring (`json.Value`), import those names instead (`import "std/json" { Value }`).
+### [W0502] A read through a name that hides a module
+A local or parameter has the name an import line binds to a module (`import "std/io"` binds `io`, and `import "std/json" + { Value }` binds `json`). In its scope, `io.out` reads the local. It is reported at such a read where the module also has the member read (`out`), since the reader cannot tell which was meant. Where the local's type has no such member, an error follows at the same place, far from the declaration that caused it. Shadowing stays legal ("4.5 Scope and shadowing" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md)).
+* **Fix**: rename the local or parameter. Where the file uses the module only for names a selective import could bring (`json.Value`), import those names instead (`import "std/json" { Value }`).
 * **Not reported**:
+  * the declaration itself, and a read of a member the module does not have (a parameter `desk: Desk@` read as `desk.width` beside a module `desk` with no `width`);
   * a name no import line binds (a selective import without `+` binds only the names it lists);
-  * the prelude's `lang`, which no line imports;
-  * a name starting with `_`.
+  * the prelude's `lang`, which no line imports.
 
 ### [W0503] An uncalled function in a file of tests
 A top-level function stands in a file of tests, nothing calls it, and its name does not start with `test_`. A suite finds a test by its name ("8.5 Tests: functions named `test_`, run by a suite" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md)). So a misspelt test (`tset_sum`) never runs, and this is the one sign of it. A file of tests is the suite's own file, or a file it imports that holds a test.

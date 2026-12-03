@@ -40,7 +40,7 @@ embed "ksplc/kspl.kspeg" as kspl_grammar
 impl cli.Mode
     priv fn needs_grammar(r: Self): Bool //< whether the mode parses; a new mode must answer here
         switch r
-        case .doc(_p), .lint(_p)
+        case .doc, .lint
             return true
         case .fmt
             return true
@@ -119,9 +119,12 @@ impl cli.Mode
             // unanalysed and both the diagnostics and hover come back empty.
             base_core.append_defines_from_env()
             lsp_worker.run_lsp_worker(parser)
-        case .lint(in_path)
+        case .lint(in_path, fail_on)
             run_compiler(in_path, "", "", "", parser, true)!
-            end_compile("")
+            failure: = lint_failure(fail_on)
+            end_compile(failure)
+            if failure.len > 0
+                sys.exit(1)
         case .compile(in_path, out_path, deps_path, libs_path)
             if deps_path.len > 0
                 base_cache.keep_read_digests()
@@ -206,6 +209,26 @@ priv fn print_diag_summary(compiler: pipeline.Compiler$@, is_lint: Bool) //<
         for i in Range.asc(codes.len)
             io.err().s(", " if i > 0 else "").s(codes.get(i))
         io.err().s(".\n")
+
+priv fn lint_failure(fail_on: base_diag.Diagnostic_severity?): U8[] //<
+    //< The closing line of a lint that `--fail-on=` fails; empty where the lint passes
+    //< The lint met no error, or it would have stopped before this. **It counts what was written**
+    //< (`base_diag.written_counts`), as the summary line above it does.
+    switch fail_on
+    case .some(lightest)
+        n: = base_diag.written_counts()
+        $count: = n.warnings
+        if lightest != .warning
+            count += n.informations
+        if lightest == .hint
+            count += n.hints
+        if count > 0
+            word: = lightest.name()
+            return base_core.arena.text()
+                .s("Lint failed: --fail-on=\{word\} counts the \{count\} diagnostic(s) above at the \
+                    weight '\{word\}' or heavier.\n").take()
+    case .none {}
+    return ""
 
 priv fn end_compile(closing: U8[]) //<
     //< It ends a compile or a lint that reached its verdict; `closing` is empty where it succeeded

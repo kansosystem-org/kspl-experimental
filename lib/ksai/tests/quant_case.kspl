@@ -6,7 +6,6 @@
 import "ksai/quant" { Quant_format, Quant_matrix }
 import "std/bignat"
 import "std/bytes" as std_bytes
-import "std/chars"
 import "std/ds"
 import "std/io"
 import "std/mem" + { Arena }

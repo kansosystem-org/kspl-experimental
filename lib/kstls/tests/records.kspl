@@ -4,7 +4,6 @@
 //< client makes that case on purpose: `queue` keeps the records, and `send` writes them at once.
 //< It verifies the certificate as `Tls_stream` does, through the same steps of `kstls/tls`.
 import "kstls/tls"
-import "std/chars" // `sub_from`
 import "std/math"
 import "std/mem" + { Arena, dealloc }
 import "std/net"

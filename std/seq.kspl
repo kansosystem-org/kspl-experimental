@@ -10,7 +10,6 @@
 //   for x in xs.where(odd).select(tenx) { … }       // zero allocation
 //   got: = xs.where(odd).to_list(arena);            // one allocation, the only one, made here
 // ==========================================
-import "std/chars" as _chars // brings in the methods that classify and slice characters
 import "std/ds" { List }
 import "std/mem" { Arena }
 

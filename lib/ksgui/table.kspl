@@ -51,6 +51,9 @@ priv struct Row //< one row, as the window keeps it
     key: Sz //< the number the page knows the row by; it stays while rows above come and go
     sent: Bool //< the page has the row
     cells: List<|Cell|>
+    tint: U8[] //< the colour of the text of each cell whose own tint is plain; empty is plain
+    off: Bool //< the person can use none of its cells
+    marked: Bool //< its tint or `off` changed since the page had it
 
 priv struct State //< a table, as the window keeps it
     at: gui.Ref
@@ -59,11 +62,20 @@ priv struct State //< a table, as the window keeps it
     last_key: Sz
     gone: List<|Sz|> //< the keys of rows removed since the last frame
     all: Bool //< the next frame carries every row
+    hidden: U64 //< the columns the page hides, one bit each (`set_column_shown`)
+    hidden_sent: Bool //< the page has the columns hidden as they are now
     on_press: part.Handler
     on_choose: part.Handler
+    selectable: Bool //< a press on a row chooses it (`on_select`, `set_selected`)
+    selected: Sz //< the chosen row's key; 0 for none
+    selected_sent: Bool //< the page has the chosen row as it is now
+    on_select: part.Handler
 
 priv fn via_press<|T|>(call: Void$@, state: Void$@, row: Sz, column: Sz) //< calls a press handler
     ((fn(state: T$@, row: Sz, column: Sz))::call)(T$@::state, row, column)
+
+priv fn via_row<|T|>(call: Void$@, state: Void$@, row: Sz) //< calls a row's handler
+    ((fn(state: T$@, row: Sz))::call)(T$@::state, row)
 
 priv fn via_pick<|T|>(call: Void$@, state: Void$@, row: Sz, column: Sz, index: Sz) //<
     //< calls a choice's handler
@@ -104,15 +116,24 @@ impl Row
         r.cells.free()
 
     priv fn write(r: Self$@, out: Str$@) //< writes the whole row; the page then has it
-        out.s("{\"key\":\{r.key\},\"cells\":[")
+        out.s("{\"key\":\{r.key\}")
+        if r.tint.len > 0
+            wire.json_text(out, "tint", r.tint)
+        if r.off
+            wire.json_bool(out, "off", true)
+        out.s(",\"cells\":[")
         for c in Range.asc(r.cells.len)
             out.s("," if c > 0 else "").s("{\"column\":\{c\}")
             r.cells[c].write(out, C_ALL)
             out.c('}')
         out.s("]}")
         r.sent = true
+        r.marked = false
 
 impl State
+    priv fn is_hidden(r: Self@, column: Sz): Bool //< whether the page hides the column
+        return (r.hidden & (1U64 << U64::column)) != 0U64
+
     priv fn row_of(r: Self@, key: Sz): Sz? //< the place of the row with that key, or nothing
         for i in Range.asc(r.rows.len)
             if r.rows[i].key == key
@@ -138,6 +159,19 @@ impl State
             row.write(out)
         if added
             out.c(']')
+        $marked: = false
+        for i in Range.asc(r.rows.len)
+            row: = r.rows[i]@
+            if !row.marked
+                continue
+            out.s("," if marked else ",\"row_changes\":[").s("{\"key\":\{row.key\}")
+            marked = true
+            wire.json_text(out, "tint", row.tint)
+            wire.json_bool(out, "off", row.off)
+            out.c('}')
+            row.marked = false
+        if marked
+            out.c(']')
         $changed: = false
         for i in Range.asc(r.rows.len)
             row: = r.rows[i]@
@@ -157,6 +191,21 @@ priv fn write(state: Void$@, out: Str$@, whole: Bool) //< writes the table's mem
     r: = State$@::state
     if whole
         wire.json_texts(out, "columns", r.columns.slice())
+    if whole && r.selectable
+        wire.json_bool(out, "selectable", true)
+    if (whole && r.selectable) || !r.selected_sent
+        wire.json_number(out, "selected", r.selected)
+        r.selected_sent = true
+    if (whole && r.hidden != 0U64) || !r.hidden_sent
+        out.s(",\"hidden\":[")
+        $first: = true
+        for c in Range.asc(r.columns.len)
+            if (r.hidden & (1U64 << U64::c)) == 0U64
+                continue
+            out.s("" if first else ",").s("\{c\}")
+            first = false
+        out.c(']')
+        r.hidden_sent = true
     if !whole && !r.all
         r.write_changes(out)
         return
@@ -176,10 +225,10 @@ priv fn take(state: Void$@, change: wire.Change): Bool //< takes a press or a ch
     case .press(key, column)
         row: = r.row_of(key) catch
             return false
-        if column >= r.columns.len
+        if column >= r.columns.len || r.is_hidden(column)
             return false
         cell: = r.rows[row].cells[column]@
-        if cell.kind != .button || cell.off
+        if cell.kind != .button || cell.off || r.rows[row].off
             return false
         on: = r.on_press
         if on.via != null
@@ -188,16 +237,28 @@ priv fn take(state: Void$@, change: wire.Change): Bool //< takes a press or a ch
     case .pick(key, column, index)
         row: = r.row_of(key) catch
             return false
-        if column >= r.columns.len
+        if column >= r.columns.len || r.is_hidden(column)
             return false
         cell: = r.rows[row].cells[column]@
-        if cell.kind != .dropdown || cell.off || index >= cell.items.len
+        if cell.kind != .dropdown || cell.off || r.rows[row].off || index >= cell.items.len
             return false
         cell.index = index
         on: = r.on_choose
         if on.via != null
             ((fn(call: Void$@, state: Void$@, row: Sz, column: Sz, index: Sz))::on.via)(on.call,
                 on.state, row, column, index)
+    case .select(key)
+        row: = r.row_of(key) catch
+            return false
+        if !r.selectable
+            return false
+        // **The page shows the choice already**, so it is kept and not sent back.
+        if r.selected == key
+            return true
+        r.selected = key
+        on: = r.on_select
+        if on.via != null
+            ((fn(call: Void$@, state: Void$@, row: Sz))::on.via)(on.call, on.state, row)
     default
         return false
     return true
@@ -231,7 +292,8 @@ impl Box
         state: = mem
             .new(State::{ .at = made, .columns = List<|U8[]|>(null),
             .rows = List<|Row|>(null), .last_key = 0, .gone = List<|Sz|>(null), .all = false,
-            .on_press = ::{}, .on_choose = ::{} })
+            .hidden = 0U64, .hidden_sent = true, .on_press = ::{}, .on_choose = ::{},
+            .selectable = false, .selected = 0, .selected_sent = true, .on_select = ::{} })
         for header in columns
             if header.len == 0
                 gui.stop("Box.table", "every column needs a header; the page names its cells by it")
@@ -295,13 +357,60 @@ impl Table
             .call = Void$@::call, .state = Void$@::state }
         return r
 
+    pub fn on_select<|T|>( //< lets the person choose a row, and sets the function then called
+        //< **A press anywhere in a row chooses it**, and so do Up and Down while the table has
+        //< the focus. The chosen row shows in the colours of a chosen item. Only the person's
+        //< choice calls the function, and only for another row; `set_selected` does not.
+        r: Self,
+        state: T$@, //< what the function is called with; it lives as long as the window
+        call: fn(state: T$@, row: Sz), //< the function, given the chosen row's place
+    ): Table
+        via: fn(call: Void$@, state: Void$@, row: Sz) = via_row<|T|>
+        state_of: = r.state("Table.on_select")
+        state_of.on_select = part.Handler::{ .via = Void$@::via, .call = Void$@::call,
+            .state = Void$@::state }
+        r.selectable(state_of)
+        return r
+
+    pub fn set_selected(r: Self, row: Sz) //< chooses a row, and lets the person choose one too
+        //< A row the table lacks stops the program.
+        state: = r.state("Table.set_selected")
+        if row >= state.rows.len
+            gui.stop("Table.set_selected", "the table has no row at that place")
+        r.selectable(state)
+        if state.selected != state.rows[row].key
+            state.selected = state.rows[row].key
+            state.selected_sent = false
+            r.ref.win.touch(r.ref.id, part.D_VALUE)
+
+    pub fn clear_selected(r: Self) //< chooses no row
+        state: = r.state("Table.clear_selected")
+        if state.selected != 0
+            state.selected = 0
+            state.selected_sent = false
+            r.ref.win.touch(r.ref.id, part.D_VALUE)
+
+    pub fn selected(r: Self): Sz? //< the chosen row's place, or none
+        //< **The choice follows its row**: a row removed above it moves it up one place. Where
+        //< the chosen row itself is removed, or the table cleared, no row is chosen.
+        state: = r.state("Table.selected")
+        if state.selected == 0
+            return .none
+        return state.row_of(state.selected)
+
+    priv fn selectable(r: Self, state: State$@) //< lets the person choose a row from now on
+        if !state.selectable
+            state.selectable = true
+            r.ref.win.reshaped(r.ref.id)
+
     pub fn rows(r: Self): Sz //< how many rows it has
         return r.state("Table.rows").rows.len
 
     pub fn add_row(r: Self): Sz //< adds a row of empty text cells at the end; its place comes back
         state: = r.state("Table.add_row")
         state.last_key += 1
-        $row: = Row::{ .key = state.last_key, .sent = false, .cells = List<|Cell|>(null) }
+        $row: = Row::{ .key = state.last_key, .sent = false, .cells = List<|Cell|>(null),
+            .tint = "", .off = false, .marked = false }
         for _c in Range.asc(state.columns.len)
             row.cells
                 .push(Cell::{ .kind = .text, .text = Str(), .tint = "",
@@ -314,6 +423,9 @@ impl Table
         state: = r.state("Table.remove_row")
         if row >= state.rows.len
             gui.stop("Table.remove_row", "the table has no row at that place")
+        if state.rows[row].key == state.selected
+            state.selected = 0
+            state.selected_sent = false
         if state.rows[row].sent
             state.gone.push(state.rows[row].key)
         state.rows[row].release()
@@ -324,6 +436,26 @@ impl Table
             state.all = true
         r.ref.win.touch(r.ref.id, part.D_VALUE)
 
+    pub fn set_column_shown(r: Self, column: Sz, shown: Bool) //< shows a column, or hides it
+        //< **A hidden column keeps its header and its cells**, and the program sets and reads
+        //< them as before, by the same places. So a column that one device lacks is hidden while
+        //< it is connected, and shown again for the next. The person cannot press or choose in a
+        //< hidden cell. A column the table lacks stops the program.
+        state: = r.state("Table.set_column_shown")
+        if column >= state.columns.len
+            gui.stop("Table.set_column_shown", "the table has no column at that place")
+        if state.is_hidden(column) == !shown
+            return
+        state.hidden ^= 1U64 << U64::column
+        state.hidden_sent = false
+        r.ref.win.touch(r.ref.id, part.D_VALUE)
+
+    pub fn column_shown(r: Self, column: Sz): Bool //< whether a column shows
+        state: = r.state("Table.column_shown")
+        if column >= state.columns.len
+            gui.stop("Table.column_shown", "the table has no column at that place")
+        return !state.is_hidden(column)
+
     pub fn clear(r: Self) //< takes every row out
         state: = r.state("Table.clear")
         for i in Range.asc(state.rows.len)
@@ -331,6 +463,9 @@ impl Table
         state.rows.clear()
         state.gone.clear()
         state.all = true
+        if state.selected != 0
+            state.selected = 0
+            state.selected_sent = false
         r.ref.win.touch(r.ref.id, part.D_VALUE)
 
     pub fn set_text(r: Self, row: Sz, column: Sz, text: U8[]) //< changes a cell's text
@@ -362,13 +497,19 @@ impl Table
         r.changed(cell, C_TINT)
 
     pub fn set_button(r: Self, row: Sz, column: Sz, text: U8[]) //< makes a cell a button
-        //< The person's press calls the table's `on_press` function. `set_text` then changes
-        //< what the button shows.
+        //< The person's press calls the table's `on_press` function. **`set_text` is the way to
+        //< change what the button shows.** On a cell that is a button already, this changes only
+        //< the text, as `set_text` does: a call with the same text sends nothing, so a timer can
+        //< call it at every tick. The cell's tint and whether it is on are kept.
         cell: = r.cell(row, column, "Table.set_button")
+        if cell.kind == .button && cell.text.view().equals(text)
+            return
+        bits: = C_TEXT if cell.kind == .button else C_ALL
         cell.kind = .button
+        cell.clear_items()
         cell.text.clear()
         cell.text.s(text)
-        r.changed(cell, C_ALL)
+        r.changed(cell, bits)
 
     pub fn set_dropdown(r: Self, row: Sz, column: Sz, items: U8[][]) //< makes a cell a drop-down
         //< The first item is chosen. The person's choice calls the table's `on_choose` function.
@@ -409,3 +550,34 @@ impl Table
             return
         cell.off = !on
         r.changed(cell, C_OFF)
+
+    priv fn row_at(r: Self, row: Sz, call: U8[]): Row$@ //< the row at that place
+        //< A place outside the table stops the program: the call could change nothing.
+        state: = r.state(call)
+        if row >= state.rows.len
+            gui.stop(call, "the table has no row at that place")
+        return state.rows[row]@
+
+    priv fn marked(r: Self, row: Row$@) //< marks that a frame must carry a row's tint and `off`
+        row.marked = true
+        r.ref.win.touch(r.ref.id, part.D_VALUE)
+
+    pub fn set_row_tint(r: Self, row: Sz, tint: Tint) //< changes the colour of a whole row's text
+        //< **A cell's own tint wins**: the row's tint shows in each cell whose `set_tint` left it
+        //< plain, a button's text and outline among them. So a row can say "this device does not
+        //< answer" in one call, and a lamp in it keeps its own colour.
+        at: = r.row_at(row, "Table.set_row_tint")
+        if at.tint.equals(tint.name())
+            return
+        at.tint = tint.name()
+        r.marked(at)
+
+    pub fn set_row_enabled(r: Self, row: Sz, on: Bool) //< lets the person use a row's cells, or not
+        //< **A row that is off takes no press and no choice in any cell**, and shows its text in
+        //< the colour of what cannot be used. Each cell's own `set_enabled` is kept, and counts
+        //< again once the row is on. The person can still choose the row (`on_select`).
+        at: = r.row_at(row, "Table.set_row_enabled")
+        if at.off == !on
+            return
+        at.off = !on
+        r.marked(at)

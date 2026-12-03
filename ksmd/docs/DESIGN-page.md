@@ -69,7 +69,7 @@
 
 **A filter is kept in the file, so a document opens with the rows it was left with** ("Filters" in [`SPEC-file-format.md`](SPEC-file-format.md)). A person who narrowed a long table to their own rows finds it so the next day, as in Excel.
 
-* **The next reader sees at once that rows are hidden.** The line above the table says how many of how many rows show, and its Show all rows takes the filter away.
+* **The next reader sees at once that rows are hidden.** The line above the table says how many of how many rows show. A column's drop-down takes its filter away, and Filter, Show all rows takes every filter away.
 * **The file still holds every row**, and a formula counts every row, shown or not. Only the page hides them.
 * **Each change of a filter is one step of undo**, since it changes the file.
 * **A new row keeps the filter, and shows until the filter is chosen again**, as in Excel. The filter would hide the empty row at once, and the person could not type in it. A value typed in the new row leaves it in sight.

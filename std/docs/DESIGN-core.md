@@ -272,7 +272,7 @@ Caution: **Do not mark an arena parameter with a suffix**, least of all `_in`. `
 
 | Functions | Take an arena? | Return |
 | :-- | :-- | :-- |
-| `trim_*` / `strip_*`, `chars.sub` / `sub_from` | No | A view into the input |
+| `trim_*` / `strip_*`, `sub` / `sub_from` | No | A view into the input |
 | `replace` / `join` | Yes | A copy |
 | `split` / `lines` | Yes | A `List` placed in the arena, whose elements are still views |
 
@@ -521,7 +521,7 @@ flowchart LR
 
 | File | What it does | Allocates? |
 | :-- | :-- | :-- |
-| `std/chars` | Looks: single-character tests and slicing | No |
+| `std/chars` | Looks: single-character tests, searching and trimming | No |
 | `std/str` | Makes: new strings, such as `replace`, `join` and `split` | Yes |
 
 Caution: **Do not make `chars` point at `str`.** `str` imports `chars`, so the cycle would merge the two tiers into one lump (`make test-thin-use`).
@@ -530,7 +530,7 @@ Caution: **Do not make `chars` point at `str`.** `str` imports `chars`, so the c
 
 ### A string allocated and returned is returned read-only
 
-**A function that returns a newly allocated string returns `U8[]`**, the read-only type, though you own the copy: `fs.join`, `str.replace`, `str.join` and the rest. A writable `U8$[]` comes back only where a writable buffer was asked for: `arena.dup_str`, `Str.slice`, `chars.sub_mut`, and the buffer that `rand.fill` receives.
+**A function that returns a newly allocated string returns `U8[]`**, the read-only type, though you own the copy: `fs.join`, `str.replace`, `str.join` and the rest. A writable `U8$[]` comes back only where a writable buffer was asked for: `arena.dup_str`, `Str.slice`, `sub_mut`, and the buffer that `rand.fill` receives.
 
 **Write permission spreads through generics.** User-written generics are invariant, so `List<|U8$[]|>` cannot become `List<|U8[]|>` ("6.4 Type conversion (`::`) and implicit casts" in `docs/SPEC-programming-language.md`). A returned `List<|U8$[]|>` would make the caller carry the `$` into every variable, field and argument, as C's `strdup` spreads `char *`.
 

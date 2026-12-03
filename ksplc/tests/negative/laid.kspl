@@ -413,3 +413,41 @@ fn main()
   const LOCAL_N = 8
   _x: = local_f + g_f
   _y: = LOCAL_N + C_N
+// ==== case laid_closure_statement_end_missing
+//< A closure's body spread over lines inside a call misses the `;` after its last statement
+//< Inside the call's brackets a line's end ends nothing, so the parse stopped at the `})` below
+//< and named "the end of the line". **The error stands where the `;` goes**, and says why.
+// EXPECT: laid_closure_statement_end_missing.kspl:15:26: error: expected ';' after this statement
+// EXPECT: inside '(' and ')', the end of a line does not end a statement
+// EXPECT: Finished with 1 error(s)
+// EXPECT-NOT: the end of the line,
+import "std/io"
+
+priv fn call(n: I32, f: fn(n: I32))
+  f(n)
+
+fn main()
+  call(3, fn(n) {
+    io.out().s("\{n\}\n")
+  })
+// ==== case laid_closure_statement_end_missing_inside
+//< The same at a statement before the last, with a comment after it: the `;` goes before it
+// EXPECT: laid_closure_statement_end_missing_inside.kspl:11:20: error: expected ';' after this statement
+// EXPECT: Finished with 1 error(s)
+import "std/io"
+
+priv fn call(n: I32, f: fn(n: I32))
+  f(n)
+
+fn main()
+  call(3, fn(n) {
+    $m: I32 = n * 2 // twice
+    io.out().s("\{m\}\n");
+  })
+// ==== case laid_deeper_line_is_no_missing_end
+//< A line indented too deep, outside every bracket, continues the line above: no `;` is missing
+// EXPECT: error: expected the end of the line
+// EXPECT-NOT: after this statement
+fn main()
+  $a: I32 = 1
+     a = 2

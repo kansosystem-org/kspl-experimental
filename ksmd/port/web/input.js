@@ -358,16 +358,8 @@ function ksmdInput(ks) {
     return "";
   }
 
-  // Whether spot `p` stands after spot `q`: by block, then the gap before a block, then each list
-  // item's gap before its text, then the offset in the text.
-  function later(p, q) {
-    const key = (x) => [x[1], x[0] === ks.SPOT.BLOCK_GAP ? -1 : 2 * x[2] + (x[0] === ks.SPOT.TEXT ? 1 : 0),
-      x[0] === ks.SPOT.TEXT ? x[3] : 0];
-    const kp = key(p);
-    const kq = key(q);
-    for (let i = 0; i < 3; i++) if (kp[i] !== kq[i]) return kp[i] > kq[i];
-    return false;
-  }
+  // Whether spot `p` stands after spot `q`, as the editor orders them.
+  const later = (p, q) => ks.w.ksmd_web_later(...p, ...q) !== 0;
 
   // Pastes the table a ksmd copy left on the clipboard, after the caret's paragraph, or into the gap
   // before block `at` where it is 0 or more. False where the clipboard holds no such table.

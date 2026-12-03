@@ -14,7 +14,6 @@
 // that never arrived.
 // ==========================================
 import "std/bytes"
-import "std/chars"
 
 const ETHERTYPE_ARP: U16 = 0x0806
 const ETHERTYPE_IPV4: U16 = 0x0800

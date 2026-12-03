@@ -7,7 +7,6 @@
 //< then costs no wait.
 import "ksagent/files"
 import "kstls/tls_server" { Tls_server, Tls_session, Tls_session_error }
-import "std/chars"
 import "std/ds" { List }
 import "std/fs"
 import "std/http"

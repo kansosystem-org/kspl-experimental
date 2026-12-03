@@ -8,22 +8,23 @@ ksgui gives a native KSPL program a window. The window is a page in a browser th
 
 ```kspl
 import "ksgui/gui" + { Label, Window }
-import "std/str" { Str }
 import "std/strfmt" as _strfmt
 
 struct Counter //< the program's state: what its handlers read and change
+    win: Window$@ //< the window, whose `text` builds a text with a number in it
     shown: Label
     count: Sz
 
 fn pressed(counter: Counter$@) //< the button's handler, called on the window's thread
     counter.count += 1
-    defer $text: = Str()
-    counter.shown.set_text(text.s("Pressed \{counter.count\} times").slice())
+    counter.shown
+        .set_text(counter.win.text().s("Pressed \{counter.count\} times").take())
 
 fn main(): Void!gui.Run_error
     defer win: = Window("Counter")
     body: = win.body()
-    $counter: = Counter::{ .shown = body.label("Pressed 0 times").named("count"), .count = 0 }
+    $counter: = Counter::{ .win = win,
+        .shown = body.label("Pressed 0 times").named("count"), .count = 0 }
     body.button("Press").on_click(counter@, pressed)
     win.run()!
 ```
@@ -38,25 +39,26 @@ Run `make test` from this folder with `ksplc` and a C compiler ([`lib/ksgui/Make
 
 | To make | Write | What comes back |
 | :-- | :-- | :-- |
-| The window | `Window("title")`, with `defer` in front | The window; `win.body()` is the column that fills it. `set_title` and `set_icon` (a PNG or an SVG) tell it apart in the taskbar |
+| The window | `Window("title")`, with `defer` in front | The window; `win.body()` is the column that fills it. `win.text()` builds a text with numbers in it (below). `set_title` and `set_icon` (a PNG or an SVG) tell it apart in the taskbar. With `"ksgui/place" as _place` imported, `set_size` and `remember_bounds(path)` decide where it opens |
 | A column, a row, a grid | `box.column()`, `box.row()`, `box.grid(2)` | A `Box` to make parts in |
 | A frame with a title | `box.group("Connection")` | A `Box`, laid out as a column |
-| A text | `box.label("Ready")` | A `Label`: `set_text`, `text`, `set_strong` (bold) |
+| A text | `box.label("Ready")` | A `Label`: `set_text`, `set_number`, `text`, `set_strong` (bold) |
 | A button | `box.button("Start")` | A `Button`: `on_click`, `on_click_with` (one function for a row of buttons), `set_text`, `set_enabled` |
 | A checkbox | `box.checkbox("Beep")` | A `Checkbox`: `on_change`, `checked`, `set_checked` |
 | A drop-down | `box.dropdown("Mode", items)` | A `Dropdown`: `on_change`, `index`, `item`, `set_items` |
 | A line of text | `box.line_edit("Host")` | A `Line_edit`: `on_change`, `text`, `set_text` |
-| A whole number | `box.spin_box("Port", 1, 65535)` | A `Spin_box`: `on_change`, `value`, `set_value` |
+| A whole number | `box.spin_box("Port", 1, 65535)`, as wide as its bounds' digits | A `Spin_box`: `on_change`, `value`, `set_value` |
 | A timer | `win.timer(50, state@, tick)` | A `Timer`: `stop`, `start` |
 
-**Ten kinds of part have a file each, which the program imports.**
+**Eleven kinds of part have a file each, which the program imports.**
 
 | To make | Import | Write | What comes back |
 | :-- | :-- | :-- | :-- |
 | A text in a colour | `"ksgui/tint" { Tint }` | `label.set_tint(.green)` | — |
-| A button that stays pressed | `"ksgui/toggle" { Toggle }` | `box.toggle("Log")` | A `Toggle`: `on_change`, `pressed`, `set_pressed` |
+| A button that stays pressed | `"ksgui/toggle" { Toggle }` | `box.toggle("Log")` | A `Toggle`: `on_change`, `on_change_with` (one function for a row of toggles), `pressed`, `set_pressed` |
+| A button that a long press holds | `"ksgui/hold" as _hold` | `key.on_hold(state, call)` | The `Button`, which `held` and `set_held` read and set |
 | A picture from pixels | `"ksgui/image" { Image }` | `box.image("Screen", 128, 64, .mono, 2)` | An `Image`: `set_pixels`, `set_colours` |
-| A table | `"ksgui/table" { Table }` | `box.table("Valves", headers)` | A `Table`: `add_row`, `set_text`, `set_tint`, `set_button`, `set_dropdown`, `on_press`, `on_choose` |
+| A table | `"ksgui/table" { Table }` | `box.table("Valves", headers)` | A `Table`: `add_row`, `set_text`, `set_tint`, `set_row_tint`, `set_row_enabled`, `set_button`, `set_dropdown`, `on_press`, `on_choose`, `on_select` (a row chosen), `set_column_shown` |
 | A log | `"ksgui/log" { Log }` | `box.log("Traffic")` | A `Log`: `append`, `set_filter`, `set_filter_with` (case, whole words, a pattern), `set_kept`, `clear` |
 | Tabs | `"ksgui/tabs" { Tabs }` | `box.tabs("Screens")`, then `tabs.tab("Device")` | A `Tabs`: `tab`, `choose`, `chosen`, `on_change`. Each `tab` gives a `Box` |
 | A splitter | `"ksgui/split" { Split }` | `box.split("Screen and tables", .beside, 40)` | A `Split`: `first`, `second`, `share`, `set_share` |
@@ -66,7 +68,7 @@ Run `make test` from this folder with `ksplc` and a C compiler ([`lib/ksgui/Make
 
 **A program that never names a file's type itself imports the file under a `_` name**: `import "ksgui/tint" as _tint`. `label.set_tint(.green)` needs the import, and names no type. A table's `set_tint` needs none: `ksgui/table` brings it.
 
-**Layout has three boxes and one word.** A column puts its parts top to bottom, each as wide as the column. A row puts them left to right, on one text line. A grid fills its cells row by row. `stretch()` lets a part take the free room of its row or column. A grid gives a column the free width with `stretch_column(1)`. A field puts its label first, so a grid of two columns lines up a form.
+**Layout has three boxes and one word.** A column puts its parts top to bottom, each as wide as the column. A row puts them left to right, on one text line. A grid fills its cells row by row. `stretch()` lets a part take the free room of its row or column. A grid gives a column the free width with `stretch_column(1)`. A field puts its label first, so a grid of two columns lines up a form. A button keeps its text on one line, and a text beside it wraps instead.
 
 ### An image, a table and a log
 
@@ -89,7 +91,8 @@ traffic.append("tx OPEN 1")
 ```
 
 * **A cell is named by its row's and its column's place, both from 0.** One handler serves every button of a table, and learns the cell.
-* **Set a cell as often as you like.** A cell set to what it already shows sends nothing, so a timer can redraw a whole table from the program's state.
+* **Set a cell or a label as often as you like.** A text or a tint the part already shows sends nothing, and so does `set_button` on a cell that is already that button. So a timer can redraw a whole panel from the program's state.
+* **A whole row takes a tint, or is switched off, in one call**: `set_row_tint(row, .muted)`, `set_row_enabled(row, false)`. A cell's own tint wins over its row's. An off row takes no press and no choice.
 * **A tint is a name, not a colour**: `muted`, `red`, `yellow`, `green`, `blue`. The page picks a shade that reads on a light and on a dark screen.
 * **A log keeps its newest lines**, 10,000 unless `set_kept` says otherwise. It follows the newest line until the person scrolls up.
 * **A lamp that blinks is a timer** that changes a cell's text and tint.
@@ -144,6 +147,18 @@ win.clipboard().copy_image(screen)
 **A handler is a function and a pointer to the program's own state**, as `on_click(counter@, pressed)` above. KSPL cannot keep a closure, so nothing is captured.
 
 Caution: **The state must live, and stay where it is, as long as the window.** The usual shape does that with no effort: one struct, declared in `main` before `run`, that holds the handles and the program's values. A short handler is written in place: `on_click(state@, fn(state) { state.count += 1 })`.
+
+### A text with a number in it
+
+**An interpolated string is not a value**: `label.set_text("\{n\} rows")` does not compile. It pours into a writer. **`win.text()` is a writer the window owns**, so the text is still one expression:
+
+```kspl
+// count.kspl (a fragment)
+rows.set_text(win.text().s("\{n\} rows, \{lost\} lost").take())
+level.set_number(n) // a whole number alone needs no writer
+```
+
+Caution: **A text from `win.text()` ends with the turn**: once the handler, timer or posted call that made it has returned. Every call that takes a text copies it, so pass it on at once. Keep a text for longer in a `Str` of the program's own.
 
 ### Threads, and `post`
 
@@ -224,7 +239,7 @@ counter: could not start a browser. Open /tmp/counter-0123456789abcdef.html in o
 | File | Content |
 | :-- | :-- |
 | [`lib/ksgui/gui.kspl`](gui.kspl) | The window, the boxes, the six plain controls, timers, `post` and `run` |
-| [`lib/ksgui/tint.kspl`](tint.kspl) / [`lib/ksgui/toggle.kspl`](toggle.kspl) / [`lib/ksgui/image.kspl`](image.kspl) / [`lib/ksgui/table.kspl`](table.kspl) / [`lib/ksgui/log.kspl`](log.kspl) | A kind of part each: a text's colour, a toggle button, an image, a table and a log |
+| [`lib/ksgui/tint.kspl`](tint.kspl) / [`lib/ksgui/toggle.kspl`](toggle.kspl) / [`lib/ksgui/hold.kspl`](hold.kspl) / [`lib/ksgui/image.kspl`](image.kspl) / [`lib/ksgui/table.kspl`](table.kspl) / [`lib/ksgui/log.kspl`](log.kspl) | A kind of part each: a text's colour, a toggle button, a button that holds, an image, a table and a log |
 | [`lib/ksgui/tabs.kspl`](tabs.kspl) / [`lib/ksgui/split.kspl`](split.kspl) | Two kinds that hold parts: tabs, and a splitter's two panes |
 | [`lib/ksgui/menu.kspl`](menu.kspl) / [`lib/ksgui/dialog.kspl`](dialog.kspl) / [`lib/ksgui/clipboard.kspl`](clipboard.kspl) | What stands in no box: the menus, the questions with the file dialog, and the clipboard |
 | [`lib/ksgui/testing.kspl`](testing.kspl) | The page for tests |
@@ -243,6 +258,7 @@ Run `ksplc doc lib/ksgui/gui.kspl` to list the published API of one file. Each o
 * **`text()` on a line edit is the last text the page sent.** The page sends after a short pause, so a handler that runs within that pause still reads the older text.
 * **Two parts with one text have one name.** The test page then stops and says so. Name each with `named()`.
 * **A handle is good only until its window is freed.**
+* **A text from `win.text()` is gone after the turn.** Keep it in the program's own `Str` where it must last.
 * **A row's place changes when a row above it is removed.** Keep what a row stands for in the program's state, and find the row from it.
 * **A tint alone tells some people nothing.** Change the text with it, as `●` and `○`.
 * **A variable named `table` or `log` hides a file imported under that name.** Import with braces, `import "ksgui/table" { Table }`, and the name stays free.

@@ -216,7 +216,7 @@
 
 * **A condition stands folded under the list**: is, is not, contains, is greater than, is less than, is empty, is not empty.
 * **A column of dates lists its years, then months, then days.**
-* **A line above the table says how many rows show**, and its Show all rows takes every filter away.
+* **A line above the table says how many rows show.** A column's drop-down clears that column's filter, and Filter, Show all rows clears every filter.
 * **The file keeps the filter**, so the document opens with the same rows shown. Formulas still count every row.
 * **In Read-only, a filter is yours alone**, and the file keeps its own.
 * **A row you edit stays in sight**, even when its new value does not match. OK in the panel applies the filter to every row again.

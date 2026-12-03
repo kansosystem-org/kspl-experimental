@@ -14,7 +14,7 @@ import "ksplc/base/lines" as _base_lines // `line_starts`
 import "ksplc/lsp/msg" as lsp_msg
 import "ksplc/lsp/position" as lsp_position
 import "ksplc/lsp/state" { Doc_state }
-import "std/chars" // `sub`
+import "std/chars"
 import "std/ds" { List }
 import "std/json" + { Json_builder }
 import "std/mem" { Arena }

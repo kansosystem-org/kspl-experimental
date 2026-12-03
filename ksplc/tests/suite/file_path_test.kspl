@@ -13,7 +13,6 @@
 // ==========================================
 import "ksplc/base/locate" as base_locate
 import "ksplc/tests/support/harness"
-import "std/chars"
 import "std/ds"
 import "std/fs"
 import "std/io"

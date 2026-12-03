@@ -14,7 +14,6 @@ import "ksmd/calc/args" { Raw_arg }
 import "ksmd/calc/value" { Calc_error, Value, Value_kind, empty }
 import "std/bignat" { f64_from_bits, f64_to_bits }
 import "std/bytes" // `get_u32_le` and the rest
-import "std/chars" // `sub`
 import "std/ds" { List }
 import "std/mem" { Arena }
 

@@ -11,7 +11,6 @@
 // ==========================================
 
 import "std/bytes"
-import "std/chars"
 
 const NTH16_LEN: Sz = 12 //< the NTH16's size
     //< This value goes into wHeaderLength too.

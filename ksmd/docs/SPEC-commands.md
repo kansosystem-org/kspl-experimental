@@ -67,6 +67,17 @@
 
 **The page opens in a browser window of its own**, with no tabs or address bar, so it looks like an application. Chrome or Edge opens it so; ksmd looks for Chrome first, and for Edge where Chrome is not installed. Where neither is installed, the page opens in a tab of the default browser. `--tab` opens it in a tab always.
 
+**The window opens where it was last closed, at the same size.** The launcher keeps the place in `window.txt`, in the system's folder for state:
+
+| System | Folder |
+| :-- | :-- |
+| Windows | `%LOCALAPPDATA%\ksmd` |
+| macOS | `$HOME/Library/Application Support/ksmd` |
+| Linux and others | `$XDG_STATE_HOME/ksmd`, or `$HOME/.local/state/ksmd` |
+
+* **One place is kept for every workspace.** Removing the file opens the browser's own size again.
+* **A tab keeps no place**, since a browser does not let a page move its tab.
+
 **It prints the page's address without its token**, then how to open the page by hand where no browser shows it. The token is left out, since a double-click's output can reach others.
 
 **A server stops by itself five minutes after its last ksmd tab closes.**

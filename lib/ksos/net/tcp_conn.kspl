@@ -5,7 +5,6 @@
 import "ksos/net/link" as netlink
 import "ksos/net/mini_ipv4" as net
 import "std/bytes"
-import "std/chars"
 
 const MBEDTLS_ERR_SSL_WANT_READ: I32 = -0x6900 //<
     //< The constant mbedtls_ssl_recv_t uses to say "there is no data to read right now"

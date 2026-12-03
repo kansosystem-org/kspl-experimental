@@ -364,7 +364,7 @@ export function tables({ page, media, js, settle, press, type, select, click, me
     },
 
     // A table's filter is kept in the file, as Excel keeps it, so the document opens as it was left.
-    // The line above the table says how many rows show, and Show all rows takes the filter away.
+    // The line above the table says how many rows show; the column's Clear filter takes it away.
     async keptFilter() {
       const table = (attrs) => `${H}:::table name="t"${attrs}\n| "a" | "n" |\n| "pear" | 3 |\n| "fig" | 1 |\n| "Apple" | 2 |\n:::\n`;
       const shown = () => rowsShown(js);
@@ -393,13 +393,15 @@ export function tables({ page, media, js, settle, press, type, select, click, me
       check(await js("Array.from(document.querySelectorAll('#doc tbody tr')).map((r) => getComputedStyle(r).display === 'none' ? 0 : 1).join('')") === "010",
         "print shows the rows the filter shows");
       await media("");
-      await click(".filter-note .filter-clear");
-      await saves("Show all rows takes the filter out of the file", table(""));
+      await click('#doc th.name[data-c="0"] .filter-arrow');
+      await click(".filter-panel .filter-clear-column");
+      await saves("the column's Clear filter takes the filter out of the file", table(""));
       check(await shown() === "111" && await note() === "", "and every row shows again, with no line above");
       await menu("undo");
       await menu("read-only");
-      await click(".filter-note .filter-clear");
-      check(await shown() === "111", "in Read-only, Show all rows still shows every row", await shown());
+      await click('#doc th.name[data-c="0"] .filter-arrow');
+      await click(".filter-panel .filter-clear-column");
+      check(await shown() === "111", "in Read-only, Clear filter still shows every row", await shown());
       await saves("for this viewer alone: the file keeps its own filter", table(' filter="in:fig,"'));
       await menu("read-only");
       check(await shown() === "010", "and editing again shows the file's filter", await shown());

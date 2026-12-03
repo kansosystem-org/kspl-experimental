@@ -50,6 +50,18 @@ kssrv/https	Https:Manual_free	impl Https: Manual_free
 kssrv/https	Https:conn.Secure	impl Https: conn.Secure
 kssrv/https	Link:conn.Secure_link	impl Link: conn.Secure_link
 kssrv/https	load	pub fn load(cert: U8[], key: U8[], lg: Log$@, arena: Arena$@): Https?
+kssrv/place	Bounds	pub struct Bounds
+kssrv/place	Bounds.height	pub height: Sz
+kssrv/place	Bounds.width	pub width: Sz
+kssrv/place	Bounds.x	pub x: I64
+kssrv/place	Bounds.y	pub y: I64
+kssrv/place	MAX_SIDE	pub const MAX_SIDE: Sz = 10000
+kssrv/place	MIN_SIDE	pub const MIN_SIDE: Sz = 100
+kssrv/place	opening	pub fn opening(path: U8[], arena: Arena$@): window.Opening
+kssrv/place	read	pub fn read(path: U8[], arena: Arena$@): Bounds?
+kssrv/place	state_dir	pub fn state_dir(app: U8[], arena: Arena$@): U8[]?
+kssrv/place	state_dir_under	pub fn state_dir_under(app: U8[], windows: Bool, mac: Bool, env_of: fn(name: U8[]): U8[]?, arena: Arena$@): U8[]?
+kssrv/place	write	pub fn write(path: U8[], at: Bounds): Void!fs.Fs_error
 kssrv/server	Options	pub struct Options
 kssrv/server	Options.idle_s	pub idle_s: I64
 kssrv/server	Options.local	pub local: Bool
@@ -60,12 +72,20 @@ kssrv/server	check	pub fn check(cli: argparse.Parser$@, options: Options$@, lg: 
 kssrv/server	log_new	pub fn log_new(): Log
 kssrv/server	offer	pub fn offer(cli: argparse.Parser$@, options: Options$@)
 kssrv/server	run	pub fn run(options: Options@, lg: Log$@, own: conn.Endpoints?, tls: conn.Secure?): I32
+kssrv/window	Opening	pub struct Opening
+kssrv/window	Opening.height	pub height: Sz
+kssrv/window	Opening.placed	pub placed: Bool
+kssrv/window	Opening.sized	pub sized: Bool
+kssrv/window	Opening.width	pub width: Sz
+kssrv/window	Opening.x	pub x: I64
+kssrv/window	Opening.y	pub y: I64
+kssrv/window	anywhere	pub fn anywhere(): Opening
 kssrv/window	on_mac	pub fn on_mac(arena: Arena$@): Bool
-kssrv/window	page_text	pub fn page_text(open_url: U8[], name: U8[], text: Str$@): U8[]
+kssrv/window	page_text	pub fn page_text(open_url: U8[], name: U8[], at: Opening, text: Str$@): U8[]
 kssrv/window	start_tab	pub fn start_tab(page: U8[], log: U8[], arena: Arena$@): Bool
-kssrv/window	start_window	pub fn start_window(page: U8[], log: U8[], arena: Arena$@): Bool
+kssrv/window	start_window	pub fn start_window(page: U8[], log: U8[], at: Opening, arena: Arena$@): Bool
 kssrv/window	tab_argv	pub fn tab_argv(tool: U8[], page: U8[], win: Bool, arena: Arena$@): U8[][2]
 kssrv/window	tabs_for	pub fn tabs_for(windows: Bool, mac: Bool): U8[][]
-kssrv/window	window_argv	pub fn window_argv(tool: U8[], page: U8[], win: Bool, arena: Arena$@): U8[][2]
+kssrv/window	window_argv	pub fn window_argv(tool: U8[], page: U8[], win: Bool, at: Opening, arena: Arena$@): U8[][]
 kssrv/window	windows_for	pub fn windows_for(windows: Bool, mac: Bool, arena: Arena$@): U8[][]
 kssrv/window	windows_under	pub fn windows_under(folder_of: fn(name: U8[]): U8[]?, arena: Arena$@): U8[][]

@@ -103,8 +103,9 @@ export function menus({ browser, js, until, press, type, select, click, clickBel
       "and a line above the table says how many rows are shown");
     await saves("and the file holds every row, and the filter beside them",
       table(`| "pear" | 3 |\n| "fig" | 1 |\n| "apple" | 2 |\n`).replace(':::table name="t"', ':::table name="t" filter="in:fig,"'));
-    await click(".filter-note .filter-clear");
-    check(await visible() === 3, "Show all rows shows them again");
+    await click('#doc th.name[data-c="0"] .filter-arrow');
+    await click(".filter-panel .filter-clear-column");
+    check(await visible() === 3, "the column's Clear filter shows them again");
     // The column's own panel, as Excel's filter: untick a value and press OK.
     await click('#doc th.name[data-c="0"] .filter-arrow');
     check(await js("!!document.querySelector('.filter-panel') && document.activeElement.type === 'search'"),
@@ -159,7 +160,7 @@ export function menus({ browser, js, until, press, type, select, click, clickBel
       `${shownRows} of ${rows} rows show; row ${chosenRow} was chosen; ${pressed}`);
     await menu("undo");
     check(await visible() === 1, "and one undo takes the row away");
-    await click(".filter-note .filter-clear");
+    await menu("filter-clear");
     await click('#doc td[data-r="0"][data-c="1"]');
     await click('#doc td[data-r="0"][data-c="1"]');
     await press(";", CTRL);

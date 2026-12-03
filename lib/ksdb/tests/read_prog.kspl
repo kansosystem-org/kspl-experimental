@@ -13,7 +13,6 @@ import "ksdb/log" as ksdblog
 import "ksdb/ram_store" as ram
 import "ksdb/store" { Store }
 import "std/bytes"
-import "std/chars" // `sub`
 import "std/ds" { List }
 import "std/io"
 import "std/mem" { Arena, dealloc }

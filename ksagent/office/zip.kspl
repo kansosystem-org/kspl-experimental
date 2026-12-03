@@ -7,7 +7,6 @@
 import "ksagent/office/inflate"
 import "ksagent/sorted_names" + { Index, Keyed }
 import "std/bytes"
-import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/str"

@@ -4,7 +4,7 @@
 //< A line ends at its `\n`; a `\r` before it belongs to the line. A blank is a space or a tab.
 //< Caution: **The indentation notation counts only the space** (`../parse/layout.kspl`), so
 //< a reader of its columns does not skip blanks through here.
-import "std/chars" // `sub`, `next_codepoint`
+import "std/chars" // `next_codepoint`
 import "std/ds" { List }
 import "std/mem" { Arena }
 

@@ -5,7 +5,6 @@
 //< level of includes. The server refuses a link along a path, so that refusal is held here.
 import "ksmd/base/keyed" { Keyed }
 import "ksmd/files/files" { Files, Refusal, resolve_text }
-import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
 

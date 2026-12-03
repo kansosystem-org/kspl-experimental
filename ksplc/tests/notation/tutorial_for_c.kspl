@@ -2,7 +2,7 @@
 //< Each declaration below is one step of the walk, and its `//<` run is that step's prose. A run
 //< can hold one fenced block of C. The page shows the run's text up to that block, then the C,
 //< then the step's KSPL, and then the rest of the run. An empty `//<` starts a new paragraph.
-import "std/chars" // `find_char`, `sub` and `sub_from` on a `U8[]`
+import "std/chars" // `find_char` on a `U8[]`
 import "std/ds" { List }
 import "std/io"
 import "std/mem" { Arena }

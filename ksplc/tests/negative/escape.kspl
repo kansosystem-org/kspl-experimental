@@ -719,3 +719,82 @@ fn main(): I32
   _j: = ok_hidden(o@)
   _k: = ok_rebound(o@)
   return I32::ok_used()
+// ==== case frame_view_handed_back
+//< A method returning its receiver's own type gives a view of the receiver
+//< `(U8[]::buf).sub(0, 2)` holds `buf`'s storage as `U8[]::buf` does, so it is refused where that
+//< is: returned as written, as an optional, through a chain, through a local, and stored into a
+//< global. **A view of what outlives the frame passes**: a global array, a parameter's slice, an
+//< array behind a pointer, and a copy made in an arena. So does a method returning another type.
+// EXPECT: frame_view_handed_back.kspl:29:17: error: cannot return a slice built from local storage
+// EXPECT: frame_view_handed_back.kspl:33:17: error: cannot return a slice built from local storage
+// EXPECT: frame_view_handed_back.kspl:37:17: error: cannot return a slice built from local storage
+// EXPECT: frame_view_handed_back.kspl:42:10: error: cannot return 'kept': it was set from a slice
+// EXPECT: frame_view_handed_back.kspl:46:19: error: cannot store a slice built from local storage
+// EXPECT: Finished with 5 error(s)
+import "std/chars"
+import "std/mem" { Arena }
+
+$g_kept: U8[] = ""
+$g_table: U8[4] = ::{ 'a', 'b', 'c', 'd' }
+
+priv struct Holder
+  buf: U8[4]
+
+impl U8[]
+  priv fn past(r: Self, c: U8): Self? //< a view after the first `c`, as an optional
+    if at: = r.find_char(c)
+      return .some(r.sub_from(at + 1))
+    return .none
+
+priv fn as_written(): U8[]
+  buf: U8[4] = ::{ 'a', 'b' }
+  return (U8[]::buf).sub(0, 2)
+
+priv fn as_optional(): U8[]?
+  buf: U8[4] = ::{ 'a', 'b' }
+  return (U8[]::buf).past('a')
+
+priv fn through_chain(): U8[]
+  buf: U8[4] = ::{ 'a', 'b' }
+  return (U8[]::buf).sub_from(1).trim_spaces()
+
+priv fn through_local(): U8[]
+  buf: U8[4] = ::{ 'a', 'b' }
+  kept: = (U8[]::buf).sub(0, 1)
+  return kept
+
+priv fn stored()
+  buf: U8[4] = ::{ 'a', 'b' }
+  g_kept = (U8[]::buf).sub(0, 1)
+
+priv fn ok_global(): U8[]
+  return (U8[]::g_table).sub(0, 2)
+
+priv fn ok_param(s: U8[]): U8[]
+  return s.sub(1, 1)
+
+priv fn ok_behind_pointer(h: Holder@): U8[]
+  return (U8[]::h.buf).sub(0, 2)
+
+priv fn ok_copied(arena: Arena$@): U8[]
+  buf: U8[4] = ::{ 'a', 'b' }
+  return arena.dup_str((U8[]::buf).sub(0, 2))
+
+priv fn ok_other_type(): Sz?
+  buf: U8[4] = ::{ 'a', 'b' }
+  return (U8[]::buf).find_char('b')
+
+fn main(): I32
+  defer arena: = Arena(4096)
+  h: = Holder::{}
+  _a: = as_written()
+  _b: = as_optional()
+  _c: = through_chain()
+  _d: = through_local()
+  stored()
+  _e: = ok_global()
+  _f: = ok_param("abc")
+  _g: = ok_behind_pointer(h@)
+  _h: = ok_copied(arena)
+  _i: = ok_other_type()
+  return 0

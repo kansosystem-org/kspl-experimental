@@ -5,7 +5,6 @@
 //< CRC32 is in `std/bytes`, and only the reversal is here ("Why it holds `crc32`" in
 //< `std/docs/DESIGN-core.md`).
 import "std/bytes"
-import "std/chars" // tests on one character, and slicing
 import "std/io"
 import "std/sys"
 

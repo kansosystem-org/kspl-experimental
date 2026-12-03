@@ -1,5 +1,7 @@
-//< The endpoints of a page's own functions: which files the person allowed, and the build
-//< **They exist only in ksmd's server** (`ksmd/port/server.kspl`), and only with `--builder`. The
+//< ksmd's own endpoints: the window's place, and a page's own functions and their build
+//< `/api/window` keeps the window's place and size, with `--window`. The others build a page's
+//< own functions, with `--builder`.
+//< **They exist only in ksmd's server** (`ksmd/port/server.kspl`), and only with their option. The
 //< kssrv library guards them as it guards its own local endpoints: the token, the host and the
 //< loopback ("Building a page's own functions" in `ksmd/docs/SPEC-server.md`).
 //< **Nothing is built until the person allows that exact file.** The record (`--allowed`) keeps,
@@ -7,25 +9,31 @@
 //< whose bytes changed since is not allowed, so it asks again. Each line is `<path> <content>`.
 import "kssrv/api"
 import "kssrv/conn"
+import "kssrv/place"
 import "std/chars"
 import "std/ds" { List }
 import "std/fs"
 import "std/http"
 import "std/io"
-import "std/json" { Json_builder }
+import "std/json" + { Json_builder }
 import "std/mem" { Arena }
 import "std/sha256"
 import "std/str" { Str }
 import "std/subproc"
 
-struct Own //< what a page's own functions are built with; the server's `--builder` and `--allowed`
+struct Own //< what ksmd's own endpoints use; the server's `--window`, `--builder` and `--allowed`
+    window: U8[] //< the file that keeps the window's place (`kssrv/place`); empty for none
     builder: U8[] //< the program that builds a page's own functions
     allowed: U8[] //< the file that records which functions files the person allowed to build
         //< It stands outside the root, so no page and no document can write it through the file
         //< endpoints (`check` in `ksmd/port/server.kspl`).
 
 impl Own: conn.Endpoints
-    fn methods(_r: Self@, path: U8[]): U8[]?
+    fn methods(r: Self@, path: U8[]): U8[]?
+        if path.equals("/api/window") && r.window.len > 0
+            return .some("GET, PUT")
+        if r.builder.len == 0
+            return .none
         if path.equals("/api/allow")
             return .some("GET, POST, DELETE")
         if path.equals("/api/build")
@@ -34,10 +42,46 @@ impl Own: conn.Endpoints
 
     fn queue(r: Self@, connection: conn.Conn$@, target: conn.Target, req: http.Request$@,
         ctx: conn.Ctx$@, keep: Bool)
-        if target.path.equals("/api/build")
+        if target.path.equals("/api/window")
+            queue_api_window(connection, req, r, keep)
+        else if target.path.equals("/api/build")
             queue_api_build(connection, target.query, r, ctx.root, keep)
         else
             queue_api_allow(connection, target.query, req, r, ctx.root, keep)
+
+priv fn queue_api_window(connection: conn.Conn$@, req: http.Request@, own: Own@, keep: Bool) //<
+    //< `/api/window`: the place and size the window was left at, kept between runs
+    //< GET answers `{"x":…,"y":…,"width":…,"height":…}`, or `{}` where none is kept. PUT keeps
+    //< the place its body names, as the page reports it (`kssrv/page/place.js`). A body that is
+    //< not four whole numbers with sides in range is a 400.
+    $b: = Json_builder(connection.arena)
+    if req.method.equals("GET")
+        if at: = place.read(own.window, connection.arena)
+            val: = b.obj().set("x", b.int_val(at.x)).set("y", b.int_val(at.y))
+                .set("width", b.int_val(at.width)).set("height", b.int_val(at.height)).build()
+            api.queue_json(connection, 200, val, keep)
+            return
+        api.queue_json(connection, 200, b.obj().build(), keep)
+        return
+    doc: = json.parse(req.body, connection.arena) catch _e
+        api.queue_json_error(connection, 400)
+        return
+    $numbers: I64[4] = ::{}
+    names: = U8[][4]::{ "x", "y", "width", "height" }
+    for i in Range.asc(4)
+        numbers[i] = doc.val.get(names[i]).as_int64() catch
+            api.queue_json_error(connection, 400)
+            return
+    for side in I64[2]::{ numbers[2], numbers[3] }
+        if side < I64::place.MIN_SIDE || side > I64::place.MAX_SIDE
+            api.queue_json_error(connection, 400)
+            return
+    at: = place.Bounds::{ .x = numbers[0], .y = numbers[1], .width = Sz::numbers[2],
+        .height = Sz::numbers[3] }
+    place.write(own.window, at) catch
+        api.queue_json_error(connection, 500)
+        return
+    api.queue_json(connection, 200, b.obj().build(), keep)
 
 priv const MAX_ALLOWED: Sz = 1024 //< the most files the record keeps; past it the oldest goes
 priv const MAX_RECORD: Sz = MAX_ALLOWED * (2 * sha256.HEX_LEN + 2) //< the record's most bytes

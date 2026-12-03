@@ -696,6 +696,15 @@ impl Ast_node
                 ctx.keep_const_fold(decl_key, v, ctx.statics.deepest - (depth + 1))
                 ctx.statics.deepest = math.max(outer_deepest, ctx.statics.deepest)
                 return v
+        // **A `const`'s `.len` is fixed where the constant is written** (`I32[OPS.len]`).
+        if owner: = sema_decl_name.len_owner(r)
+            if decl_node: = owner.referenced_const(ctx)
+                if len: = decl_node.const_len(ctx)
+                    if sym_ptr: = owner.resolve_ref_symbol(ctx)
+                        ctx.check_visibility_and_mark_used(sym_ptr, owner)
+                        if !ctx.may_reach(sym_ptr)
+                            throw .invalid_argument
+                    return len
         // **Name what was written and what would fold**: "path" and "postfix" are the compiler's
         // words for a dotted name and an index, not the writer's.
         if !ctx.suppress_errors
@@ -818,21 +827,65 @@ impl Ast_node
             if t_node != null && t_node.type_id != 0 &&
                 !sema_type_env.is_unknown(t_node.type_id)
                 return t_node.type_id
+        if owner: = sema_decl_name.len_owner(r)
+            if decl_node: = owner.referenced_const(ctx)
+                if decl_node.const_len(ctx).is_some()
+                    return I32::sema_type_env.Builtin_type_id.size_type
         return unknown
+
+    priv fn const_len(r: Self$@, ctx: Sema_ctx$@): I64? //<
+        //< The length of the `const` array or slice declared by r, where its declaration fixes it
+        //< The type fixes it (`T[N]`), or else the run of elements the literal lists (`T[_]`,
+        //< `T[]`). **It is read in the constant's own file**, as its initializer is.
+        decl_key: = Sz::r
+        if ctx.resolving.consts.get(decl_key).unwrap_or(false)
+            return .none
+        ctx.resolving.consts.set(decl_key, true)
+        defer ctx.resolving.consts.remove(decl_key)
+        reading_file: = ctx.file_name
+        ctx.set_current_file(r.loc.file())
+        defer ctx.set_current_file(reading_file)
+        t: = r.get_decl_type_node().resolve_type_quietly(ctx)
+        if ctx.env.array_len(t) > 0
+            return .some(ctx.env.array_len(t))
+        if !ctx.env.is_array(t) && !ctx.env.is_slice(ctx.env.get_clean_real_type(t))
+            return .none
+        return r.get_var_decl_expr().run_len(ctx)
+
+    priv fn run_len(r: Self$@, ctx: Sema_ctx$@): I64? //<
+        //< How many elements a literal lists, counted as for `T[_]` (the largest `[i]` written)
+        if r == null
+            return .none
+        if r.kind_id == .k_expr_primary
+            return r.get_primary_inner_expr().run_len(ctx)
+        if r.kind_id == .k_expr_postfix && r.postfix_op_text().equals("::")
+            return r.get_postfix_receiver().run_len(ctx)
+        if r.kind_id != .k_struct_literal
+            return .none
+        written: = ctx.env
+            .array_len(r.find_child(.k_type_expr).resolve_type_quietly(ctx))
+        if written > 0
+            return .some(written)
+        $count: I64 = 0
+        $next: I64 = 0
+        for child in r.children
+            if child.kind_id != .k_expr_field_init
+                continue
+            if child.get_field_init_name().is_some()
+                return .none
+            if idx: = child.get_field_init_index()
+                next = ctx.try_eval_constexpr_wide(idx).unwrap_or(-1)
+                if next < 0
+                    return .none
+            next += 1
+            count = math.max(count, next)
+        return .some(count)
 
     priv fn declared_fold_type(r: Self$@, ctx: Sema_ctx$@): I32 //<
         //< A `const` declaration's written integer type, 0 where none is written, it does not
         //< resolve or it is no integer
-        t_node: = r.get_decl_type_node()
-        if t_node == null
-            return 0
-        if t_node.type_id != 0 && !sema_type_env.is_unknown(t_node.type_id)
-            return t_node.type_id if ctx.env.is_integer(t_node.type_id) else 0
-        prev_sup: = ctx.suppress_errors
-        ctx.suppress_errors = true
-        defer ctx.suppress_errors = prev_sup
-        t: = t_node.resolve_type(ctx) catch 0
-        return t if !sema_type_env.is_unknown(t) && ctx.env.is_integer(t) else 0
+        t: = r.get_decl_type_node().resolve_type_quietly(ctx)
+        return t if t != 0 && ctx.env.is_integer(t) else 0
 
     priv fn names_variant(r: Self$@, ctx: Sema_ctx$@): Bool //<
         //< Whether the node, parentheses aside, is a simple enum's variant (`E.a`, `.a`)

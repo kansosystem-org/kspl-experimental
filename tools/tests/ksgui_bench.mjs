@@ -7,8 +7,8 @@
 // dialogs and the clipboard, and `tools/tests/ksgui_tab.mjs` what both files share.
 // **The bench runs in a folder made here**, so its file dialog lists known names.
 // The fixture `lib/ksgui/tests/flood.kspl` makes what the bench does not: a log past its bound
-// and sent in pieces, a log read while lines leave its top, text that looks like markup, and a
-// table of 500 rows.
+// and sent in pieces, a log read while lines leave its top, text that looks like markup, a
+// table of 500 rows, a whole row tinted and switched off, and long buttons in a narrow window.
 // An image's enlarging is checked on the screen itself: a screenshot is decoded here, and each
 // pixel of the program must be one square of one colour, at one and at two device pixels a point.
 // The browser and its driver are ksmd's (`ksmd/tests/browser/`).
@@ -358,6 +358,31 @@ async function floodTable(t) {
   verdict.part = "table: rows";
   await t.press(part("Build"));
   check(await t.d.until(`${part("Grid")}.querySelectorAll("tbody tr").length === 20`), "a table of 20 rows is built");
+  // A press anywhere in a row chooses it; Down, with the table's own focus, chooses the next.
+  await t.press(cell("Grid", 3, 2));
+  check(await t.d.until(`${textOf("said")} === 'row 3'`) &&
+    await t.d.js(`${part("Grid")}.querySelector('tbody').rows[3].getAttribute('aria-selected')`) === "true",
+  "a press in a row chooses it, and the row shows chosen", await t.d.js(textOf("said")));
+  await t.d.js(`${part("Grid")}.focus()`);
+  await t.d.press("ArrowDown");
+  check(await t.d.until(`${textOf("said")} === 'row 4'`) &&
+    await t.d.js(`${part("Grid")}.querySelectorAll('tbody tr[aria-selected="true"]').length`) === 1,
+  "Down chooses the next row, and one row alone shows chosen", await t.d.js(textOf("said")));
+  // One call tints a whole row and one switches it off; a button cell takes the tint as text does.
+  verdict.part = "table: a whole row";
+  await t.write("Mark", "1");
+  await t.press(part("Red row"));
+  check(await t.d.until(`${cell("Grid", 1, 0)}.dataset.tint === 'red' && ${inCell("Grid", 1, 3)}.dataset.tint === 'red'`) &&
+    await t.d.js(`${cell("Grid", 1, 2)}.dataset.tint === 'muted' && !${cell("Grid", 0, 0)}.dataset.tint &&
+      getComputedStyle(${inCell("Grid", 1, 3)}).color === getComputedStyle(${cell("Grid", 1, 0)}).color`),
+  "a row's tint colours its text and its button's text; a cell's own tint wins");
+  const red = await t.d.js(`getComputedStyle(${cell("Grid", 1, 0)}).color`);
+  await t.press(part("Row off"));
+  check(await t.d.until(`${inCell("Grid", 1, 3)}.disabled && ${inCell("Grid", 1, 1)}.disabled &&
+      ${cell("Grid", 1, 0)}.parentElement.getAttribute('aria-disabled') === 'true'`) &&
+    await t.d.js(`!${inCell("Grid", 0, 3)}.disabled && getComputedStyle(${cell("Grid", 1, 0)}).color !== '${red}'`),
+  "an off row's controls are off, its text shows so, and the other rows stay on");
+  verdict.part = "table: rows";
   check(await t.d.js(`${cell("Grid", 0, 0)}.textContent`).then((s) => s.startsWith("<img src=x")) &&
     await t.d.js(`${part("Grid")}.querySelector("img, b") === null && window.pwned === undefined`),
   "a cell's text that looks like markup shows as its text");
@@ -381,11 +406,52 @@ async function floodTable(t) {
     await t.d.js("new Set(window.touched).size === 1 && window.touched[0]") === "251:0",
   "one changed cell among 500 rows changes that cell alone in the page",
   await t.d.js("JSON.stringify(window.touched.slice(0, 6))"));
+  // Each tick sets the lamps' buttons again too, so the page must keep each button as it is.
+  await t.d.js(`(window.firstOpen = ${inCell("Grid", 0, 3)}, true)`);
   await t.press(part("Blink"));
   check(await t.d.until(`${cell("Grid", 0, 2)}.dataset.tint === 'red'`) &&
     await t.d.until(`${cell("Grid", 0, 2)}.dataset.tint === 'muted'`),
   "eight lamps blink in the table of 500 rows");
   await t.press(part("Blink"));
+  check(await t.d.js(`${inCell("Grid", 0, 3)} === window.firstOpen`),
+    "a button cell set again at every tick stays the same button in the page");
+  // A key that a long press holds: a short press is a press, a long one holds it, and the
+  // program hides the table's last column while it is held.
+  verdict.part = "table: a held key";
+  await t.press(part("Key"));
+  check(await t.d.until(`${textOf("said")} === 'pressed'`), "a short press on a key that holds is a press");
+  const [x, y] = await t.d.js(`(() => { const r = ${part("Key")}.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await t.page("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await wait(700);
+  await t.page("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  check(await t.d.until(`${textOf("said")} === 'held' && ${part("Key")}.getAttribute("aria-pressed") === "true"`) &&
+    await t.d.until(`${part("Grid")}.querySelector("thead th:nth-child(4)").hidden &&
+      ${cell("Grid", 0, 3)}.hidden && !${cell("Grid", 0, 2)}.hidden`),
+  "a long press holds the key, which shows pressed in, and the program hides a column");
+  await t.press(part("Key"));
+  check(await t.d.until(`${textOf("said")} === 'let go' && ${part("Key")}.getAttribute("aria-pressed") === "false"`) &&
+    await t.d.until(`!${cell("Grid", 0, 3)}.hidden`),
+  "the next press lets it go, and the column shows again");
+}
+
+// A narrow window: a long button keeps its text on one line, Japanese too, and a spin box keeps the
+// width of its digits, in a row and in a column alike.
+async function floodNarrow(t) {
+  verdict.part = "narrow window";
+  await t.page("Emulation.setDeviceMetricsOverride", { width: 420, height: 900, deviceScaleFactor: 1, mobile: false });
+  try {
+    await wait(200);
+    const one = await t.d.js(`${part("Build")}.offsetHeight`);
+    check(await t.d.js(`${part("Connect the device")}.offsetHeight === ${one} &&
+      ${part("装置に接続する")}.offsetHeight === ${one}`),
+    "a button's long text stays on one line in a full row", await t.d.js(`${part("装置に接続する")}.offsetHeight`));
+    check(await t.d.js(`[${part("Rows")}, ${part("Mark")}].every((e) =>
+      e.clientWidth > 20 && e.scrollWidth <= e.clientWidth && e.offsetWidth < 120)`),
+    "a spin box is as wide as its digits: not squeezed in a full row, not stretched in a column");
+  } finally {
+    await t.page("Emulation.clearDeviceMetricsOverride");
+  }
 }
 
 async function main() {
@@ -426,6 +492,7 @@ async function main() {
     await f.watchEvents();
     await floodLog(f);
     await floodTable(f);
+    await floodNarrow(f);
     check(f.page.errors.length === 0 && browser.blocked.length === 0,
       "the fixture's page threw nothing, and did nothing its policy refuses",
       f.page.errors.concat(browser.blocked).join("; "));

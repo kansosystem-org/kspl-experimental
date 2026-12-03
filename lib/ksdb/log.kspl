@@ -12,7 +12,6 @@
 
 import "ksdb/store" { Store }
 import "std/bytes"
-import "std/chars" // classifying and extracting one character
 import "std/math"
 
 // Using it:

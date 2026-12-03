@@ -3,7 +3,6 @@
 //< and `ksplc/fmt/file.kspl`), since the parse layer must not import a tool.
 import "ksplc/base/core" as base_core
 import "ksplc/base/locate" as base_locate
-import "std/chars"
 import "std/ds" { List, Map }
 import "std/fs"
 import "std/io"

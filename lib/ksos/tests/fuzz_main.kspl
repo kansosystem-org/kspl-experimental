@@ -9,7 +9,6 @@
 import "ksos/drivers/cdc_ncm" as ncm
 import "ksos/net/mini_ipv4" as net
 import "std/bytes"
-import "std/chars" // `sub`
 import "std/ds" { List }
 import "std/fuzz"
 import "std/mem" { Arena }

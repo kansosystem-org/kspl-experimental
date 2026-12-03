@@ -19,15 +19,8 @@ function ksmdTable(ks) {
   const NUMBER_TEXT = "this is text that looks like a number, so a sum and arithmetic leave it " +
     "out. Type it as a plain number, as 1000 or 0.12, to make it a number; a number format shows " +
     "a , a currency or a %";
-  const letters = (c) => {
-    let n = c + 1;
-    let s = "";
-    while (n > 0) {
-      s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
-      n = Math.floor((n - 1) / 26);
-    }
-    return s;
-  };
+  // A column's letters, such as A or AA, as a formula reads them.
+  const letters = (c) => ks.out(ks.w.ksmd_web_column_letters(c));
 
   function cellEl(tag, row, column, value) {
     const el = document.createElement(tag);

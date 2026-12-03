@@ -5,7 +5,6 @@
 //< values) writes it out, and ksmd or a browser shows it.
 //< Why zlib is called and how its `unsigned long` crosses is `lib/ksimage/docs/DESIGN-png.md`.
 import "std/bytes"
-import "std/chars"
 import "std/mem" { Arena }
 
 // ==========================================

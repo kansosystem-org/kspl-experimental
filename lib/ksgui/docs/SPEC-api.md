@@ -47,6 +47,8 @@ Caution: **Nothing checks these four.** A state that ends early is read after it
 
 **A handle is valid until its window is freed.** A view a call returns (`Label.text`, `Line_edit.text`, `Dropdown.item`, `Table.text`, `Log.line`) ends at the next change of that part. The text a `Line_edit` handler is given ends when the handler returns. So does the path a file dialog's function is given.
 
+**A text that `Window.text()` builds ends with the turn.** That is when the handler, timer function or posted function that built it has returned. One built before `run` ends with the first turn. Several built in one turn stand apart. Nothing checks a text kept longer.
+
 ## Parts and layout
 
 **A part is made from the box that holds it, and goes at the box's end.** It cannot be moved or removed. `Window.body` is a column that fills the window.
@@ -57,6 +59,10 @@ Caution: **Nothing checks these four.** A state that ends early is read after it
 | Row (`row()`) | Left to right, each as wide as its content. Texts and controls stand on one text line; a box, an image, a table or a log starts at the row's top. A grid there keeps its own rows at its top | The free width, shared the same way |
 | Grid (`grid(n)`, `n` from 1 to 32) | Cell by cell, row by row. A column is as wide as its widest cell | Nothing: the program stops. `stretch_column(i)` gives column `i` the free width, counted from 0 |
 | Group (`group(title)`) | As a column, inside a frame that shows the title | As in a column |
+
+**A button keeps its text on one line**, a toggle button's too. Where a row is too narrow, a text beside it wraps instead. Where nothing can wrap, the row grows past its holder.
+
+**A spin box is as wide as the longer of its bounds, in digits**, a minus sign counted, with room for its arrows. It keeps that width in a column, a grid and a full row. `stretch()` gives it the free room instead.
 
 **A field takes two places: its label, then the field.** In a grid they are two cells. `span(k)` on a part of a grid lets it take `k` columns; on a field, the field takes them and the label keeps one.
 
@@ -76,19 +82,23 @@ Caution: **Nothing checks these four.** A state that ends early is read after it
 
 * **A handler is called only for the person's change.** No `set_…` call calls one.
 * **A part has one handler per event.** Setting it again replaces it.
-* **`Button.on_click_with(state, key, call)` gives the function the number `key` too.** So one function serves a row of buttons, each set in a loop with its own number.
+* **`Button.on_click_with(state, key, call)` and `Toggle.on_change_with(state, key, call)` give the function the number `key` too.** So one function serves a row of buttons or toggles, each set in a loop with its own number.
+* **With `"ksgui/hold"` imported, `Button.on_hold(state, call)` lets a long press hold the button.** A press of `HOLD_MS` (500 ms) or more holds it: it stays pressed in once let go, and the function hears `true`. The next press lets it go, and the function hears `false`. A shorter press calls `on_click` as before. `held()` reads it, and `set_held(on)` sets it without calling the function.
 * **A read answers from what the window keeps.** It does not ask the page.
+* **`Label.set_number(value)` shows a whole number in decimal**, as `\{value\}` writes it. A number equal to the one shown sends nothing, as a text does.
 * **A line edit's text reaches the window after a pause of 150 ms without a key, at Enter, and when the person leaves the field.** During an input method's composition nothing is sent.
 * **`set_text` on a line edit the person is writing in is shown when they leave the field**, unless they wrote more after the call. The same holds for `set_value` on a spin box.
 * **A control that `set_enabled(false)` switched off takes no change from the person.**
+* **A text, a tint or a weight set to what the part already shows sends nothing.** So a timer can set a label each second, and a person can still select its text and copy it.
 
 ## Tints
 
-**`Label.set_tint(tint)` and `Table.set_tint(row, column, tint)` set the colour of a text.** `Tint` is `plain`, `muted`, `red`, `yellow`, `green` or `blue`.
+**`Label.set_tint(tint)`, `Table.set_tint(row, column, tint)` and `Table.set_row_tint(row, tint)` set the colour of a text.** `Tint` is `plain`, `muted`, `red`, `yellow`, `green` or `blue`.
 
 * **The page chooses the shade**, one for a light screen and one for a dark screen. Each stands at 4.5:1 or more against the window's background.
 * **A text is `plain` at first**: the window's own text colour.
-* **A button cell with a tint is drawn as an outline in that tint.**
+* **A button cell with a tint is drawn as an outline in that tint**, whether the tint is its own or its row's.
+* **A cell's own tint wins over its row's.** A row's tint shows in each cell whose own tint is `plain`.
 
 **`Label.set_strong(true)` makes a label's text bold.** Use it for a heading beside its value, such as `Ver.:` before `1.2`: give the heading a label of its own.
 
@@ -122,10 +132,14 @@ Caution: **A tint must not be the only sign of a state.** Change the text too, a
 | `rows()` | How many rows there are |
 | `set_text(row, column, text)`, `text(row, column)` | A text cell's text, or a button's. `text` of a drop-down cell is its chosen item |
 | `set_tint(row, column, tint)` | The colour of the cell's text |
-| `set_button(row, column, text)` | Makes the cell a button |
+| `set_button(row, column, text)` | Makes the cell a button. On a cell that is a button already, it changes only the text, as `set_text` does |
 | `set_dropdown(row, column, items)` | Makes the cell a drop-down; the first item is chosen |
 | `set_index(row, column, index)`, `index(row, column)` | A drop-down cell's chosen item, by its place |
 | `set_enabled(row, column, on)` | Whether the person can use the cell's button or drop-down |
+| `set_row_tint(row, tint)` | The colour of the text of each cell in the row whose own tint is `plain` |
+| `set_row_enabled(row, on)` | Whether the person can use any cell of the row. Each cell's own `set_enabled` is kept |
+| `set_selected(row)`, `clear_selected()`, `selected()` | Chooses a row, or none, and reads the chosen row's place: none where no row is chosen. A row chosen lets the person choose too |
+| `set_column_shown(column, shown)`, `column_shown(column)` | Hides a column, or shows it again. A hidden column keeps its header and its cells, and the program sets and reads them as before |
 
 **A table has one handler for presses and one for choices.**
 
@@ -133,10 +147,14 @@ Caution: **A tint must not be the only sign of a state.** Change the text too, a
 | :-- | :-- | :-- |
 | `on_press(state, call)` | The person presses a cell's button | The row and the column |
 | `on_choose(state, call)` | The person chooses in a cell's drop-down | The row, the column and the item's place |
+| `on_select(state, call)` | The person chooses another row: a press anywhere in it, or Up and Down while the table has the focus. It also lets rows be chosen | The row |
 
-* **A cell set to what it already shows sends nothing.** So a program can set every cell from its state on a timer.
+* **A cell set to what it already shows sends nothing.** So a program can set every cell from its state on a timer. `set_button` with the button's own text is such a call; **`set_text` is the way to change a button's text.**
+* **A row that is off takes no press and no choice**, and shows its text in the colour of what cannot be used. The person can still choose it with `on_select`. A row set to what it already shows sends nothing.
 * **A press reaches the row it was made on.** Where the program removed that row in the same moment, the press is dropped. Where it removed a row above, the handler gets the row's new place.
 * **A place a handler is given is valid when the handler starts.** A handler that removes a row changes the places under it.
+* **A cell in a hidden column takes no press and no choice.**
+* **The chosen row follows its row** when rows above it go. Where it goes itself, or `clear` empties the table, no row is chosen, and no handler is called.
 * **A table is meant for tens to hundreds of rows.** Every row is in the page.
 
 ## A log
@@ -156,6 +174,24 @@ Caution: **A tint must not be the only sign of a state.** Change the text too, a
 * **A filter matches a text anywhere in a line.** ASCII letters match in either case, unless `match_case` is set; every other byte matches itself. The filter changes what the page shows, and keeps every line.
 * **`whole_word` wants no letter, digit or `_` right before or after the match**, as `grep -w` reads it. It holds for a pattern too.
 * **`regex` reads the text as a pattern of `std/regex`**, matched anywhere in the line.
+
+A program sets the three switches from its own toggle buttons, and says so where a pattern does not read:
+
+```kspl
+import "ksgui/gui" + { Window }
+import "ksgui/log" + { Filter }
+
+fn main(): Void!gui.Run_error
+    defer win: = Window("Traffic")
+    traffic: = win.body().log("Traffic")
+    note: = win.body().label("")
+    traffic.append("rx OK")
+    traffic.append("tx OPEN 1")
+    how: = Filter::{ .match_case = false, .whole_word = false, .regex = true }
+    traffic.set_filter_with("^rx ", how) catch _e
+        note.set_text("The pattern does not read.")
+    win.run()!
+```
 * **`count` and `line` see every kept line**, whatever the filter.
 * **Lines appended in one turn reach the page together.**
 * **The page keeps the newest line in sight while the log stands at its bottom.** A person who scrolled up keeps their place, and the log follows again once they are back at the bottom.
@@ -255,11 +291,17 @@ win.dialog()
 
 **`set_words(words)` sets every word and line of the window's file dialogs**, in the program's language. `english()` gives them all. A program changes the ones it needs:
 
-```
-$words: = dialog.english()
-words.open = "開く"
-words.cancel = "キャンセル"
-win.dialog().set_words(words)
+```kspl
+import "ksgui/dialog"
+import "ksgui/gui" + { Window }
+
+fn main(): Void!gui.Run_error
+    defer win: = Window("Logger")
+    $words: = dialog.english()
+    words.open = "開く"
+    words.cancel = "キャンセル"
+    win.dialog().set_words(words)
+    win.run()!
 ```
 
 * **The dialog that stands takes them at once**, and so does each one asked later. The texts are copied.
@@ -284,13 +326,22 @@ win.dialog().set_words(words)
 * **A tick that is late is not made up.** After a handler that took five intervals, one tick runs, and the next comes one interval later.
 * **`Timer.stop` ends the ticks until `Timer.start`.**
 
-## The window's title and icon
+## The window's title, icon, size and place
 
 **`Window.set_title(title)` changes the title, and `Window.set_icon(picture)` the icon.** The taskbar's button shows both, so programs open side by side are told apart.
 
 * **The icon is a PNG's or an SVG's bytes**, as a program embeds them: `embed "icon.svg" as icon`. The bytes are copied.
 * **An empty picture gives the browser's own icon back.**
 * **A page that opens takes both**, as it takes every part.
+
+**`set_size(width, height)` and `remember_bounds(path)` decide where the window opens.** Both need `ksgui/place` imported.
+
+* **`set_size` gives the whole window's size**, frame included, from 100 to 10,000 points.
+* **`remember_bounds` keeps the window's place and size in the file at `path`**, written each time the person moves or resizes the window. The next run opens there. The program chooses the file, such as `window.txt` in `state_dir("<app>")` of `kssrv/place`, the system's folder for such state. A missing folder is made.
+* **A size remembered takes the place of `set_size`.** A file that is missing or does not read is passed over.
+* **The page sets them once, as it loads.** A reload does not undo the person's own resizing.
+* **The browser keeps the window on a screen.** A place left on a screen since unplugged lands on one that stands.
+* **A tab takes neither**: only a window of the browser's own changes its size.
 
 ## The loop
 
@@ -351,6 +402,7 @@ Each of these is a mistake in the program's own text, so the program stops with 
 | `Clipboard.copy_image` | The image is another window's |
 | `Clipboard.copy_image_at` | The image is another window's, or the scale is below 1 or above 64 |
 | `Window.set_icon` | The bytes are neither a PNG's nor an SVG's |
+| `Window.set_size` | A side is below 100 or above 10,000 points |
 | `timer` | The interval is below 1 ms |
 | `post`, from the window's thread | The queue is full |
 
@@ -361,12 +413,14 @@ Each of these is a mistake in the program's own text, so the program stops with 
 | Call | What it does |
 | :-- | :-- |
 | `click(name)`, `type(name, text)`, `check(name, on)`, `choose(name, item)`, `set_number(name, value)` | What a person does to the part of that name. `type` replaces the field's text. `click` on a toggle button presses it in or out |
-| `press_cell(table, row, column)`, `choose_cell(table, row, column, item)` | What a person does to a table's cell: a press on its button, a choice in its drop-down |
+| `press_for(name, ms)` | Presses a button that holds for `ms` milliseconds, then lets it go. `click` on such a button is a press of 0 ms |
+| `press_cell(table, row, column)`, `choose_cell(table, row, column, item)`, `select_row(table, row)` | What a person does to a table: a press on a cell's button, a choice in its drop-down, a row chosen |
 | `text(name)`, `checked(name)`, `number(name)`, `enabled(name)`, `has(name)`, `title()` | What the page shows. `text` gives a line edit's content, and a drop-down's chosen item |
-| `pressed(name)`, `tint(name)`, `strong(name)` | Whether a toggle button is pressed in; the tint of a label's text; whether a label is bold |
+| `pressed(name)`, `held(name)`, `tint(name)`, `strong(name)` | Whether a toggle button is pressed in; whether a button is held; the tint of a label's text; whether a label is bold |
 | `icon()`, `icon_type()` | The bytes of the window's icon, and its media type; empty for the browser's own |
+| `window_asked()`, `move_window(at)` | Where the window asked the page to open, a width of 0 for none. What a person does by moving or resizing the window |
 | `pixel(name, x, y)` | One pixel of an image, as 0xRRGGBB. A `mono` image answers with the colour its bit shows in |
-| `rows(table)`, `cell_text(table, row, column)`, `cell_tint(…)`, `cell_enabled(…)` | What a table shows: how many rows, and a cell's text, tint and whether it can be used |
+| `rows(table)`, `cell_text(table, row, column)`, `cell_tint(…)`, `cell_enabled(…)`, `column_shown(table, column)`, `selected_row(table)` | What a table shows: how many rows, and a cell's text, tint and whether it can be used. Whether a column shows, and the chosen row. A cell's tint is its own, or else its row's; no cell of an off row can be used |
 | `lines(name)` | The lines a log shows, oldest first: those its filter lets through |
 | `choose_tab(tabs, title)`, `tab(tabs)` | Chooses a tab by its title; the title of the tab that shows |
 | `move_split(name, share)`, `share(name)` | Leaves a divider at that share, as a drag does; where the divider stands |
@@ -377,11 +431,12 @@ Each of these is a mistake in the program's own text, so the program stops with 
 | `choose_file(name)`, `folder()`, `file_name()`, `lists(name)` | Asks the file dialog for a name. The folder it shows, which is empty beside the drives. The name it offered. Whether it lists a name or a drive |
 | `copied_text()`, `copied_image()`, `copied_scale()`, `refuse_copies()` | The text the clipboard holds, and the name of the image whose picture it holds. The scale the picture was asked at, 0 as the window shows it. Makes the page refuse each later copy |
 | `advance(ms)` | Moves the window's clock on. Each timer fires at its own time, in order. Nothing sleeps |
+| `advance_for_posts(ms)` | The same, over the same real time. Each call another thread posts runs as it comes, at the clock's time then. For a worker that talks to a real device or process |
 | `await_post()` | Waits for one call posted by another thread. Each wait answers for one such call, in order, so a call that ran before its wait still counts |
 | `close()`, `reload()` | The page goes, or goes and comes back |
 | `ended()`, `moved()` | Whether the window has ended; whether a newer page took the window |
 
-* **The clock starts at 0 and moves only by `advance`.** So the grace time and every timer are exact in a test.
+* **The clock starts at 0 and moves only by `advance` and `advance_for_posts`.** So the grace time and every timer are exact in a test.
 * **A wrong request stops the test with a message.** It stops where no part has that name, or several have. It stops for a part of another kind, a control that is switched off, and a number outside the bounds. It stops for a cell or a pixel the part does not have.
 * **A table's cell is named by the table's name and the cell's places**, a row and a column, both from 0.
 * **This page asks for a log's next piece by itself**, as the real page does. So `lines` holds every line the window sent.

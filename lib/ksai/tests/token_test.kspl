@@ -2,7 +2,6 @@
 import "ksai/sampler" as ai_sampler
 import "ksai/tensor" { Tensor }
 import "ksai/tokenizer" as ai_tokenizer
-import "std/chars" // `sub`
 import "std/ds" { List }
 import "std/fs"
 import "std/io"

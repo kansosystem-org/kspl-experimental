@@ -42,19 +42,19 @@ impl Ask_kind
 pub struct File_words //< the file dialog's own words and lines, in the program's language
     //< `english()` gives them all; a program changes the ones it needs and hands them to
     //< `Dialog.set_words`.
-    folder: U8[] //< the folder field's label
-    up: U8[] //< the button to the folder above
-    list: U8[] //< the list's label, which a screen reader says
-    name: U8[] //< the name field's label
-    open: U8[] //< the button that opens the file
-    save: U8[] //< the button that saves under the name
-    cancel: U8[] //< the button that gives the question up
-    drives: U8[] //< what the folder field shows while the list holds the drives, on Windows
-    no_file: U8[] //< said where a file to open does not exist
-    no_folder: U8[] //< said where a name to save is in a folder that does not exist
-    replace: U8[] //< said where a name to save is an existing file's
-    cannot_read: U8[] //< said where a folder cannot be read
-    more: U8[] //< said where a folder holds more names than are listed
+    pub folder: U8[] //< the folder field's label
+    pub up: U8[] //< the button to the folder above
+    pub list: U8[] //< the list's label, which a screen reader says
+    pub name: U8[] //< the name field's label
+    pub open: U8[] //< the button that opens the file
+    pub save: U8[] //< the button that saves under the name
+    pub cancel: U8[] //< the button that gives the question up
+    pub drives: U8[] //< what the folder field shows while the list holds the drives, on Windows
+    pub no_file: U8[] //< said where a file to open does not exist
+    pub no_folder: U8[] //< said where a name to save is in a folder that does not exist
+    pub replace: U8[] //< said where a name to save is an existing file's
+    pub cannot_read: U8[] //< said where a folder cannot be read
+    pub more: U8[] //< said where a folder holds more names than are listed
 
 pub fn english(): File_words //< the file dialog's words in English, as a window starts with
     return File_words::{ .folder = "Folder", .up = "Up", .list = "Folders and files",

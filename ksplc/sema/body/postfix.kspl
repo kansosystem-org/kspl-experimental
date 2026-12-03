@@ -211,6 +211,7 @@ priv fn infer_dot_postfix(ctx: Sema_ctx$@, node: Ast_node$@, left: Ast_node$@, t
     if recv.is_namespace
         return sema_body_dot.infer_namespace_access(ctx, node, left, recv.sym, recv.is_enum,
             expected_id)
+    sema_body_dot.warn_hidden_module(ctx, left, node, recv.sym)
     // The pointer is stripped only here, and only recv_id is passed on to `.` / `[]`. The
     // convention is at receiver_base_id in sema/type/env.kspl.
     recv_id: = ctx.env.receiver_base_id(target_id)
@@ -674,7 +675,7 @@ priv fn check_slice_cast_source(ctx: Sema_ctx$@, node: Ast_node$@, as_target_id:
             'T[]::(x.f())' — write '(T[]::x).f()' if you meant to cast the receiver").slice()
     ctx.err(node, msg)
 
-priv fn check_slice_cast_writability(ctx: Sema_ctx$@, node: Ast_node$@, as_target_id: I32) //<
+fn check_slice_cast_writability(ctx: Sema_ctx$@, node: Ast_node$@, as_target_id: I32) //<
     //< Checks whether the source of a prefix cast to a mutable slice is writable memory
     //< Caution: **Do not allow one from a `const` declaration or a string literal**; a write
     //< through it would modify `.rodata`. **Nor from an array whose binding has no `$`**: the C
@@ -706,6 +707,15 @@ priv fn check_slice_cast_writability(ctx: Sema_ctx$@, node: Ast_node$@, as_targe
                 .s("cannot cast a read-only array to the mutable slice type '\{shown\}'. Its \
                     binding has no '$', so the array is read-only. Put '$' on the binding where it \
                     is declared ('$buf: U8[64]'), or cast to the immutable slice type")
+            ctx.err(node, ctx.scratch.slice())
+        // **Behind a read-only pointer the array is read-only too**, as `d.state[0] = 1` through a
+        // `Dev@` is refused: a writable view would write it all the same.
+        else if ctx.env.is_array(src.type_id) && ctx.place_is_readonly(src)
+            shown: = ctx.env.display(as_target_id)
+            ctx.clear_scratch()
+                .s("cannot view a read-only array as the mutable slice type '\{shown\}'. The array \
+                    lies behind a read-only pointer, so it cannot be written through it. Take the \
+                    pointer as writable ('T$@'), or view the array as the immutable slice type")
             ctx.err(node, ctx.scratch.slice())
         return
     what: = "a string literal" if is_literal else "a 'const' declaration"

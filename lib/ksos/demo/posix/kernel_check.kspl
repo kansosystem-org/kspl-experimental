@@ -19,7 +19,6 @@
 // ==========================================
 import "ksos/kernel/sync"
 import "ksos/kernel/task" + { Task }
-import "std/chars" // U8$[].sub_mut
 import "std/verdict"
 
 $g_sem: sync.Sem

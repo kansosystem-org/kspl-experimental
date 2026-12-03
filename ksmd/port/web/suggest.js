@@ -57,28 +57,21 @@ function ksmdSuggest(ks) {
   // What a function gives, in a line; the document's own say so.
   const summary = (el, f) => rich(el, f.own ? `${f.summary} (this document's own)` : f.summary);
 
-  // Whether text that ends here is inside quotes, as `point.js` reads it.
-  function quoted(before) {
-    let inside = false;
-    for (let i = 1; i < before.length; i++) {
-      if (before[i] === '"') inside = !inside;
-    }
-    return inside;
+  // What the editor reads at the caret of a typed formula (`ksmd_web_formula_at`), or null where
+  // the text is no formula. So the list and the tip follow the editor's own tokens.
+  function readAt(text, caret) {
+    if (!text.startsWith("=")) return null;
+    const out = ks.out(ks.w.ksmd_web_formula_at(ks.put(text), ks.view.u8len(text.slice(0, caret))));
+    return out ? JSON.parse(out) : null;
   }
 
-  // Where a function's name can stand at the caret: { from, to, prefix }, or null. A name is
-  // lowercase, and an uppercase letter starts a cell's reference, so only lowercase letters count.
-  // After a letter, a digit, `.`, `$` or a quote the caret is inside another word.
+  // Where a function's name can stand at the caret: { from, to, prefix }, or null. Inside quoted
+  // text, or right after a number or a cell's letters, none can.
   function nameAt(text, caret) {
-    if (!text.startsWith("=")) return null;
-    const before = text.slice(0, caret);
-    if (quoted(before)) return null;
-    const m = /[a-z][a-z0-9_]*$/.exec(before);
-    const prefix = m ? m[0] : "";
-    const from = caret - prefix.length;
-    if (from > 1 && /[A-Za-z0-9_.$"]/.test(before[from - 1])) return null;
-    const rest = /^[a-z0-9_]*/.exec(text.slice(caret))[0];
-    return { from, to: caret + rest.length, prefix };
+    const got = readAt(text, caret);
+    if (!got || !got.w) return null;
+    const [from, to] = got.w.map((n) => ks.view.u16At(text, n));
+    return { from, to, prefix: text.slice(from, caret) };
   }
 
   // The functions a prefix finds: those whose names start with it first, then those with a part
@@ -92,28 +85,13 @@ function ksmdSuggest(ks) {
   }
 
   // The call the caret stands in: { f, arg }, the function and which argument from 0, or null.
+  // A call to a name no function has gives way to the call around it.
   function callAt(text, caret) {
-    if (!text.startsWith("=")) return null;
-    const calls = [];
-    let inside = false;
-    for (let i = 1; i < caret; i++) {
-      const c = text[i];
-      if (inside) {
-        if (c === '"') inside = false;
-      } else if (c === '"') {
-        inside = true;
-      } else if (c === "(") {
-        const m = /(^|[^A-Za-z0-9_.$"])([a-z][a-z0-9_]*)\s*$/.exec(text.slice(0, i));
-        calls.push({ name: m ? m[2] : null, arg: 0 });
-      } else if (c === ")") {
-        calls.pop();
-      } else if (c === "," && calls.length > 0) {
-        calls[calls.length - 1].arg += 1;
-      }
-    }
-    for (let k = calls.length - 1; k >= 0; k--) {
-      const f = calls[k].name && byName(calls[k].name);
-      if (f) return { f, arg: calls[k].arg };
+    const got = readAt(text, caret);
+    if (!got) return null;
+    for (let k = got.c.length - 1; k >= 0; k--) {
+      const f = got.c[k][0] && byName(got.c[k][0]);
+      if (f) return { f, arg: got.c[k][1] };
     }
     return null;
   }

@@ -1,10 +1,13 @@
-//< Starts ksmd's real server and checks what it adds to the local server: a page's own functions
-//< **The local server itself is kssrv's**, checked by kssrv's own tests. This run holds the two
+//< Starts ksmd's real server and checks what it adds to the local server: the window's place, and
+//< a page's own functions
+//< **The local server itself is kssrv's**, checked by kssrv's own tests. This run holds the
 //< endpoints of `ksmd/port/server_own.kspl`, and the start-up checks of `ksmd/port/server.kspl`.
 //< `make test-server` in `ksmd/Makefile` builds the server and passes it with a working folder.
 import "ksmd/tests/server_build" as build
+import "kssrv/tests/client"
 import "kssrv/tests/start" { bring_up, refused, token_from }
 import "std/argparse"
+import "std/chars"
 import "std/ds" { List }
 import "std/fs"
 import "std/io"
@@ -39,6 +42,7 @@ fn main(): I32
         panic("the page cannot be placed")
     page_flag: = arena.text().s("--page=\{page\}").take()
     refusals(exe, root, tmp, page, page_flag, arena)
+    window_kept(exe, root, tmp, page_flag, arena)
     build_and_check(exe, root, tmp, page_flag, arena)
     return verdict.finish()
 
@@ -54,6 +58,42 @@ priv fn refusals(exe: U8[], root: U8[], tmp: U8[], page: U8[], page_flag: U8[], 
     // **It is for this machine alone**: no option makes it face outward or take a certificate.
     refused("the server takes no certificate", exe, root, tmp,
         U8[][]::{ page_flag, "--cert=chain.pem" }, "--cert", arena)
+
+priv fn window_kept(exe: U8[], root: U8[], tmp: U8[], page_flag: U8[], arena: Arena$@) //<
+    //< Starts it with `--window` in a folder not made yet, and checks `/api/window`
+    name: = "the window's place"
+    kept: = fs.join(tmp, "state/ksmd/window.txt", arena)
+    started: =
+        bring_up(exe, root, tmp, "ksmd-window",
+        U8[][]::{ page_flag, arena.text().s("--window=").s(kept).take() },
+        "it comes into a state where it can answer with --window", arena)
+    if got: = started
+        $srv: = got
+        window_cases(srv.port, token_from(srv.out_log, arena), kept, arena) catch e
+            srv.failed(name, e.reason(), arena)
+        srv.stop()
+
+priv fn window_cases(port: I32, token: U8[], kept: U8[], arena: Arena$@): Void!client.Http_end //<
+    //< Nothing kept, a place kept and read back, and a body that is no place
+    auth: = client.bearer_head(token, arena)
+    first: = client.get(port, "/api/window", auth, arena)!
+    verdict.check("with nothing kept, the place is empty",
+        first.status == 200 && first.body.trim_spaces().equals("{}"), first.body)
+    put: = client.put_file(port, "/api/window", auth,
+        "{\"x\":-1200,\"y\":80,\"width\":640,\"height\":400}", arena)!
+    text: = io.read_file(kept, arena) catch ""
+    verdict.check("a place put is kept in the file, its folder made",
+        put.status == 200 && text.equals("-1200 80 640 400\n"), text)
+    back: = client.get(port, "/api/window", auth, arena)!
+    verdict.check("and read back",
+        back.body.find_str("\"x\":-1200").is_some() &&
+        back.body.find_str("\"height\":400").is_some(), back.body)
+    bad: = client.put_file(port, "/api/window", auth,
+        "{\"x\":1,\"y\":2,\"width\":20,\"height\":400}", arena)!
+    verdict.check("a side out of range is refused, and nothing changes",
+        bad.status == 400 && (io.read_file(kept, arena) catch "").equals(text), bad.body)
+    none: = client.get(port, "/api/window", "", arena)!
+    verdict.check("without the token, nothing is told", none.status == 401, none.body)
 
 priv fn build_and_check(exe: U8[], root: U8[], tmp: U8[], page_flag: U8[], arena: Arena$@) //<
     //< Starts it with a stand-in builder and a record of allowed files, and checks both endpoints

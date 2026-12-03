@@ -862,7 +862,10 @@ def check_ast_node(rep, root):
 # **A timeout also shows the state of LLDB and the program it runs, taken before they are killed.**
 # Into a pipe, LLDB holds its output back, so a hang in CI showed nothing after `run`, and could not
 # be told from a launch that never ended.
-def run_lldb(rep, what, args):
+# **A timeout also shows the end of LLDB's own log.** LLDB writes it as it goes, from each thread by
+# name, so its last lines say where LLDB stopped: in the panic callback or the stop hook (`api` on
+# the thread `lldb`), or while it loaded a library (`dyld`, `break` on `intern-state`).
+def run_lldb(rep, what, args, log=None):
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=True) as proc:
         try:
@@ -872,9 +875,18 @@ def run_lldb(rep, what, args):
             proc.kill()
             out, err = proc.communicate()
             rep.check(what + " ends within 120 s", False,
-                      (out + err)[-1500:] + "\nthe processes then:\n" + state)
+                      (out + err)[-1500:] + "\nthe processes then:\n" + state +
+                      "\nthe end of LLDB's log:\n" + _log_tail(log))
             return None
     return out + err
+
+
+def _log_tail(log):
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            return "".join(f.readlines()[-60:])
+    except (OSError, TypeError) as e:
+        return "no log: %s" % e
 
 
 def process_states():
@@ -893,11 +905,13 @@ def process_states():
 def check_lldb(rep, exe):
     me = os.path.abspath(__file__)
     # A container refuses to turn off address randomisation, and the launch would fail on it.
-    base = ["lldb", "--batch", "--no-lldbinit", "-o", "command script import " + me,
-            "-o", "settings set target.disable-aslr false"]
+    log = os.path.join(os.path.dirname(exe), "lldb.log")
+    base = ["lldb", "--batch", "--no-lldbinit",
+            "-o", "log enable -T -n -f \"%s\" lldb api break dyld process script state" % log,
+            "-o", "command script import " + me, "-o", "settings set target.disable-aslr false"]
     out = run_lldb(rep, "LLDB at the sample's stop",
                    base + ["-o", "breakpoint set -n " + SAMPLE_STOP, "-o", "run",
-                           "-o", "up", "-o", "frame variable", "--", exe])
+                           "-o", "up", "-o", "frame variable", "--", exe], log)
     if out is None:
         return
     if "stop reason" not in out:
@@ -912,7 +926,7 @@ def check_lldb(rep, exe):
                   any(w in line for w in wants),
                   "the line: %r" % line)
     out = run_lldb(rep, "LLDB at the panic",
-                   base + ["-o", "run", "-o", "frame info", "--", exe, "panic"])
+                   base + ["-o", "run", "-o", "frame info", "--", exe, "panic"], log)
     if out is None:
         return
     rep.check("the panic stop fires on an index past the end", "Panic Intercepted" in out,

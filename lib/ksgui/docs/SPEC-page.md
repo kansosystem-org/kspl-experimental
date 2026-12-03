@@ -51,24 +51,28 @@
 | :-- | :-- |
 | `page` | The number this page's stream was given (below), above 0 |
 | `id` | The part's number, above 0 |
-| `kind` | `"click"`, `"text"`, `"check"`, `"choose"`, `"number"`, `"press"`, `"pick"`, `"more"`, `"answer"`, `"name"` or `"done"` |
+| `kind` | `"click"`, `"down"`, `"text"`, `"check"`, `"choose"`, `"number"`, `"press"`, `"pick"`, `"select"`, `"more"`, `"answer"`, `"name"` or `"done"` |
 | `value` | By kind, in the table below |
-| `row`, `column` | For `press` and `pick`: the row's key, above 0, and the column's place, from 0 |
+| `row`, `column` | For `press` and `pick`: the row's key, above 0, and the column's place, from 0. For `select`, `row` alone |
 | `serial` | For `answer`, `name` and `done`: the number of the question or of the copy, above 0 |
+| `at` | For `down`: when it happened, in whole milliseconds of the page's own clock |
 
 | `kind` | What the person did | `value` |
 | :-- | :-- | :-- |
 | `click` | Pressed a button | none |
+| `down` | Pressed a button that holds, or let it go. Such a button sends no `click` | `true` as it goes down, `false` as it comes up |
 | `text` | Left a text in a line edit | A string |
 | `check` | Set or cleared a checkbox, or pressed a toggle button in or out | `true` or `false` |
 | `choose` | Chose in a drop-down; chose a tab; chose an item of a menu | The place, from 0: the item's, the tab's, or the menu's line among every line of its part |
 | `number` | Left a number in a spin box; left a splitter's divider | A whole number; for a divider, the first pane's share in percent |
 | `press` | Pressed the button in a table's cell | none |
 | `pick` | Chose in the drop-down of a table's cell | The item's place, from 0 |
+| `select` | Chose another row of a table that takes a choice | none |
 | `more` | Nothing: the page has shown a log's lines, and can take the next piece | none |
 | `answer` | Pressed a button of a message; gave a file dialog up | The button's place, from 0; for a file dialog, 0 |
 | `name` | Asked a file dialog for a name: a file's, a folder's, or `..` | A string |
 | `done` | Nothing: the page says how a copy went | `true` once the clipboard holds it, `false` where the browser refused |
+| `bounds` | Moved or resized the window, which the program remembers. `id` is 1, the body | `x`, `y`, `width` and `height`: its place and its whole size, in points |
 
 ```
 {"page":1,"id":6,"kind":"click"}
@@ -121,6 +125,7 @@ data: {"n":1,"page":1,"title":"Pump panel","parts":[{"id":1,"kind":"column","in"
 | `page` | The number given to this stream. A later stream's is larger |
 | `title` | The window's title |
 | `icon` | Where the program set one: `type`, `image/png` or `image/svg+xml`, and `data`, its bytes in base64. The page shows it as its icon |
+| `bounds` | Where the program asked for a size or remembers one: `remember`, then `width` and `height` where a size is asked, and `x` and `y` where a place is. The page sets them once as it loads, and reports each place the window settles at where `remember` is `true` |
 | `parts` | Every part, in the order the program made them. A part's holder stands before it |
 
 | Member of a part | On | Value |
@@ -132,11 +137,12 @@ data: {"n":1,"page":1,"title":"Pump panel","parts":[{"id":1,"kind":"column","in"
 | `stretch` | where set | `true`: it takes the free room along its holder |
 | `span` | where above 1 | How many columns of its grid it takes |
 | `columns`, `wide` | grid | The number of columns, and the places of those that take the free width |
-| `low`, `high` | spin box | Its bounds, both included |
+| `low`, `high` | spin box | Its bounds, both included. The page makes it as wide as the longer of the two, in digits |
 | `text` | all but a column, a row, a grid and a part in no box | A label's or a button's text, the text beside a checkbox, a field's label. A group's and a tab's title. For an image, a table, a log, tabs and a splitter: the label a screen reader says, which the page does not show |
 | `off` | controls | `true`: the person cannot use it |
 | `tint` | label, where not plain | `muted`, `red`, `yellow`, `green` or `blue`: the colour of its text |
 | `strong` | label, where bold | `true`: its text is bold |
+| `holds`, `held` | button that holds | `holds` is `true`: the page sends `down` for each press, and no `click`. `held` is whether it is held, which the page shows pressed in |
 | `items`, `index` | drop-down | The items' texts, and the chosen one's place |
 | `value` | line edit | Its text |
 | `checked` | checkbox, toggle button | Its mark; for a toggle button, whether it is pressed in |
@@ -145,6 +151,8 @@ data: {"n":1,"page":1,"title":"Pump panel","parts":[{"id":1,"kind":"column","in"
 | `colours` | `mono` image | Two numbers, each 0xRRGGBB: the colour of a 0 bit, then of a 1 bit |
 | `pixels` | image | Its bytes in base64, row by row from the top left |
 | `columns`, `rows` | table | The headers' texts, and every row (below) |
+| `hidden` | table, where a column is hidden | The places of the columns the page hides, from 0 |
+| `selectable`, `selected` | table that takes a choice | `true`: a press on a row chooses it. The chosen row's key, 0 for none |
 | `reset`, `lines`, `more` | log | Below |
 | `chosen` | tabs | The place of the tab that shows, from 0. The tabs are the `tab` parts that the tabs hold, in order |
 | `stacked`, `share` | splitter | `true` where the first pane stands above the second; the first pane's share of the length, in percent. The two panes are the two columns that the splitter holds |
@@ -162,7 +170,12 @@ data: {"n":1,"page":1,"title":"Pump panel","parts":[{"id":1,"kind":"column","in"
 
 ### A table's rows and cells
 
-**A row is `{"key":k,"cells":[…]}`.** `key` is a number above 0 that the row keeps, whatever rows come and go above it. `cells` holds one cell for each column.
+**A row is `{"key":k,"cells":[…]}`.** `key` is a number above 0 that the row keeps, whatever rows come and go above it. `cells` holds one cell for each column. Two members of the row's own stand before `cells` where set:
+
+| Member of a row | Value |
+| :-- | :-- |
+| `tint` | As a label's; left out where plain. The page shows it in each cell whose own tint is plain |
+| `off` | `true`: the person can use no cell of the row; left out where false. The page switches off each control in it, marks the row `aria-disabled`, and shows its text in the colour of what cannot be used |
 
 | Member of a cell | Value |
 | :-- | :-- |
@@ -255,24 +268,26 @@ data: {"n":2,"set":[{"id":3,"value":"pump-2"},{"id":6,"off":true}]}
 | Part | What a change holds |
 | :-- | :-- |
 | Image | `pixels`, and `colours` where they changed |
-| Table | `rows`, where the table was emptied. Otherwise `remove`, `add` and `cells`, each where it has something (below) |
+| Table | `rows`, where the table was emptied. Otherwise `remove`, `add`, `row_changes` and `cells`, each where it has something (below). `hidden`, every hidden column, where that changed. `selected`, where the program chose another row |
 | Log | `reset`, `drop`, `lines` and `more`, as set above |
 | Tabs, splitter | `chosen`; `share` |
 | Menu bar, menu | `menus`, every menu whole |
 | Dialogs | `ask`: the question that stands now, or `null` |
 | Clipboard | `copy` |
+| Button that holds | `held` |
 
 | Member of a table's change | Value |
 | :-- | :-- |
 | `remove` | The keys of the rows gone |
 | `add` | Whole rows, to stand after the last row |
+| `row_changes` | Rows the page has whose own tint or `off` changed. Each holds `key`, `tint` and `off` |
 | `cells` | Changed cells of rows the page has. Each holds `row` (the row's key), `column`, and the members that changed |
 
 ```
 data: {"n":7,"set":[{"id":9,"cells":[{"row":4,"column":2,"text":"●","tint":"green"}]}]}
 ```
 
-**The page takes a table's change in that order**: the rows gone, the new rows, then the cells. A new row is written as it stands at the turn's end, so its cells are not listed again.
+**The page takes a table's change in that order**: the rows gone, the new rows, the changed rows, then the cells. A new row is written as it stands at the turn's end, so neither it nor its cells are listed again.
 
 ### Numbers, and the end of a stream
 
@@ -291,6 +306,7 @@ data: {"n":7,"set":[{"id":9,"cells":[{"row":4,"column":2,"text":"●","tint":"gr
 * **It puts every text into the page as text**, never as markup: a label, a cell, a log's line.
 * **It shows an image at `scale` points a pixel, with no smoothing.**
 * **It makes a table as a `<table>`, with a header cell for each column.** A row's first cell is that row's header where it is a text.
+* **It keeps a button's text on one line.**
 * **It keeps a log's newest line in sight while the log stands at its bottom.** Once the person scrolls up, it keeps their place, also while lines leave the top.
 * **It shows a toggle button's press at once.** The program keeps the mark, and does not send it back.
 * **A value for a field the person is writing in waits.** The page shows it when they leave the field, unless they wrote more since.

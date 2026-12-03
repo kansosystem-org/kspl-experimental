@@ -179,7 +179,8 @@ To take the passphrase off a key, run `openssl pkey -in locked.pem -out key.pem`
 | [`kssrv/https.kspl`](https.kspl) | The checks on the certificate and key at start, and TLS for each connection. The one file that names kstls |
 | [`kssrv/guard.kspl`](guard.kspl) | What guards a local server: its token, the host a request names, and the headers on an answer |
 | [`kssrv/window.kspl`](window.kspl) | The start of a browser window for a page served on this machine, or of a tab |
-| [`kssrv/page/`](page/) | The browser's side of the local protocol (`client.js`), and the step that builds a page into the one file `--page` names (`bundle.kspl`). ksmd's page and ksagent's chat page are built with both |
+| [`kssrv/place.kspl`](place.kspl) | A window's place and size, kept in a file between runs, and the system's folder for such state |
+| [`kssrv/page/`](page/) | The browser's side of the local protocol (`client.js`), and the step that builds a page into the one file `--page` names (`bundle.kspl`). ksmd's page and ksagent's chat page are built with both. `place.js` sets a window's place |
 | [`kssrv/examples/serve_folder/`](examples/serve_folder/) | The example: a folder served to other machines |
 | [`kssrv/tests/`](tests/) | The tests `make test` runs ("The tests" below) |
 | [`lib/kssrv/docs/`](docs/) | The client agreement and the design ("Further reading" below) |
