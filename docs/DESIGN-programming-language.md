@@ -288,8 +288,6 @@ A slice (`U8[]`: a pointer plus a length) is not built into the compiler. It is 
 
 `T$[]` is sugar for `Slice<|$T|>`, so adding methods to every slice is no different from adding a method to `List<|T|>` (docs/SPEC-programming-language.md §9.3).
 
-**Inside `impl<|T|> T[]`, `T` is the element without its read-only mark**, as a free function's `xs: T[]` binds it. The unmarked target already says "read-only", so the mark is the target's, not `T`'s. Taken with the mark, `T` was the read-only `I32`, and a method could not build a `List<|T|>`: a list of read-only elements cannot be written. `Self` stays the instance itself, so the method still cannot write through the slice.
-
 #### Immutable and mutable instances: one C struct, two KSPL types
 
 `U8$[]` passes where `U8[]` is declared (docs/SPEC-programming-language.md §3.3), yet **as KSPL types they stay two**. Immutability rides on the field's type, so the `p` of `Box<|$I32|>` is `I32$@` and that of `Box<|I32|>` is `I32@`. In C they are one struct, so the weakening emits no cast. How the C name drops the mark is "Immutability marks in a type" in [`../ksplc/docs/DESIGN-sema.md`](../ksplc/docs/DESIGN-sema.md).
@@ -300,14 +298,7 @@ A slice (`U8[]`: a pointer plus a length) is not built into the compiler. It is 
 
 `impl U8[] { ... }` adds methods to byte slices alone, with **no new notation**. An impl's target is a template when it holds the impl's own type argument. When it does not, it is that one instance (docs/SPEC-programming-language.md §9.3; `impl_target_rejects` in `ksplc/sema/decl/mono.kspl`).
 
-#### A specific method beside a generic one
-
-**A specific impl may define a name a generic impl also defines, and wins for its instance** (docs/SPEC-programming-language.md §9.3). A text keeps its fast `equals` (one `memcmp`), while every other slice gets an `equals` that compares element by element. Without it, a slice of numbers had no `equals`, and only `List` carried one.
-
-* **Only the pair "one specific, one generic" is allowed.** A specific impl has no type parameters of its own, so it names exactly one instantiation; nothing is more specific than it. Two generic impls (`impl<|T|> Box<|T|>` and `impl<|K|> Box<|K|>`) have no order between them. Two specific ones (`impl Box<|I8|>` and `impl Box<|I16|>`) are refused too. One beside a generic is the case met in real use, and one keeps the search for it short. Each refused pair is a compile error, since the template table would keep only the later one (Principle 5).
-* **The choice is made at instantiation, not where the call is written.** Generic code that calls `xs.equals(ys)` reaches the specific method once `T` is `U8`. That is what the case needs: a `Map<|U8[], V|>` is generic code, and its keys must keep the byte compare. Checked once in the template instead, the call would always take the generic method, and a text key would compare each byte through a call.
-* **The cost is a rule the reader must know**: a reader of the call cannot see which method is in effect. The rule is kept narrow so that the answer is one look away. A specific method exists only in an `impl` with no type parameters, so a search for `impl U8[]` finds it.
-* Caution: **The two must mean the same thing.** The compiler only picks; it does not compare answers. A specific method that answers differently would make generic code behave differently for one type, and nobody would see why in the generic code. So the specific method is only a faster or a narrower body of the same meaning.
+**Overlap is rejected.** Otherwise the later impl would overwrite the template's methods by name (Principle 5). "The more specialized one wins" is not adopted, since a reader cannot tell which one is in effect.
 
 ### A type argument with nothing to bind to is rejected
 

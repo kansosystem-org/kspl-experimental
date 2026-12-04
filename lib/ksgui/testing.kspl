@@ -84,7 +84,6 @@ priv struct Shown //< one part, as the page shows it
     rows: List<|Shown_row|>
     lines: List<|U8[]|> //< a log's lines
     asks_more: Bool //< the window holds more of a log's lines for this page
-    gone: Bool //< the program hid it (`set_shown`), so it takes no room
 
 pub struct Page //< a window's page, held by a test
     //< Make it with `Page(win)` after the window's parts are made; it then shows the whole
@@ -431,10 +430,6 @@ impl Page
     pub fn number(r: Self$@, name: U8[]): I64 //< the number the spin box of that name shows
         return r.of_kind(name, "spin_box", "number").number
 
-    pub fn shown(r: Self$@, name: U8[]): Bool //< whether the part of that name takes its room
-        //< False where the program hid it. A part in a hidden box says true, as `Handle.shown`.
-        return !r.find(name, "shown").gone
-
     pub fn enabled(r: Self$@, name: U8[]): Bool //< whether the person can use the part
         return !r.find(name, "enabled").off
 
@@ -594,8 +589,6 @@ impl Page
             fail(call, name, "a dialog stands, so a person can use no other part; answer it first")
         $at: = part
         for at.holder != 0
-            if at.gone
-                fail(call, name, "the part, or a box that holds it, is hidden; show it first")
             holder: = r.by_id(at.holder)
             if at.kind.equals("tab")
                 $place: Sz = 0
@@ -767,7 +760,7 @@ impl Page
                     .format = r.kept(entry, "format"), .colours = ::{},
                     .pixels = List<|U8|>(r.arena), .columns = 0, .hidden = 0U64,
                     .selectable = false, .chosen = 0, .rows = List<|Shown_row|>(r.arena),
-                    .lines = List<|U8[]|>(r.arena), .asks_more = false, .gone = false })
+                    .lines = List<|U8[]|>(r.arena), .asks_more = false })
             r.change(id, entry)
 
     priv fn kept(r: Self$@, entry: json.Value, key: U8[]): U8[] //<
@@ -793,8 +786,6 @@ impl Page
                 part.off = off
             if word: = entry.get("tint").as_str()
                 part.tint = r.arena.dup_str(word)
-            if shown: = entry.get("shown").as_bool()
-                part.gone = !shown
             if strong: = entry.get("strong").as_bool()
                 part.strong = strong
             if holds: = entry.get("holds").as_bool()

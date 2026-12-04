@@ -45,30 +45,9 @@ fn main(): I32
   io.out().s("unreachable\n")
   return 0
 // ==== case impl_inst_duplicate_method
-//< Two generic impls that define the same method name are rejected
+//< Two impls that define the same method name are rejected
 //< The template's table overwrites by name. **Let through, only the later one stays. The earlier
-//< implementation is written but has no effect** (Principle 5). A specific impl beside a generic
-//< one is the one pair allowed (`tests/specific_method_test.kspl`).
-// EXPECT: method 'doubled' is already defined for this type
-import "std/io"
-
-pub struct Boxed<|T|>
-  pub val: T
-
-impl<|T|> Boxed<|T|>
-  pub fn doubled(r: Self): T
-    return r.val
-
-impl<|U|> Boxed<|U|>
-  pub fn doubled(r: Self): U
-    return r.val
-
-fn main(): I32
-  io.out().s("unreachable\n")
-  return 0
-// ==== case impl_two_specific_methods
-//< Two specific impls that define the same method name are rejected, even for two instantiations
-//< Only one specific method stands beside a generic one; a second would have no effect.
+//< implementation is written but has no effect** (Principle 5).
 // EXPECT: method 'doubled' is already defined for this type
 import "std/io"
 
@@ -82,30 +61,6 @@ impl<|T|> Boxed<|T|>
 impl Boxed<|I8|>
   pub fn doubled(r: Self): I8
     return r.val * 2I8
-
-impl Boxed<|I16|>
-  pub fn doubled(r: Self): I16
-    return r.val * 2I16
-
-fn main(): I32
-  io.out().s("unreachable\n")
-  return 0
-// ==== case specific_method_own_type_params
-//< A specific method beside a generic one must take the same kind of type arguments
-//< With its own type parameters on one side only, the call could not say which it binds.
-// EXPECT: declares type parameters of its own in one impl and none in the other
-import "std/io"
-
-pub struct Boxed<|T|>
-  pub val: T
-
-impl<|T|> Boxed<|T|>
-  pub fn get(r: Self): T
-    return r.val
-
-impl Boxed<|I8|>
-  pub fn get<|U|>(r: Self, other: U): U
-    return other
 
 fn main(): I32
   io.out().s("unreachable\n")

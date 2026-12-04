@@ -44,7 +44,7 @@
   /* `body` raises these above the styles that show each part, wherever they stand. */
   body :is(.top, .status-bar, .status-menu, .page-measure, .contents, .contents-edge, .fill-handle, .print-hidden,
     .table thead tr:first-child, .table-name, .filter-arrow,
-    .block-remove, .chart-panel, .include-head,
+    .filter-note, .block-remove, .chart-panel, .include-head,
     .figure .size-handle, .diagram .dg-handle, .settings, .paste-options, .paste-menu) {
     display: none;
   }

@@ -52,7 +52,7 @@ extern fn probe_format_float(out: U8$@, cap: Sz, value: F64, precision: I32): Sz
     ensure_heap()
     $b: = Str()
     bw: Str$@ = b@
-    value.fmt_prec(0, false, false, precision, false).fmt(bw)
+    value.fmt_prec(0, false, false, precision).fmt(bw)
     return copy_out(b.slice(), out, cap)
 
 extern fn probe_format_ptr(out: U8$@, cap: Sz, val: Void$@): Sz

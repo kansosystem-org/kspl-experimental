@@ -57,7 +57,7 @@ function ksmdFilter(ks) {
   }
   // A table's conditions now: the viewer's in Read-only, else the file's; null for none.
   // Caution: **A viewer's filter with no condition left is none.** Returned as an empty set, it
-  // counted as a filter: Show all rows left "2 of 2 rows shown" in the status bar.
+  // counted as a filter: Show all rows left "Showing 2 of 2 rows" above the table.
   function condsOf(wrap) {
     if (ks.readOnly && viewed.has(wrap.dataset.name)) {
       const own = viewed.get(wrap.dataset.name);
@@ -100,8 +100,8 @@ function ksmdFilter(ks) {
     }
   }
 
-  // Hides the rows a table's conditions do not meet, marks each narrowed column's arrow, and keeps
-  // how many rows are shown for the status bar.
+  // Hides the rows a table's conditions do not meet, marks each narrowed column's arrow, and says
+  // how many rows are shown.
   function apply(wrap) {
     const conds = condsOf(wrap);
     const rows = Array.from(wrap.querySelector("tbody").rows);
@@ -126,8 +126,19 @@ function ksmdFilter(ks) {
     }
     // Merged columns compare the rows that show now.
     ks.merge.paint(wrap);
-    // The status bar shows the count while a cell of this table is chosen.
+    let note = wrap.querySelector(".filter-note");
+    // The status bar shows the same count while a cell of this table is chosen.
     wrap.filterShown = conds ? { shown, all: rows.length } : null;
+    if (!conds) {
+      if (note) note.remove();
+      return;
+    }
+    if (!note) {
+      note = ks.el("div", "filter-note");
+      wrap.insertBefore(note, wrap.querySelector("table"));
+    }
+    // The heading's drop-down, and Filter, Show all rows, take the filter away; the line only says so.
+    note.textContent = `Showing ${shown} of ${rows.length} rows.`;
   }
 
   // What `seen` holds for a table now, `shown` still to fill: the rows it holds that it did not

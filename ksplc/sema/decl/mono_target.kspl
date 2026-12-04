@@ -9,7 +9,6 @@ import "ksplc/base/core" as base_core
 import "ksplc/sema/decl/mono_name" as sema_decl_mono_name
 import "ksplc/sema/session/ctx" { Sema_ctx }
 import "ksplc/sema/type/env" as sema_type_env
-import "ksplc/sema/type/query" as _sema_type_query // `strip_const`
 import "std/chars"
 import "std/ds" { List }
 
@@ -49,13 +48,14 @@ fn impl_target_rejects(ctx: Sema_ctx$@, impl_node: Ast_node$@, target_name: U8[]
             return true
     return false
 
-fn impl_param_args(ctx: Sema_ctx@, impl_node: Ast_node$@, args: I32[], mask: I32): I32[] //<
+fn impl_param_args(impl_node: Ast_node$@, args: I32[]): I32[] //<
     //< The instance's type arguments in the order of the impl's own type parameters
-    //< **An impl names and orders its parameters as it likes** (`impl<|X, Y|> Pair<|Y, X|>`), so
-    //< each takes the argument at the target's position that names it, or the unknown type.
-    //< **A read-only mark the target writes itself is not the parameter's**, as for a free
-    //< function's `xs: T[]` (`own_read_only` in `../body/generic_infer.kspl`). So `impl<|T|> T[]`
-    //< binds `T` to `I32` for an `I32[]`; mask holds the generic's `$` positions.
+    //< **An impl names and orders its parameters as it likes**: the `X` of `impl<|X, Y|> Pair<|Y,
+    //< X|>` is the instance's second argument, whatever `struct Pair` calls it. So each parameter
+    //< takes the argument at the target's position that names it.
+    //< A parameter no position names takes the unknown type. Such an impl attaches to no instance:
+    //< a position holding more than the parameter (`impl<|T|> Box<|T@|>`) matches as a concrete
+    //< type (impl_target_rejects above).
     defer $target: = impl_node.get_decl_type_node().extract_type_name()
     t_args: = target.slice().generic_args_str()
     n: = t_args.count_type_args()
@@ -69,11 +69,8 @@ fn impl_param_args(ctx: Sema_ctx@, impl_node: Ast_node$@, args: I32[], mask: I32
             continue
         $bound: = I32::sema_type_env.Builtin_type_id.unknown
         for i in Range.asc(n if n < args.len else args.len)
-            written: = t_args.nth_type_arg(i)
-            if written.strip_prefix("$").equals(name)
+            if t_args.nth_type_arg(i).strip_prefix("$").equals(name)
                 bound = args[i]
-                if variance_names_mut(mask, i) && !written.starts_with("$")
-                    bound = ctx.env.strip_const(bound)
                 break
         ordered.push(bound)
     return ordered.slice()
@@ -95,14 +92,5 @@ priv fn names_impl_gen_param(gen_params: Ast_node@, name: U8[]): Bool //<
         return false
     for gp in gen_params.children
         if gp.gen_param_name().equals(name)
-            return true
-    return false
-
-fn marks_read_only(ctx: Sema_ctx@, inst: sema_type_env.Instance): Bool //<
-    //< Whether an instance holds an immutable argument where its generic declares `$`
-    //< An impl's own `T` drops that mark (impl_param_args), so its methods cannot show it.
-    mask: = ctx.env.variance_masks.get(inst.template).unwrap_or(0)
-    for i in Range.asc(inst.args.len)
-        if variance_names_mut(mask, i) && ctx.env.is_const(inst.args[i])
             return true
     return false

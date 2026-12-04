@@ -5,7 +5,6 @@ import "ksos/tests/all" as ksos_all
 import "kspeg/tests/all" as kspeg_all
 import "ksplc/tests/all" as ksplc_all
 import "kssrv/tests/all" as kssrv_all
-import "ksxml/tests/all" as ksxml_all
 import "std/fs"
 import "std/io"
 import "std/mem" { Arena }
@@ -50,7 +49,6 @@ fn main(): I32 //< the exit code is the checks' verdict (`verdict.finish`)
     ksgui_all.run_ksgui()
     kspeg_all.run_kspeg()
     ksos_all.run_ksos()
-    ksxml_all.run_ksxml()
 
     // **The verdict is the checks' own**: a fixed `ALL PASS` would read green over a `FAIL` line,
     // and the gate reads only this line ("How a run is read" in

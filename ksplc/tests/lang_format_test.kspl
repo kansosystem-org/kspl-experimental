@@ -70,39 +70,6 @@ fn test_string_format_spec()
     assert(b.slice().equals("  nan|  inf|-inf"),
         "fmt spec: nan/inf take the width with spaces and ignore the '0' flag and the precision")
     verdict.pass("")
-
-fn test_plus_sign() //<
-    //< It checks that `+` writes the sign of a value that is not negative too
-    //< **The sign follows the sign bit, as without `+`**: -0.0, and -0.04 at `.1`, stay `-0.0`. A
-    //< zero gets `+`. A NaN takes no sign, and an infinity takes `+`.
-    verdict.start("[fmt] the `+` format spec (always write the sign) test...")
-    defer $b: = Str()
-    up: F64 = 2.5
-    down: F64 = -3.94
-    zero: F64 = 0.0
-    neg_zero: F64 = -0.0
-    near_zero: F64 = -0.04
-    b.clear().s("\{up:+.1\}|\{down:+.1\}|\{zero:+.1\}|\{neg_zero:+.1\}|\{near_zero:+.1\}")
-    assert(b.slice().equals("+2.5|-3.9|+0.0|-0.0|-0.0"), "fmt spec: '+' with '.N' on F64")
-    i: I32 = 42
-    j: I32 = -42
-    k: I32 = 0
-    sz: Sz = 7
-    small: I8 = -128
-    tenth: F32 = 0.1F32
-    b.clear().s("\{i:+\}|\{j:+\}|\{k:+\}|\{sz:+\}|\{small:+\}|\{tenth:+\}|\{up:+\}|\{neg_zero:+\}")
-    assert(b.slice().equals("+42|-42|+0|+7|-128|+0.1|+2.5|-0.0"),
-        "fmt spec: '+' on signed integers and the shortest float")
-    // The zero padding goes inside the sign, and the space padding outside it, as for a `-`.
-    big: I64 = 1234567
-    b.clear().s("\{i:+05\}|\{j:+05\}|\{i:+5\}|\{up:+08.2\}|\{up:+8.2\}|\{big:+,\}")
-    assert(b.slice().equals("+0042|-0042|  +42|+0002.50|   +2.50|+1,234,567"),
-        "fmt spec: '+' counts in the width, beside '0', a width and ','")
-    not_a_number: F64 = zero / zero
-    positive_inf: F64 = 1.0 / zero
-    b.clear().s("\{positive_inf:+\}|\{not_a_number:+\}|\{positive_inf:+.2\}|\{positive_inf:+6\}")
-    assert(b.slice().equals("+inf|nan|+inf|  +inf"), "fmt spec: '+' on infinity, but not on NaN")
-    verdict.pass("")
 // ==========================================
 // A float's default notation (shortest round trip) and the exactness of a fixed digit count.
 // ==========================================

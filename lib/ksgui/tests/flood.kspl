@@ -3,16 +3,13 @@
 //< what the valve bench does not: a log past its bound, a full log sent in pieces, a table
 //< rebuilt, text that looks like markup, a key that a long press holds and that hides a column,
 //< rows a press chooses, a row tinted and switched off in one call each, and buttons with long
-//< texts in a full row. A splitter's lower pane folds away with the window following it, and
-//< the window is resized and says its size.
+//< texts in a full row.
 //< `make measure-ksgui` uses it with large numbers and prints what they cost
 //< (`tools/tests/ksgui_measure.mjs`).
-import "ksgui/gui" + { Box, Label, Spin_box, Timer, Window }
+import "ksgui/gui" + { Label, Spin_box, Timer, Window }
 import "ksgui/hold" as _hold
 import "ksgui/image" { Image }
 import "ksgui/log" { Log }
-import "ksgui/place" as _place
-import "ksgui/split" as _split
 import "ksgui/table" { Table }
 import "ksgui/toggle" { Toggle }
 import "std/str" { Str }
@@ -39,7 +36,6 @@ priv struct Flood //< the window's parts and counters
     grid: Table
     traffic: Log
     picture: Image
-    lower: Box //< the splitter's lower pane, which `Fold` hides
     flow: Timer
     blink: Timer
     move: Timer
@@ -83,13 +79,6 @@ impl Flood
         if r.left == 0
             r.flow.stop()
             r.say("flowed")
-
-    priv fn say_size(r: Self$@) //< shows the window's size, as its page last reported it
-        if size: = r.win.size()
-            r.said
-                .set_text(r.win.text().s("size \{size.width\} \{size.height\}").take())
-        else
-            r.said.set_text("size unknown")
 
     priv fn say(r: Self$@, what: U8[]) //< shows what was done last, with the count of lines made
         r.said.set_text(r.win.text().s(what).s(" \{r.made\}").take())
@@ -166,13 +155,6 @@ fn main(): Void!gui.Run_error
     third.button("装置に接続する")
     mark: = body.spin_box("Mark", 0I64, 499I64)
     marks: = body.row()
-    folds: = body.row()
-    fold: = folds.toggle("Fold")
-    resize: = folds.button("Resize")
-    size: = folds.button("Size")
-    halves: = body.split("Upper and lower", .stacked, 50).stretch()
-    halves.first().label("the upper pane")
-    halves.second().line_edit("Lower field")
     middle: = body.row().stretch()
     picture: = middle.image("Picture", WIDTH, HEIGHT, .mono, 2)
     grid: = middle.table("Grid", U8[][]::{ "Name", "Mode", "Lamp", "Action" }).stretch()
@@ -182,8 +164,8 @@ fn main(): Void!gui.Run_error
     rows.set_value(20I64)
     $flood: = Flood::{ .win = win, .lines = lines, .kept = kept, .rows = rows, .mark = mark,
         .red_row = marks.toggle("Red row"), .row_off = marks.toggle("Row off"), .said = said,
-        .grid = grid, .traffic = traffic, .picture = picture, .lower = halves.second(), .made = 0,
-        .left = 0, .touched = 0, .phase = 0 }
+        .grid = grid, .traffic = traffic, .picture = picture, .made = 0, .left = 0, .touched = 0,
+        .phase = 0 }
     flood.flow = win.timer(FLOW_MS, flood@, fn(state) { state.flow_on() })
     flood.blink = win.timer(BLINK_MS, flood@, fn(state) { state.blink_on() })
     flood.move = win.timer(FLOW_MS, flood@, fn(state) { state.move_on() })
@@ -206,10 +188,6 @@ fn main(): Void!gui.Run_error
             state.grid.set_column_shown(3, !held);
             state.said.set_text("held" if held else "let go");
         })
-    // The lower pane folds away, and the window follows it: shorter, then as tall again.
-    fold.on_change(flood@, fn(state, on) { state.lower.set_shown(!on, .window_follows) })
-    resize.on_click(flood@, fn(state) { state.win.resize(700, 500) })
-    size.on_click(flood@, fn(state) { state.say_size() })
     blink.on_change(flood@, fn(state, on) {
         if on {
             state.blink.start();

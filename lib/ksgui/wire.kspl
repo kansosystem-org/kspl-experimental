@@ -79,43 +79,6 @@ impl Kind
         case .clipboard
             return "clipboard"
 
-    fn handle_name(r: Self): U8[] //< the type of the handle a program holds for such a part
-        switch r
-        case .column, .row, .grid, .group, .tab
-            return "Box"
-        case .label
-            return "Label"
-        case .button
-            return "Button"
-        case .checkbox
-            return "Checkbox"
-        case .dropdown
-            return "Dropdown"
-        case .line_edit
-            return "Line_edit"
-        case .spin_box
-            return "Spin_box"
-        case .toggle
-            return "Toggle"
-        case .image
-            return "Image"
-        case .table
-            return "Table"
-        case .log
-            return "Log"
-        case .tabs
-            return "Tabs"
-        case .split
-            return "Split"
-        case .menu_bar
-            return "Menu_bar"
-        case .menu
-            return "Menu"
-        case .dialog
-            return "Dialog"
-        case .clipboard
-            return "Clipboard"
-
     fn stacks(r: Self): Bool //< whether it puts its parts top to bottom, as a column does
         return r == .column || r == .group || r == .tab
 

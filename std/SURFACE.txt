@@ -116,7 +116,6 @@ std/channel	Receive_end.timed_out	timed_out
 std/channel	Send_refused	pub enum Send_refused<|T|>
 std/channel	Send_refused.closed	closed(value: T)
 std/channel	Send_refused.timed_out	timed_out(value: T)
-std/chars	I32.is_unicode_space	pub fn is_unicode_space(r: Self): Bool
 std/chars	U8.hex_val	pub fn hex_val(r: Self): I32?
 std/chars	U8.is_alnum	pub fn is_alnum(r: Self): Bool
 std/chars	U8.is_alpha	pub fn is_alpha(r: Self): Bool
@@ -126,7 +125,6 @@ std/chars	U8.is_space	pub fn is_space(r: Self): Bool
 std/chars	U8.is_upper	pub fn is_upper(r: Self): Bool
 std/chars	U8.to_lower	pub fn to_lower(r: Self): U8
 std/chars	U8.to_upper	pub fn to_upper(r: Self): U8
-std/chars	U8[].codepoint_at	pub fn codepoint_at(r: U8[], offset: Sz): I32?
 std/chars	U8[].compare	pub fn compare(r: U8[], other: U8[]): I32
 std/chars	U8[].contains_nul	pub fn contains_nul(r: U8[]): Bool
 std/chars	U8[].count_codepoints	pub fn count_codepoints(r: U8[]): Sz
@@ -215,24 +213,6 @@ std/checked_int	U8.checked_div	pub fn checked_div(r: Self, rhs: U8): U8!Checked_
 std/checked_int	U8.checked_mul	pub fn checked_mul(r: Self, rhs: U8): U8!Checked_error
 std/checked_int	U8.checked_sub	pub fn checked_sub(r: Self, rhs: U8): U8!Checked_error
 std/checked_int	U8:Checked_arithmetic<|U8|>	impl U8: Checked_arithmetic<|U8|>
-std/difflib	Block	pub struct Block
-std/difflib	Block.a_at	pub a_at: Sz
-std/difflib	Block.b_at	pub b_at: Sz
-std/difflib	Block.len	pub len: Sz
-std/difflib	Op_kind	pub enum Op_kind
-std/difflib	Op_kind.delete	delete
-std/difflib	Op_kind.equal	equal
-std/difflib	Op_kind.insert	insert
-std/difflib	Op_kind.replace	replace
-std/difflib	Opcode	pub struct Opcode
-std/difflib	Opcode.a_end	pub a_end: Sz
-std/difflib	Opcode.a_start	pub a_start: Sz
-std/difflib	Opcode.b_end	pub b_end: Sz
-std/difflib	Opcode.b_start	pub b_start: Sz
-std/difflib	Opcode.kind	pub kind: Op_kind
-std/difflib	matching_blocks	pub fn matching_blocks<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>, arena: Arena$@): List<|Block|>
-std/difflib	opcodes	pub fn opcodes<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>, arena: Arena$@): List<|Opcode|>
-std/difflib	ratio	pub fn ratio<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>): F64
 std/ds	Hashable	pub trait Hashable<|Key|>
 std/ds	Hashable.equals	fn equals(r: Self, other: Key): Bool
 std/ds	Hashable.hash	fn hash(r: Self): U32
@@ -252,7 +232,6 @@ std/ds	List<|T|>.at_ref #gives_view #inline	pub fn at_ref(r: Self@, index: Sz, f
 std/ds	List<|T|>.clear #ends_views	pub fn clear(r: Self$@)
 std/ds	List<|T|>.contains	pub fn contains(r: Self@, want: T): Bool
 std/ds	List<|T|>.create	pub fn create(arena: Arena$@): List<|T|>$@
-std/ds	List<|T|>.equals	pub fn equals(r: Self@, other: T[]): Bool
 std/ds	List<|T|>.free	pub fn free(r: Self$@)
 std/ds	List<|T|>.get #inline	pub fn get(r: Self@, index: Sz, file: U8[] = caller_file, line: Sz = caller_line): T
 std/ds	List<|T|>.insert #ends_views	pub fn insert(r: Self$@, index: Sz, item: T, file: U8[] = caller_file, line: Sz = caller_line)
@@ -267,7 +246,6 @@ std/ds	List<|T|>.slice #gives_view	pub fn slice(r: Self$@): T$[]
 std/ds	List<|T|>.sub #gives_view	pub fn sub(r: Self$@, start: Sz, len: Sz): T$[]
 std/ds	List<|T|>.sub_from #gives_view	pub fn sub_from(r: Self$@, start: Sz): T$[]
 std/ds	List<|T|>.truncate #ends_views	pub fn truncate(r: Self$@, count: Sz, file: U8[] = caller_file, line: Sz = caller_line)
-std/ds	List<|T|>.view #gives_view	pub fn view(r: Self@): T[]
 std/ds	List<|T|>:Index_place<|Sz, T|>	impl<|T|> List<|T|>: Index_place<|Sz, T|>
 std/ds	List<|T|>:Index_ref<|Sz, T|>	impl<|T|> List<|T|>: Index_ref<|Sz, T|>
 std/ds	List<|T|>:Manual_free	impl<|T|> List<|T|>: Manual_free
@@ -300,7 +278,6 @@ std/ds	Sz.equals	pub fn equals(r: Self@, other: Sz): Bool
 std/ds	Sz.hash	pub fn hash(r: Self@): U32
 std/ds	Sz:Hashable<|Sz|>	impl Sz: Hashable<|Sz|>
 std/ds	T[].contains	pub fn contains(r: T[], want: T): Bool
-std/ds	T[].equals	pub fn equals(r: T[], other: T[]): Bool
 std/ds	U8[].equals	pub fn equals(r: U8[], other: U8[]): Bool
 std/ds	U8[].hash	pub fn hash(r: U8[]): U32
 std/ds	U8[]:Hashable<|U8[]|>	impl U8[]: Hashable<|U8[]|>
@@ -907,13 +884,11 @@ std/regex	Match.group	pub fn group(r: Self@, index: Sz, text: U8[], file: U8[] =
 std/regex	Match.start	pub start: Sz
 std/regex	Regex	pub struct Regex
 std/regex	Regex.compile	pub fn compile(pattern: U8[]): Regex$@!Regex_error
-std/regex	Regex.compile_with	pub fn compile_with(pattern: U8[], options: Regex_options): Regex$@!Regex_error
-std/regex	Regex.find	pub fn find(r: Self@, text: U8[]): Match?
-std/regex	Regex.find_all	pub fn find_all(r: Self@, text: U8[], arena: Arena$@): List<|Match|>
+std/regex	Regex.compile_ignoring_case	pub fn compile_ignoring_case(pattern: U8[]): Regex$@!Regex_error
+std/regex	Regex.find	pub fn find(r: Self$@, text: U8[]): Match?
+std/regex	Regex.find_all	pub fn find_all(r: Self$@, text: U8[], arena: Arena$@): List<|Match|>
 std/regex	Regex.free	pub fn free(r: Self$@)
-std/regex	Regex.is_match	pub fn is_match(r: Self@, text: U8[]): Bool
-std/regex	Regex.replace	pub fn replace(r: Self@, text: U8[], new: U8[], arena: Arena$@): U8[]
-std/regex	Regex.replace_by	pub fn replace_by(r: Self@, text: U8[], make: Callable2<|Match, U8[], U8[]|>, arena: Arena$@): U8[]
+std/regex	Regex.is_match	pub fn is_match(r: Self$@, text: U8[]): Bool
 std/regex	Regex:Manual_free	impl Regex: Manual_free
 std/regex	Regex_error	pub enum Regex_error
 std/regex	Regex_error.dangling_quantifier	dangling_quantifier
@@ -927,9 +902,6 @@ std/regex	Regex_error.unmatched_bracket	unmatched_bracket
 std/regex	Regex_error.unmatched_paren	unmatched_paren
 std/regex	Regex_error.unsupported_backreference	unsupported_backreference
 std/regex	Regex_error.unsupported_non_ascii	unsupported_non_ascii
-std/regex	Regex_options	pub struct Regex_options
-std/regex	Regex_options.ignore_case	pub ignore_case: Bool
-std/regex	Regex_options.multi_line	pub multi_line: Bool
 std/regex	Vm:Manual_free	impl Vm: Manual_free
 std/regex_node	MAX_GROUPS	pub const MAX_GROUPS: Sz = 9
 std/regex_node	MAX_PROGRAM_SIZE	pub const MAX_PROGRAM_SIZE: Sz = 20000
@@ -965,13 +937,6 @@ std/seq	List<|T|>.where	pub fn where(r: Self@, pred: Callable1<|T@, Bool|>): Kee
 std/seq	List_seq	pub struct List_seq<|T|>
 std/seq	List_seq<|T|>.next	pub fn next(r: Self$@): T?
 std/seq	List_seq<|T|>:Iter<|T|>	impl<|T|> List_seq<|T|>: Iter<|T|>
-std/seq	Slice_seq	pub struct Slice_seq<|T|>
-std/seq	Slice_seq<|T|>.next	pub fn next(r: Self$@): T?
-std/seq	Slice_seq<|T|>:Iter<|T|>	impl<|T|> Slice_seq<|T|>: Iter<|T|>
-std/seq	T[].all	pub fn all(r: T[], pred: Callable1<|T@, Bool|>): Bool
-std/seq	T[].any	pub fn any(r: T[], pred: Callable1<|T@, Bool|>): Bool
-std/seq	T[].select	pub fn select<|U|>(r: T[], convert: Callable1<|T, U|>): Conversion<|Slice_seq<|T|>, T, U|>
-std/seq	T[].where	pub fn where(r: T[], pred: Callable1<|T@, Bool|>): Keep<|Slice_seq<|T|>, T|>
 std/sha256	DIGEST_SIZE	pub const DIGEST_SIZE: Sz = 32
 std/sha256	HEX_LEN	pub const HEX_LEN: Sz = 64
 std/sha256	Sha256	pub struct Sha256
@@ -1006,7 +971,6 @@ std/str	Str.ptr	pub ptr: U8$@
 std/str	Str.reserve #ends_views	pub fn reserve(r: Self$@, new_cap: Sz)
 std/str	Str.s #ends_views #inline	pub fn s(r: Self$@, text: U8[]): Self$@
 std/str	Str.slice #gives_view	pub fn slice(r: Self$@): U8$[]
-std/str	Str.truncate #ends_views	pub fn truncate(r: Self$@, count: Sz, file: U8[] = caller_file, line: Sz = caller_line): Self$@
 std/str	Str.view #gives_view	pub fn view(r: Self@): U8[]
 std/str	Str:Formattable	impl Str: Formattable
 std/str	Str:Manual_free	impl Str: Manual_free
@@ -1029,13 +993,11 @@ std/strfmt	Char_fmt	pub struct Char_fmt
 std/strfmt	Char_fmt.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	Char_fmt:Formattable	impl Char_fmt: Formattable
 std/strfmt	F32.fmt	pub fn fmt(r: Self, out: Writer): Writer
-std/strfmt	F32.fmt_plus	pub fn fmt_plus(r: Self, width: Sz, zero: Bool, comma: Bool): Float_fmt
-std/strfmt	F32.fmt_prec	pub fn fmt_prec(r: Self, width: Sz, zero: Bool, comma: Bool, precision: I32, plus: Bool): Float_fmt
+std/strfmt	F32.fmt_prec	pub fn fmt_prec(r: Self, width: Sz, zero: Bool, comma: Bool, precision: I32): Float_fmt
 std/strfmt	F32.fmt_spec	pub fn fmt_spec(r: Self, width: Sz, zero: Bool, comma: Bool): Float_fmt
 std/strfmt	F32:Formattable	impl F32: Formattable
 std/strfmt	F64.fmt	pub fn fmt(r: Self, out: Writer): Writer
-std/strfmt	F64.fmt_plus	pub fn fmt_plus(r: Self, width: Sz, zero: Bool, comma: Bool): Float_fmt
-std/strfmt	F64.fmt_prec	pub fn fmt_prec(r: Self, width: Sz, zero: Bool, comma: Bool, precision: I32, plus: Bool): Float_fmt
+std/strfmt	F64.fmt_prec	pub fn fmt_prec(r: Self, width: Sz, zero: Bool, comma: Bool, precision: I32): Float_fmt
 std/strfmt	F64.fmt_spec	pub fn fmt_spec(r: Self, width: Sz, zero: Bool, comma: Bool): Float_fmt
 std/strfmt	F64:Formattable	impl F64: Formattable
 std/strfmt	FLOAT_MAX_PRECISION	pub const FLOAT_MAX_PRECISION: Sz = 19
@@ -1047,22 +1009,18 @@ std/strfmt	Hex_fmt.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	Hex_fmt:Formattable	impl Hex_fmt: Formattable
 std/strfmt	I16.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	I16.fmt_hex	pub fn fmt_hex(r: Self, width: Sz, zero: Bool, upper: Bool): Hex_fmt
-std/strfmt	I16.fmt_plus	pub fn fmt_plus(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I16.fmt_spec	pub fn fmt_spec(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I16:Formattable	impl I16: Formattable
 std/strfmt	I32.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	I32.fmt_hex	pub fn fmt_hex(r: Self, width: Sz, zero: Bool, upper: Bool): Hex_fmt
-std/strfmt	I32.fmt_plus	pub fn fmt_plus(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I32.fmt_spec	pub fn fmt_spec(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I32:Formattable	impl I32: Formattable
 std/strfmt	I64.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	I64.fmt_hex	pub fn fmt_hex(r: Self, width: Sz, zero: Bool, upper: Bool): Hex_fmt
-std/strfmt	I64.fmt_plus	pub fn fmt_plus(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I64.fmt_spec	pub fn fmt_spec(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I64:Formattable	impl I64: Formattable
 std/strfmt	I8.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	I8.fmt_hex	pub fn fmt_hex(r: Self, width: Sz, zero: Bool, upper: Bool): Hex_fmt
-std/strfmt	I8.fmt_plus	pub fn fmt_plus(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I8.fmt_spec	pub fn fmt_spec(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	I8:Formattable	impl I8: Formattable
 std/strfmt	Int_fmt	pub struct Int_fmt
@@ -1070,7 +1028,6 @@ std/strfmt	Int_fmt.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	Int_fmt:Formattable	impl Int_fmt: Formattable
 std/strfmt	Sz.fmt	pub fn fmt(r: Self, out: Writer): Writer
 std/strfmt	Sz.fmt_hex	pub fn fmt_hex(r: Self, width: Sz, zero: Bool, upper: Bool): Hex_fmt
-std/strfmt	Sz.fmt_plus	pub fn fmt_plus(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	Sz.fmt_spec	pub fn fmt_spec(r: Self, width: Sz, zero: Bool, comma: Bool): Int_fmt
 std/strfmt	Sz:Formattable	impl Sz: Formattable
 std/strfmt	U16.fmt	pub fn fmt(r: Self, out: Writer): Writer

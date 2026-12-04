@@ -27,7 +27,7 @@ priv const MAX_GRID: Sz = 4096 //< the widest table whose cells merge downwards;
 
 fn text_of(data: U8[], cap: Sz, arena: Arena$@): U8[]!U8[] //<
     //< The text view of a Word file's bytes, at most `cap` bytes; or why it cannot be read
-    z: = package.open(data, arena)!
+    $z: = package.open(data, arena)!
     main: = package.main_part(z@, arena)!
     rels: = package.rels_of(z@, main, arena)!
     $doc: = Doc::{ .styles = styles.empty(arena), .lists = numbering.empty(arena),
@@ -75,7 +75,7 @@ impl Notes
             return ""
         return r.texts.get(pos)
 
-priv fn notes_of(zip: Zip@, part: U8[], doc: Doc$@): Notes!U8[] //<
+priv fn notes_of(zip: Zip$@, part: U8[], doc: Doc$@): Notes!U8[] //<
     //< The notes of a footnotes or endnotes part; none where there is no part
     $w: =
         (walk(doc, zip.part(part, doc.arena)!, .notes)! if part.len > 0
@@ -165,7 +165,7 @@ priv fn walk(doc: Doc$@, src: U8[], part: Part): Walk!U8[] //<
     //< Reads one part to its end, sending each finished line where it belongs
     //< Returns the walk, which holds the notes the part holds; a body holds none.
     a: = doc.arena
-    $x: = xml.reader(src, a)
+    $x: = xml.reader(src, a)!
     $w: = part.new_walk(a)
     for
         ev: = x.next()!
@@ -173,7 +173,7 @@ priv fn walk(doc: Doc$@, src: U8[], part: Part): Walk!U8[] //<
             return w
         if ev == xml.Event.text
             if w.in_t && !w.hidden && w.boxes.len > 0
-                w.boxes.get(w.boxes.len - 1).put_raw(x.text(), doc.view@)!
+                w.boxes.get(w.boxes.len - 1).put_raw(x.text_of(a)!, doc.view@)!
         else if ev == xml.Event.end
             end_of(doc, x@, w@)!
         else if skipped(x.name)
@@ -220,7 +220,7 @@ priv fn start_of(doc: Doc$@, reader: xml.Reader$@, walk: Walk$@): Void!U8[] //< 
         // **The cells skipped stop at the widest grid read**: past it no cell merges downwards,
         // and a few bytes could otherwise ask for millions of empty cells.
         tb: = walk.tables.get(walk.tables.len - 1)
-        before: = count_of(reader.attr_or("val", "0"))
+        before: = count_of(reader.attr_or("val", "0", a)!)
         for _k in Range.asc(before)
             if tb.col >= MAX_GRID
                 break
@@ -228,13 +228,13 @@ priv fn start_of(doc: Doc$@, reader: xml.Reader$@, walk: Walk$@): Void!U8[] //< 
             tb.cells.push("")
             tb.col += 1
     else if (name.equals("footnote") || name.equals("endnote")) && walk.part == Part.notes
-        kind: = reader.attr_or("type", "normal")
+        kind: = reader.attr_or("type", "normal", a)!
         if kind.equals("separator") || kind.equals("continuationSeparator") ||
             kind.equals("continuationNotice")
             reader.skip()!
             return
         box: = Kind.note.new_box(reader.depth(), a)
-        box.id = reader.attr_or("id", "")
+        box.id = reader.attr_or("id", "", a)!
         walk.boxes.push(box)
     else if walk.boxes.len > 0
         in_box(doc, reader, walk.boxes.get(walk.boxes.len - 1), walk)!
@@ -244,34 +244,34 @@ priv fn in_box(doc: Doc$@, reader: xml.Reader@, top: Box$@, walk: Walk$@): Void!
     a: = doc.arena
     name: = reader.name
     if name.equals("vanish")
-        walk.vanish = 1 if styles.is_on(reader.attr_or("val", "true")) else 0
+        walk.vanish = 1 if styles.is_on(reader.attr_or("val", "true", a)!) else 0
     else if name.equals("rStyle")
-        walk.run_style = reader.attr_or("val", "")
+        walk.run_style = reader.attr_or("val", "", a)!
     else if name.equals("sym")
         if !hidden_now(doc, walk)
             shown: =
-                symbol(reader.attr_or("font", ""), reader.attr_or("char", ""), a)
+                symbol(reader.attr_or("font", "", a)!, reader.attr_or("char", "", a)!, a)
             top.put_raw(shown, doc.view@)!
     else if name.equals("tab") || name.equals("br") || name.equals("cr")
         top.put_raw(" ", doc.view@)!
     else if name.equals("noBreakHyphen")
         top.put_raw("-", doc.view@)!
     else if name.equals("pStyle")
-        top.style = reader.attr_or("val", "")
+        top.style = reader.attr_or("val", "", a)!
     else if name.equals("numId")
-        top.num_id = reader.attr_or("val", "")
+        top.num_id = reader.attr_or("val", "", a)!
     else if name.equals("ilvl")
-        top.level = styles.small(reader.attr_or("val", ""))
+        top.level = styles.small(reader.attr_or("val", "", a)!)
     else if name.equals("outlineLvl")
-        top.outline = styles.small(reader.attr_or("val", ""))
+        top.outline = styles.small(reader.attr_or("val", "", a)!)
     else if name.equals("gridSpan")
-        span: = count_of(reader.attr_or("val", "1"))
+        span: = count_of(reader.attr_or("val", "1", a)!)
         top.span = span if span > 1 else 1
     else if name.equals("vMerge")
-        top.merge = 1 if reader.attr_or("val", "continue").equals("restart") else 2
+        top.merge = 1 if reader.attr_or("val", "continue", a)!.equals("restart") else 2
     else if name.equals("footnoteReference") || name.equals("endnoteReference")
         mark: =
-            note_mark(doc, name.equals("endnoteReference"), reader.attr_or("id", ""))!
+            note_mark(doc, name.equals("endnoteReference"), reader.attr_or("id", "", a)!)!
         top.put_raw(mark, doc.view@)!
 
 priv fn hidden_now(doc: Doc@, walk: Walk@): Bool //<

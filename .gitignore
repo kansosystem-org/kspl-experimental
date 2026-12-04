@@ -1,6 +1,4 @@
 *.exe
-# An executable moved aside while a process still ran it (`move_aside` in the Makefile).
-*.exe.old
 *.o
 *.d
 out/

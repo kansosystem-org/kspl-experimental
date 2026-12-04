@@ -104,11 +104,6 @@ c_fmt = if command -v $(firstword $(C_FMT)) >/dev/null 2>&1; then $(C_FMT) $(1);
 # would end the word or have the shell run text ("A run target writes every option out" in
 # docs/DESIGN-repository.md).
 shq = '$(subst ','\'',$(1))'
-# $(call move_aside,<exe>): moves an executable out of the way before it is written again
-# **Windows refuses to overwrite an executable a process runs**, but lets it be renamed. VS Code's
-# language server holds `ksplc_server.exe` so. The running process keeps the `.old` copy, and the
-# next write removes it once it is free. A move that fails is passed over: the write then says why.
-move_aside = { rm -f "$(1).old" 2>/dev/null; mv -f "$(1)" "$(1).old" 2>/dev/null; true; }
 KSPL_FMT   := --in-place
 # Names the std, so a machine's KSPLC_STD_DIR brings in no other and seed.c's byte-match holds.
 # Caution: **Keep it relative**: $(CURDIR) word-splits unquoted, and ksplc.exe cannot open `/c/...`.
@@ -354,7 +349,6 @@ perf-log: $(STAGE1_EXE) $(SEED_EXE) $(OUT_DIR)/kssrv.exe | $(OUT_DIR)
 
 $(SEED_EXE): $(SEED_C) | $(OUT_DIR)
 	@echo "# COMPILING SEED COMPILER FROM C"
-	@$(call move_aside,$@)
 	$(CC) $(CFLAGS) $^ $(LDLIBS) -o $@
 
 # **Each step of the chain is ksplc's own** (`ksplc/Makefile`), run from here (`RUN_FROM=..`): a
@@ -393,7 +387,6 @@ SHIP_EXE := $(OUT_DIR)/ksplc_ship.exe
 
 $(SHIP_EXE): $(STAGE2_WHOLE)
 	@echo "# BUILDING THE SHIPPED EXECUTABLE (optimized)..."
-	@$(call move_aside,$@)
 	$(CC) $(SHIP_CFLAGS) $^ $(STAGE2_RT) $(LDLIBS) -o $@
 
 # **What ships is checked as it ships**: `-O2` can change what the compiler does where its C leans

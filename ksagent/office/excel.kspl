@@ -23,7 +23,7 @@ priv const MAX_MERGES: Sz = 100000 //< the most merged ranges one sheet may hold
 
 fn text_of(data: U8[], cap: Sz, arena: Arena$@): U8[]!U8[] //<
     //< The text view of an Excel file's bytes, at most `cap` bytes; or why it cannot be read
-    z: = package.open(data, arena)!
+    $z: = package.open(data, arena)!
     main: = package.main_part(z@, arena)!
     rels: = package.rels_of(z@, main, arena)!
     $view: = package.view(cap, arena)
@@ -124,7 +124,7 @@ priv fn read_sheets(book: Book$@, src: U8[]): List<|Sheet|>!U8[] //<
     //< The sheets `workbook.xml` lists, in order, and whether it counts days from 1904
     a: = book.arena
     $out: = List<|Sheet|>(a)
-    $x: = xml.reader(src, a)
+    $x: = xml.reader(src, a)!
     for
         ev: = x.next()!
         if ev == xml.Event.done
@@ -132,14 +132,15 @@ priv fn read_sheets(book: Book$@, src: U8[]): List<|Sheet|>!U8[] //<
         if ev != xml.Event.start
             continue
         if x.name.equals("workbookPr")
-            v: = x.attr_or("date1904", "0")
+            v: = x.attr_or("date1904", "0", a)!
             book.date1904 = v.equals("1") || v.equals("true")
         else if x.name.equals("sheet")
             book.view.work.charge(package.ITEM_WORK)!
-            state: = x.attr_or("state", "visible")
+            state: = x.attr_or("state", "visible", a)!
             out
-                .push(Sheet::{ .name = x.attr_or("name", ""), .rel_id = x.attr_or("id", ""),
-                .target = "", .hidden = !state.equals("visible") })
+                .push(Sheet::{ .name = x.attr_or("name", "", a)!,
+                .rel_id = x.attr_or("id", "", a)!, .target = "",
+                .hidden = !state.equals("visible") })
 
 priv fn read_strings(book: Book$@, src: U8[]): Void!U8[] //<
     //< The shared strings: each `si`'s text, its runs joined
@@ -147,7 +148,7 @@ priv fn read_strings(book: Book$@, src: U8[]): Void!U8[] //<
     //< of the text shown in the cell, and read with it `社内規程` would become
     //< `社内規程シャナイキテイ`.
     a: = book.arena
-    $x: = xml.reader(src, a)
+    $x: = xml.reader(src, a)!
     $text: = a.text()
     $len: Sz = 0 //< the bytes written into `text`
     $in_t: = false
@@ -157,7 +158,7 @@ priv fn read_strings(book: Book$@, src: U8[]): Void!U8[] //<
             return
         if ev == xml.Event.text
             if in_t
-                run: = x.text()
+                run: = x.text_of(a)!
                 book.view.charge_text(len + run.len, run.len)!
                 text.s(run)
                 len += run.len
@@ -181,7 +182,7 @@ priv fn read_formats(book: Book$@, src: U8[]): Void!U8[] //<
     $codes: = List<|U8[]|>(a) //< the custom format codes, as read
     $code_ids: = List<|Keyed|>(a) //< each custom format's id, to its code in `codes`
     $ids: = List<|U8[]|>(a) //< each cell style's format id
-    $x: = xml.reader(src, a)
+    $x: = xml.reader(src, a)!
     $in_xfs: = false
     for
         ev: = x.next()!
@@ -197,12 +198,13 @@ priv fn read_formats(book: Book$@, src: U8[]): Void!U8[] //<
             book.view.work.charge(package.ITEM_WORK)!
         if x.name.equals("numFmt")
             code_ids
-                .push(Keyed::{ .key = x.attr_or("numFmtId", "").trim_spaces(), .pos = codes.len })
-            codes.push(x.attr_or("formatCode", ""))
+                .push(Keyed::{ .key = x.attr_or("numFmtId", "", a)!.trim_spaces(),
+                .pos = codes.len })
+            codes.push(x.attr_or("formatCode", "", a)!)
         else if x.name.equals("cellXfs")
             in_xfs = !x.empty
         else if x.name.equals("xf") && in_xfs
-            ids.push(x.attr_or("numFmtId", "0").trim_spaces())
+            ids.push(x.attr_or("numFmtId", "0", a)!.trim_spaces())
             if !x.empty
                 x.skip()!
     // A custom format can take a built-in format's id, and then stands in its place.
@@ -249,7 +251,7 @@ priv fn read_sheet(book: Book$@, name: U8[], src: U8[]): Void!U8[] //<
     a: = book.arena
     $rows: = List<|Row|>(a)
     $merges: = List<|Merge|>(a)
-    $x: = xml.reader(src, a)
+    $x: = xml.reader(src, a)!
     $row: = Row::{ .num = 0, .cells = List<|Cell|>(a) }
     $in_row: = false
     $col: I32 = 0
@@ -261,7 +263,7 @@ priv fn read_sheet(book: Book$@, name: U8[], src: U8[]): Void!U8[] //<
         if ev == xml.Event.done
             break
         if ev == xml.Event.text
-            text: = x.text()
+            text: = x.text_of(a)!
             if into == 1
                 cell.v.s(text)
             else if into == 2
@@ -283,7 +285,7 @@ priv fn read_sheet(book: Book$@, name: U8[], src: U8[]): Void!U8[] //<
         if x.name.equals("row") || x.name.equals("c") || x.name.equals("mergeCell")
             book.view.work.charge(package.ITEM_WORK)!
         if x.name.equals("row")
-            given: = x.attr_or("r", "")
+            given: = x.attr_or("r", "", a)!
             num: = (row.num + 1 if given.len == 0 else whole(given))
             if num <= row.num || num > MAX_ROW
                 throw "a sheet's rows are out of order, or past Excel's last row"
@@ -293,13 +295,13 @@ priv fn read_sheet(book: Book$@, name: U8[], src: U8[]): Void!U8[] //<
         else if x.name.equals("c")
             if !in_row
                 throw "a sheet holds a cell outside every row"
-            given: = x.attr_or("r", "")
+            given: = x.attr_or("r", "", a)!
             next: = col + 1 if given.len == 0 else column_of(given)
             if next <= col || next > MAX_COL
                 throw "a sheet's cells are out of order, or past Excel's last column"
             col = next
-            cell = Value::{ .kind = x.attr_or("t", "n"),
-                .style = whole(x.attr_or("s", "0")), .v = a.text(), .f = a.text(),
+            cell = Value::{ .kind = x.attr_or("t", "n", a)!,
+                .style = whole(x.attr_or("s", "0", a)!), .v = a.text(), .f = a.text(),
                 .inline = a.text() }
         else if x.name.equals("v")
             into = 1
@@ -312,7 +314,7 @@ priv fn read_sheet(book: Book$@, name: U8[], src: U8[]): Void!U8[] //<
         else if x.name.equals("mergeCell")
             if merges.len == MAX_MERGES
                 throw "a sheet holds more merged ranges than are read"
-            merges.push(merge_of(x.attr_or("ref", ""))!)
+            merges.push(merge_of(x.attr_or("ref", "", a)!)!)
     write_rows(book, name, rows@, merges@)!
 
 priv fn show(book: Book$@, cell: Value$@): U8[]!U8[] //< what a cell shows, from what it stores

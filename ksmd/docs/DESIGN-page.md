@@ -65,11 +65,11 @@
 * **The column's other values, text, numbers and blanks, stand after the tree, as a list.** A date column that holds a stray text keeps it in sight to be ticked or not.
 * **The tree is a way of listing, so the filter stays a set of ticked values.** A year ticked whole holds its days as they stand, and a date added later is not in it.
 
-**Each column holds one condition, and a row shows when it meets every column's.** A narrowed column's arrow is marked, and the status bar says how many rows are shown. The right-click menu's Filter group opens the same panel, and can show only the rows with the chosen cell's value.
+**Each column holds one condition, and a row shows when it meets every column's.** A narrowed column's arrow is marked, and a line above the table says how many rows are shown. The right-click menu's Filter group opens the same panel, and can show only the rows with the chosen cell's value.
 
 **A filter is kept in the file, so a document opens with the rows it was left with** ("Filters" in [`SPEC-file-format.md`](SPEC-file-format.md)). A person who narrowed a long table to their own rows finds it so the next day, as in Excel.
 
-* **The next reader sees at once that rows are hidden.** The narrowed column's arrow is marked, and the status bar counts the rows shown. No line above the table takes room from the document. A column's drop-down takes its filter away, and Filter, Show all rows takes every filter away.
+* **The next reader sees at once that rows are hidden.** The line above the table says how many of how many rows show. A column's drop-down takes its filter away, and Filter, Show all rows takes every filter away.
 * **The file still holds every row**, and a formula counts every row, shown or not. Only the page hides them.
 * **Each change of a filter is one step of undo**, since it changes the file.
 * **A new row keeps the filter, and shows until the filter is chosen again**, as in Excel. The filter would hide the empty row at once, and the person could not type in it. A value typed in the new row leaves it in sight.

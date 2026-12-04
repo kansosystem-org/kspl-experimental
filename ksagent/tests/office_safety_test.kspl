@@ -1,62 +1,103 @@
-//< Word and Excel files from anyone: zip bombs, XML that asks too much, and files damaged at
-//< random, none of which may crash ksagent, grow its output past the cap, or take more memory than
-//< a small bound
-//< The zip itself is read by kszip, whose own tests check deflate against zlib's; these check what
-//< ksagent makes of each refusal.
+//< Word and Excel files from anyone: DEFLATE against zlib, zip bombs, XML that asks too much, and
+//< files damaged at random, none of which may crash ksagent, grow its output past the cap, or
+//< take more memory than a small bound
+//< `deflate_cases.bin` holds raw DEFLATE that Python's `zlib` wrote at each of its strategies,
+//< with the SHA-256 of what it packed (`make_office_fixtures.py` gives the layout).
 import "ksagent/office/excel"
+import "ksagent/office/inflate"
 import "ksagent/office/word"
 import "ksagent/office/xml"
 import "ksagent/office/zip" { Zip }
 import "ksagent/tests/office_files" { Entry_spec, docx_of, stored, u16, u32, zip_of }
+import "std/bytes"
 import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/prng"
+import "std/sha256"
 import "std/str"
 import "std/strfmt" as _strfmt
 import "std/verdict"
 
+embed "ksagent/tests/office_data/deflate_cases.bin" as deflate_cases
 embed "ksagent/tests/office_data/rules.docx" as rules_docx
 embed "ksagent/tests/office_data/leave.xlsx" as leave_xlsx
 
 priv const TRIALS: Sz = 300 //< the damaged copies tried per file and per way of damaging it
 priv const SMALL_CAP: Sz = 4096 //< the view cap the damaged copies get, so it too is reached
 
-priv fn deflate_stored(data: U8[], arena: Arena$@): U8[] //<
-    //< `data` as raw deflate in one stored block, which zlib unpacks to `data` again
-    //< The first byte marks the last block, of the stored kind. Its length and that length's
-    //< complement follow, 2 bytes each. `data` must be shorter than 64 KiB.
-    out: = arena.text().c(1U8)
-    u16(out, I32::data.len)
-    u16(out, 0xFFFF - I32::data.len)
-    return out.s(data).take()
+priv struct Packed //< one DEFLATE case
+    name: U8[]
+    size: Sz //< the bytes it unpacks to
+    digest: U8[] //< their SHA-256
+    data: U8[]
 
-priv fn refusal_of(entry: Entry_spec, arena: Arena$@): U8[] //<
-    //< Why reading the one part of a zip of `entry` is refused; empty where it is read
-    z: = Zip.open(zip_of(Entry_spec[]::{ entry }, arena), arena) catch panic("the zip opens")
-    _bytes: = z.part(entry.name, arena) catch why
-        return why
-    return ""
+priv fn cases(): List<|Packed|> //< every case in `deflate_cases.bin`
+    $out: = List<|Packed|>(null)
+    count: = Sz::deflate_cases.get_u32_le(4)
+    $at: Sz = 8
+    for _i in Range.asc(count)
+        n: = Sz::deflate_cases.get_u32_le(at)
+        size: = Sz::deflate_cases.get_u32_le(at + 4)
+        k: = Sz::deflate_cases.get_u32_le(at + 8)
+        at += 12
+        out
+            .push(Packed::{ .name = deflate_cases.sub(at, n), .size = size,
+            .digest = deflate_cases.sub(at + n, 32),
+            .data = deflate_cases.sub(at + n + 32, k) })
+        at += n + 32 + k
+    return out
+
+priv fn inflated(data: U8[], size: Sz, arena: Arena$@): U8[]!U8[] //<
+    //< `data` unpacked to `size` bytes
+    out: = U8$[]::{ .ptr = U8$@::arena.alloc(size + 1), .len = size }
+    inflate.inflate(data, out)!
+    return out
+
+fn test_deflate_unpacks_as_zlib_packed()
+    verdict.start("[ksagent] DEFLATE unpacks each of zlib's block kinds byte for byte")
+    defer arena: = Arena(1024 * 1024)
+    defer $all: = cases()
+    verdict.check("the cases are there", all.len >= 10, "")
+    for i in Range.asc(all.len)
+        c: = all.get(i)
+        got: = inflated(c.data, c.size, arena) catch why
+            verdict.check(c.name, false, why)
+            continue
+        digest: = sha256.hash(got)
+        verdict.check(arena.text().s(c.name).s(" unpacks to the bytes zlib packed").take(),
+            (U8[]::digest).equals(c.digest), "")
+        if c.size == 0
+            continue
+        short: = inflated(c.data.sub(0, c.data.len / 2), c.size, arena)
+        long_out: = inflated(c.data, c.size + 1, arena)
+        small_out: = inflated(c.data, c.size - 1, arena)
+        verdict.check(arena.text().s(c.name).s(": cut short, or given a wrong size, it is refused")
+            .take(), short.is_err() && long_out.is_err() && small_out.is_err(), "")
 
 fn test_a_zip_bomb_is_refused_before_it_unpacks()
     verdict.start("[ksagent] a zip that unpacks past the caps is refused, not unpacked")
     defer arena: = Arena(1024 * 1024)
-    run: = deflate_stored(repeated("a", 2000, arena), arena)
-    huge: =
-        refusal_of(Entry_spec::{ .name = "word/document.xml", .data = run, .method = 8U16,
-        .size = 100 * 1024 * 1024, .crc = 0U32 }, arena)
+    defer $all: = cases()
+    $run: = all.get(0)
+    for i in Range.asc(all.len)
+        if all.get(i).name.equals("long_run")
+            run = all.get(i)
+    huge: = Entry_spec::{ .name = "word/document.xml", .data = run.data, .method = 8U16,
+        .size = 100 * 1024 * 1024, .crc = 0U32 }
+    $z: = Zip.open(zip_of(Entry_spec[]::{ huge }, arena), arena) catch panic("the zip opens")
+    why: = z.part("word/document.xml", arena).is_err()
+    msg: = z.part("word/document.xml", arena) catch e
+        fallback e
     verdict.check("a part that declares 100 MiB is refused by its size, before unpacking",
-        huge.find_str("more than 64 MiB").is_some(), huge)
-    dense: =
-        refusal_of(Entry_spec::{ .name = "word/document.xml", .data = run, .method = 8U16,
-        .size = 2 * 1024 * 1024, .crc = 0U32 }, arena)
-    verdict.check("a part that declares more than 1000 times its packed size is refused, before \
-        unpacking", dense.find_str("times its packed size").is_some(), dense)
-    lying: =
-        refusal_of(Entry_spec::{ .name = "word/document.xml", .data = run, .method = 8U16,
-        .size = 1000, .crc = 0U32 }, arena)
+        why && msg.find_str("more than 64 MiB").is_some(), msg)
+    lying: = Entry_spec::{ .name = "word/document.xml", .data = run.data, .method = 8U16,
+        .size = 1000, .crc = 0U32 }
+    $z2: = Zip.open(zip_of(Entry_spec[]::{ lying }, arena), arena) catch panic("the zip opens")
+    msg2: = z2.part("word/document.xml", arena) catch e
+        fallback e
     verdict.check("a part that unpacks to more than it declares stops at what it declares",
-        lying.find_str("another size than its header says").is_some(), lying)
+        msg2.find_str("more bytes than its size says").is_some(), msg2)
     many: = arena.text().c('P').c('K').c(5U8).c(6U8)
     u16(many, 0)
     u16(many, 0)
@@ -77,14 +118,14 @@ fn test_a_zip_bomb_is_refused_before_it_unpacks()
 // ==========================================
 
 priv fn all_text(src: U8[], arena: Arena$@): U8[]!U8[] //< every text in a part, read to its end
-    $x: = xml.reader(src, arena)
+    $x: = xml.reader(src, arena)!
     out: = arena.text()
     for
         ev: = x.next()!
         if ev == xml.Event.done
             return out.take()
         if ev == xml.Event.text
-            out.s(x.text())
+            out.s(x.text_of(arena)!)
 
 fn test_xml_expands_no_entity_of_its_own()
     verdict.start("[ksagent] XML is read with no DTD and only XML's own references")
@@ -173,7 +214,7 @@ priv fn with_damaged_part(file: U8[], is_word: Bool, rng: prng.Prng$@, arena: Ar
     //< The file made again from the parts it is read by, one of them damaged
     //< A changed byte in the zip mostly fails its checksum; this reaches the XML readers instead.
     names: = U8[][]::WORD_PARTS if is_word else U8[][]::EXCEL_PARTS
-    z: = Zip.open(file, arena) catch panic("the fixture opens")
+    $z: = Zip.open(file, arena) catch panic("the fixture opens")
     which: = rng.below(names.len)
     $entries: = List<|Entry_spec|>(arena)
     for k in Range.asc(names.len)
@@ -190,9 +231,7 @@ fn test_a_tall_merge_fills_only_the_rows_that_stand()
             t=\"inlineStr\"><is><t>区分</t></is></c></row><row r=\"2\"><c r=\"B2\" \
             t=\"inlineStr\"><is><t>x</t></is></c></row></sheetData><mergeCells><mergeCell \
             ref=\"A1:A1048576\"/></mergeCells></worksheet>"
-    book: =
-        "<workbook xmlns:r=\"x/r\"><sheets><sheet name=\"S\" sheetId=\"1\" \
-            r:id=\"rId1\"/></sheets></workbook>"
+    book: = "<workbook><sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
     rels: =
         "<Relationships><Relationship Id=\"rId1\" Type=\"x/officeDocument\" \
             Target=\"xl/workbook.xml\"/></Relationships>"
@@ -254,7 +293,7 @@ priv fn worked(what: U8[], reading: Reading, arena: Arena$@): U8[] //<
 fn test_a_sheet_listed_many_times_is_refused()
     verdict.start("[ksagent] a workbook that lists one sheet many times is refused, at once")
     defer arena: = Arena(1024 * 1024)
-    book: = arena.text().s("<workbook xmlns:r=\"x/r\"><sheets>")
+    book: = arena.text().s("<workbook><sheets>")
         .s(repeated("<sheet name=\"s\" sheetId=\"1\" r:id=\"rId1\"/>", 1000, arena))
         .s("</sheets></workbook>").take()
     rels: =
@@ -274,7 +313,7 @@ fn test_a_sheet_listed_many_times_is_refused()
 fn test_many_sheets_take_little_memory_each()
     verdict.start("[ksagent] each sheet of a workbook takes little memory of its own")
     defer arena: = Arena(1024 * 1024)
-    book: = arena.text().s("<workbook xmlns:r=\"x/r\"><sheets>")
+    book: = arena.text().s("<workbook><sheets>")
     rels: = arena.text().s("<Relationships>")
     $entries: = List<|Entry_spec|>(arena)
     for k in Range.asc(300)
@@ -366,9 +405,7 @@ fn test_a_long_shared_string_in_many_cells_is_refused()
     sheet: = arena.text().s("<worksheet><sheetData><row r=\"1\">")
         .s(repeated("<c t=\"s\"><v>0</v></c>", 1000, arena)).s("</row></sheetData></worksheet>")
         .take()
-    book: =
-        "<workbook xmlns:r=\"x/r\"><sheets><sheet name=\"S\" sheetId=\"1\" \
-            r:id=\"rId1\"/></sheets></workbook>"
+    book: = "<workbook><sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
     rels: =
         "<Relationships><Relationship Id=\"rId1\" Type=\"x/officeDocument\" \
             Target=\"xl/workbook.xml\"/></Relationships>"

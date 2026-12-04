@@ -70,9 +70,6 @@ The second leaves a call that compiles everywhere and does nothing until a build
 * **A CA file replaces the default store** rather than adding to it (`ca_file` of `Tls_stream.connect`). The caller names the CAs it trusts for this one server, so no other CA can vouch for it. A file that cannot be read, or holds no certificate, is `ca_file_unreadable`.
 * A host name holding a NUL, or longer than OpenSSL takes, **fails rather than being cut**, which would verify a different host.
 * **A host given as an IP address is checked as an address**, against the certificate's IP entries. It is not sent as SNI, which takes only a name. OpenSSL before 3.0 checks a name only, so an address would fail against its own certificate there.
-* **The name to check can differ from the address connected to** (`server_name` of `Tls_stream.connect`). An example is a test server on `127.0.0.1` that holds the certificate for `192.168.0.10` or `example.test`. Empty, it is the host connected to. It is the only name checked, so the address connected to is never checked as well.
-  * **SNI sends the same name.** A server that holds a certificate for each name it serves picks one by the SNI. If the SNI named something else, the server could answer with a certificate for another name, and the check would then refuse it.
-  * **No parameter turns the name check off.** A caller that cannot name the certificate's host has no way to know which server answered. The cost is one parameter more, and a name the caller must know.
 
 **The handshake has one deadline.** `Tls_stream.connect` gives it 10 seconds by default, or the budget `handshake_ms` sets; a non-positive budget expires at once. The TCP connection and certificate-store setup come before it. The deadline covers every handshake read and write, the final queued message included, so a peer sending occasional bytes cannot restart it.
 

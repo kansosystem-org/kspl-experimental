@@ -153,16 +153,6 @@ fn test_str_ops(arena: Arena$@)
     b.clear().s("ab0123456789")
     b.drop_prefix(2)
     assert(b.slice().equals("0123456789"), "drop_prefix: a rest overlapping the dropped part")
-    // --- truncate: keeps the head, and the memory; a count at or past the length does nothing ---
-    room: = b.cap
-    b.truncate(4)
-    assert(b.slice().equals("0123") && b.cap == room, "truncate: keeps the head and the room")
-    b.truncate(4).truncate(9)
-    assert(b.slice().equals("0123"), "truncate: the length or more leaves it as it is")
-    b.s("x")
-    assert(b.slice().equals("0123x"), "truncate: a write lands after what stays")
-    b.truncate(0)
-    assert(b.len == 0, "truncate: 0 empties it")
 
     // Caution: **Do not confuse the number of code points with the byte count** (a Japanese
     // character is 3 bytes).
@@ -791,47 +781,3 @@ fn test_builder_room_and_c_strings()
     assert("a\u0000b".to_cstr().is_none(), "to_cstr: none for text holding a NUL")
     assert(str.from_cstr(null).len == 0, "from_cstr: a null pointer is empty")
     verdict.pass("reserve makes room and keeps the text; to_cstr and from_cstr round-trip.")
-
-// Python 3's `[c for c in range(0x110000) if chr(c).isspace()]`, as ranges of first and last.
-priv const PY_SPACE_RANGES: I32[][] = ::{::{ 0x09, 0x0D }, ::{ 0x1C, 0x20 }, ::{ 0x85, 0x85 },
-    ::{ 0xA0, 0xA0 }, ::{ 0x1680, 0x1680 }, ::{ 0x2000, 0x200A }, ::{ 0x2028, 0x2029 },
-    ::{ 0x202F, 0x202F }, ::{ 0x205F, 0x205F }, ::{ 0x3000, 0x3000 } }
-
-priv fn bytes_cp(first: U8, second: U8, third: U8, fourth: U8, count: Sz): I32? //<
-    //< codepoint_at(0) of the first `count` bytes
-    bytes: U8[4] = ::{ first, second, third, fourth }
-    return U8[]::{ .ptr = bytes[0]@, .len = count }.codepoint_at(0)
-
-fn test_unicode_text() //< code points read from UTF-8, and Python's whitespace
-    verdict.start("[chars] codepoint_at and is_unicode_space...")
-    assert("a".codepoint_at(0).unwrap_or(-1) == 0x61 &&
-        "é".codepoint_at(0).unwrap_or(-1) == 0xE9 &&
-        "€".codepoint_at(0).unwrap_or(-1) == 0x20AC &&
-        "😀".codepoint_at(0).unwrap_or(-1) == 0x1F600 &&
-        "aé".codepoint_at(1).unwrap_or(-1) == 0xE9,
-        "codepoint_at: one to four bytes, and at an offset")
-    assert("é".codepoint_at(1).is_none() && "a".codepoint_at(1).is_none() &&
-        "a".codepoint_at(-1).is_none() && "".codepoint_at(0).is_none(),
-        "codepoint_at: none inside a sequence and outside the text")
-    assert(bytes_cp(0xc0U8, 0xafU8, 0U8, 0U8, 2).is_none() &&
-        bytes_cp(0xedU8, 0xa0U8, 0x80U8, 0U8, 3).is_none() &&
-        bytes_cp(0xf4U8, 0x90U8, 0x80U8, 0x80U8, 4).is_none() &&
-        bytes_cp(0xe2U8, 0x82U8, 0U8, 0U8, 2).is_none() &&
-        bytes_cp(0xf4U8, 0x8fU8, 0xbfU8, 0xbfU8, 4).unwrap_or(-1) == 0x10FFFF,
-        "codepoint_at: none for overlong, surrogate, past 10FFFF and cut; 10FFFF itself is read")
-    text: = "aé€😀"
-    $sum: I32 = 0
-    $i: Sz = 0
-    for i < text.len
-        sum += text.codepoint_at(i).unwrap_or(-1000000)
-        i += text.next_codepoint(i)
-    assert(sum == 0x61 + 0xE9 + 0x20AC + 0x1F600, "codepoint_at with next_codepoint walks a text")
-    for cp in Range.asc(0x110000)
-        $want: = false
-        for range in PY_SPACE_RANGES
-            want = want || (cp >= range[0] && cp <= range[1])
-        assert((I32::cp).is_unicode_space() == want, "is_unicode_space: Python's isspace exactly")
-    assert(!(-1).is_unicode_space() && !0x110000.is_unicode_space() &&
-        !0x180E.is_unicode_space() && !0x200B.is_unicode_space(),
-        "is_unicode_space: no to outside values, U+180E and U+200B")
-    verdict.pass("codepoint_at reads a strict sequence; is_unicode_space matches Python 3.")

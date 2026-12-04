@@ -149,10 +149,6 @@ body {
 .tab-away {
   visibility: hidden;
 }
-/* A part the program hides takes no room (`set_shown`), whatever its kind's own display. */
-.gone {
-  display: none !important;
-}
 /* A splitter: two panes that share its length by their growth, and the divider between them. */
 .split {
   display: flex;

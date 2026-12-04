@@ -18,7 +18,6 @@ const D_VALUE: U8 = 2U8 //< its value: a field's text, a mark, a chosen item, a 
 const D_ITEMS: U8 = 4U8 //< a drop-down's items
 const D_OFF: U8 = 8U8 //< whether the person can use it
 const D_LOOK: U8 = 16U8 //< the colour and the weight of its text
-const D_SHOWN: U8 = 32U8 //< whether it shows, and whether the window follows its room
 const D_ALL: U8 = 0xffU8 //< every value: the page has nothing of the part yet
 
 struct Handler //< a function and the state it is called with, both without their types
@@ -68,8 +67,6 @@ struct Part //< one part of the window, as the window keeps it
     low: I64
     high: I64
     off: Bool //< the person cannot use it
-    hidden: Bool //< it takes no room on the page (`Handle.set_shown`)
-    follows: Bool //< the window changes its size with this hiding or showing; sent once
     tint: U8[] //< the colour of its text, as the page reads it (`ksgui/tint`); empty is plain
     strong: Bool //< a label's text is bold
     extra: Extra
@@ -83,9 +80,8 @@ struct Part //< one part of the window, as the window keeps it
 fn new_part(kind: Kind, parent: Sz, text: U8[]): Part //< a part with no value yet
     $p: = Part::{ .kind = kind, .parent = parent, .name = Str(), .text = Str(), .value = Str(),
         .items = List<|U8[]|>(null), .index = 0, .key = 0, .checked = false, .number = 0I64,
-        .low = 0I64, .high = 0I64, .off = false, .hidden = false, .follows = false,
-        .stretch = false, .span = 1, .columns = 0, .wide = 0U64, .dirty = 0U8, .on = ::{},
-        .tint = "", .strong = false, .extra = ::{} }
+        .low = 0I64, .high = 0I64, .off = false, .stretch = false, .span = 1, .columns = 0,
+        .wide = 0U64, .dirty = 0U8, .on = ::{}, .tint = "", .strong = false, .extra = ::{} }
     p.text.s(text)
     return p
 
@@ -139,11 +135,6 @@ impl Part
             wire.json_text(out, "tint", r.tint)
         if (bits & D_LOOK) != 0U8 && (bits != D_ALL || r.strong)
             wire.json_bool(out, "strong", r.strong)
-        if (bits & D_SHOWN) != 0U8 && (bits != D_ALL || r.hidden)
-            wire.json_bool(out, "shown", !r.hidden)
-        // A whole frame builds the page anew, so the window follows no part there.
-        if (bits & D_SHOWN) != 0U8 && bits != D_ALL && r.follows
-            wire.json_bool(out, "follow", true)
         if (bits & D_ITEMS) != 0U8 && r.kind == .dropdown
             wire.json_texts(out, "items",
                 U8[][]::{ .ptr = r.items.ptr, .len = r.items.len })
@@ -161,41 +152,36 @@ impl Part
         default
             return
 
-struct Place //< where the window opens, the size it is asked to take, and where it stands
+struct Place //< where the window opens, and the file that remembers where it was left
     at: Bounds //< the size and the place it opens at
     sized: Bool //< `at` holds a size; else the browser's own
-    placed: Bool //< `at` holds a place, and then a size too; else the browser's own
+    placed: Bool //< `at` holds a place; else the browser's own
     path: Str //< the file that remembers it; empty where nothing is remembered
-    resize: Bool //< `at`'s size goes to the page that shows the window, in the next frame
-    seen: Bounds //< where the page last reported the window
-    reported: Bool //< `seen` holds a report
 
 fn new_place(): Place //< a window that opens where and as large as the browser says
     return Place::{ .at = Bounds::{ .x = 0I64, .y = 0I64, .width = 0, .height = 0 }, .sized = false,
-        .placed = false, .path = Str(), .resize = false, .seen = ::{}, .reported = false }
+        .placed = false, .path = Str() }
 
 impl Place
-    fn write(r: Self$@, out: Str$@, whole: Bool) //< writes a frame's `bounds` and `resize`
-        //< **Only a page that opens takes `bounds`**: a person who resized the window meanwhile
-        //< keeps the size they chose. `resize` goes once, in the next frame.
-        if whole && r.sized
-            out.s(",\"bounds\":{\"width\":\{r.at.width\},\"height\":\{r.at.height\}")
-            if r.placed
-                out.s(",\"x\":\{r.at.x\},\"y\":\{r.at.y\}")
-            out.c('}')
-        if r.resize
-            out.s(",\"resize\":{\"width\":\{r.at.width\},\"height\":\{r.at.height\}}")
-            r.resize = false
+    fn write(r: Self@, out: Str$@) //< writes a whole frame's `bounds`, where it holds any
+        //< **Only a page that opens takes it**: a person who resized the window meanwhile keeps
+        //< the size they chose.
+        if !r.sized && r.path.len == 0
+            return
+        out.s(",\"bounds\":{\"remember\":").s("true" if r.path.len > 0 else "false")
+        if r.sized
+            out.s(",\"width\":\{r.at.width\},\"height\":\{r.at.height\}")
+        if r.placed
+            out.s(",\"x\":\{r.at.x\},\"y\":\{r.at.y\}")
+        out.c('}')
 
     fn opening(r: Self@): window.Opening //< where the browser opens the window, as it starts it
         return window.Opening::{ .sized = r.sized, .width = r.at.width, .height = r.at.height,
             .placed = r.placed, .x = r.at.x, .y = r.at.y }
 
-    fn take(r: Self$@, at: Bounds) //< keeps where the window settled, and writes it to the file
+    fn take(r: Self$@, at: Bounds) //< keeps where the person left the window, and writes it
         //< **A file that cannot be written is passed over**: the window goes on, and opens at
         //< the browser's size next time.
-        r.seen = at
-        r.reported = true
         if r.path.len == 0
             return
         same: =

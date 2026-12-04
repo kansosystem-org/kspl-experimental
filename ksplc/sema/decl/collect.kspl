@@ -17,7 +17,6 @@ import "ksplc/sema/decl/attrs" as sema_decl_attrs
 import "ksplc/sema/decl/declare" as sema_decl_declare
 import "ksplc/sema/decl/layout" as sema_decl_layout
 import "ksplc/sema/decl/mono" as sema_decl_mono
-import "ksplc/sema/decl/mono_name" as sema_decl_mono_name
 import "ksplc/sema/decl/mono_queue" as sema_decl_mono_queue
 import "ksplc/sema/decl/name" as _sema_decl_name
 import "ksplc/sema/decl/registry" as sema_decl_registry
@@ -495,10 +494,13 @@ impl Ast_node
         arena_full_name: = sema_session_ctx.join_dotted_name(target_fqn, m_name)
 
         if impl_params != null || m_has_gen
+            // Caution: **Reject the same name defined twice.** The template table overwrites by
+            // name, so if `impl<|T|> Box<|T|>` and `impl Box<|I32|>` define one method name, the
+            // earlier one silently has no effect (Principle 5).
             prev: = ctx.generics.templates.get(arena_full_name).unwrap_or(null)
             if prev != null && prev != node
-                node.place_beside_template(ctx, prev, m_name, arena_full_name)
-                return
+                ctx.clear_scratch().s("method '\{m_name\}' is already defined for this type")
+                ctx.err(node, ctx.scratch.slice())
             sema_decl_declare.register_template(ctx, arena_full_name, node)
             return
 
@@ -522,36 +524,6 @@ impl Ast_node
             ctx.err(node, ctx.scratch.slice())
         case .none
             t_entry.add_method(m_name, sym)
-
-    priv fn place_beside_template(node: Ast_node$@, ctx: Sema_ctx$@, prev: Ast_node$@,
-        m_name: U8[], key: U8[]) //<
-            //< Places a method whose name the template table already holds, or refuses it
-            //< **A specific method (its impl has no type parameters) may stand beside a generic
-            //< one.** The table keeps the generic one, `specific_methods` the other
-            //< (`method_template_for` in mono.kspl picks).
-            //< Caution: **Refuse every other pair.** The table would keep only the later one, and
-            //< the earlier would silently have no effect (Principle 5).
-        prev_impl: = ctx.generics.method_impls.get(Sz::prev).unwrap_or(null)
-        node_impl: = ctx.generics.method_impls.get(Sz::node).unwrap_or(null)
-        if prev_impl != null && node_impl != null &&
-            is_specific_impl(prev_impl) != is_specific_impl(node_impl) &&
-            ctx.generics.specific_methods.get(key).is_none()
-            prev_own: = sema_decl_mono_name.has_own_generic_param(ctx, prev)
-            if prev_own != sema_decl_mono_name.has_own_generic_param(ctx, node)
-                ctx.clear_scratch()
-                    .s("method '\{m_name\}' declares type parameters of its own in one impl and \
-                        none in the other. A specific method beside a generic one must take the \
-                        same kind of type arguments")
-                ctx.err(node, ctx.scratch.slice())
-                return
-            if is_specific_impl(node_impl)
-                ctx.generics.specific_methods.set(key, node)
-            else
-                ctx.generics.specific_methods.set(key, prev)
-                sema_decl_declare.register_template(ctx, key, node)
-            return
-        ctx.clear_scratch().s("method '\{m_name\}' is already defined for this type")
-        ctx.err(node, ctx.scratch.slice())
 
     priv fn collect_extern_decl(r: Ast_node@, ctx: Sema_ctx$@): Void!Sema_error
         for item in r.children
@@ -711,14 +683,3 @@ impl Ast_node
                         sym.flags.is_used = true
         for item in r.children
             item.mark_template_symbols_used(ctx)
-
-priv fn is_specific_impl(impl_node: Ast_node$@): Bool //<
-    //< Whether an impl names one instantiation: it has no type parameter of its own
-    //< `impl U8[]` has none; collect_impl_decl gives it an empty list (`impl<||> Slice<|U8|>`).
-    gen_params: = impl_node.find_child(.k_type_gen_params)
-    if gen_params == null
-        return true
-    for gp in gen_params.children
-        if gp.gen_param_name().len > 0
-            return false
-    return true

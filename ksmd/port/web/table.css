@@ -483,6 +483,17 @@ span.table-name {
   }
 }
 
+/* What a table's filter shows, with the button that shows every row again. */
+.filter-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.filter-note button {
+  font: inherit;
+  margin-left: 4px;
+}
+
 /* Measures a cell's value on one line, to fit its column. */
 .measure {
   position: absolute;
@@ -508,8 +519,6 @@ span.table-name {
   pointer-events: none;
 }
 
-/* The box takes the cell's colour, fill and lines, as Excel keeps them while a cell is edited.
-   A text box has its own by default: black text on white. */
 .cell-input {
   display: block;
   box-sizing: border-box;
@@ -517,9 +526,6 @@ span.table-name {
   min-width: 0;
   font: inherit;
   line-height: inherit;
-  color: inherit;
-  background: transparent;
-  text-decoration: inherit;
   border: 1px solid var(--mark);
   padding: 2px 4px;
   resize: none;

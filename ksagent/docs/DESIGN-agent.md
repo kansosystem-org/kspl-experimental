@@ -41,7 +41,6 @@ Words used here: the *root* is the one folder whose files ksagent reads. A *sour
 | A text file's size, or a text view's | 8 MiB | It bounds the memory one tool call takes. Each tool call, each file a search reads, and each question works in memory of its own, so these do not add up |
 | A Word or Excel file's size | 32 MiB | Pictures make most of such a file, and only its text parts are unpacked |
 | One part unpacked, and all of one file's parts | 64 MiB, and 128 MiB | XML spends most of its bytes on markup |
-| One part unpacked, for each byte it packs | 200 times, for a part over 1 MiB | Real XML packs at most about 150 times smaller. A zip bomb packs about 1,000 times |
 | Parts in one zip, and XML nesting | 10,000 parts, 256 levels | A Word or Excel file holds tens of parts, and nests far less deep |
 | Work of reading one Word or Excel file | 32 units for each byte of its view's cap; a unit is about a byte of memory | A few bytes of XML can ask for millions of empty cells. Text alone reaches the view's cap first |
 | A list's number pattern (`lvlText`) | 256 bytes | Word's own are a few characters, and each numbered paragraph repeats its pattern |
@@ -141,20 +140,16 @@ Caution: **The check shows that the words stand at those lines, not that they ba
 
 **A Word or Excel file can come from anyone.** So every malformed one is refused with a reason, and none can make ksagent take unbounded memory or time.
 
-* **A zip bomb is refused before anything unpacks.** kszip checks each part's declared size against the caps first ("The caps" above), and a part that declares far more than it packs. zlib then writes at most that size, so a part that lies about its size fails.
+* **A zip bomb is refused before anything unpacks.** Each part's declared size is checked against the caps first ("The caps" above). The DEFLATE decoder then writes at most that size, so a part that lies about its size fails.
 * **A name inside the zip is only ever a key**, compared with the parts asked for, and never a path on the disk. A relationship that points above the zip's root is refused.
-* **The XML reader, ksxml, reads no DTD and expands no entity** but XML's five predefined ones and numeric references. A part that declares a DTD is refused, so no entity can grow a part, or reach a file outside it.
-* **Every damaged part is refused, never read wrong.** A part's checksum is checked after it unpacks. A part must be well-formed UTF-8 XML, and each prefix it uses must be declared.
+* **The XML reader reads no DTD and expands no entity** but XML's five predefined ones and numeric references. A part that declares a DTD is refused, so no entity can grow a part, or reach a file outside it.
+* **Every damaged part is refused, never read wrong.** A part's checksum is checked after it unpacks. Elements must close in the order they open, and a part must be UTF-8 with no control character.
 * **Each item is charged to one work budget before it is made** (`package.Work`). The items are paragraphs, table rows and cells, sheets, a sheet's rows and cells, lists, and the bytes of labels. A file that asks for more is refused. So the memory and time of one file stay bounded by its caps, not by what its markup asks for.
 * **Each string a reader builds is charged its bytes before it is built** (`View.charge_text`): a paragraph's or cell's text, a row's line, a shared string. A table copies a cell's text into each row merged down, and into each table around it. So a few bytes can ask for many copies. A string longer than the view's room is refused at once, since it could never be shown.
 * **Nothing is made twice or for nothing.** A workbook that lists one sheet twice is refused. Cells skipped before a table row stop at the widest grid read, 4,096 columns. A numbered paragraph with no text counts in its list, and gets no label.
-* **The tests damage the fixtures at random**: the whole file, and each XML part. Each copy must be read within the cap, or refused with a reason. Files of a few KiB that ask for much work must be read or refused within 2 MiB of memory, beside their parts' own bytes.
+* **The tests damage the fixtures at random**: the whole file, and each XML part. Each copy must be read within the cap, or refused with a reason. Files of a few KiB that ask for much work must be read or refused within 2 MiB of memory.
 
-**ksagent reads the zip through kszip**, which unpacks each part with zlib ([`lib/kszip/README.md`](../../lib/kszip/README.md)). kszip checks every size, offset and cap. `ksagent/office/zip.kspl` adds only what Office needs. A part is found with ASCII case ignored, as OPC compares names. Each refusal becomes a sentence the person reads. So ksagent links zlib, as it links OpenSSL.
-
-**ksagent reads each part through ksxml** ([`lib/ksxml/README.md`](../../lib/ksxml/README.md)). ksxml checks well-formedness and every cap but the depth, which ksagent sets to 256. `ksagent/office/xml.kspl` adds only the shape ksagent's readers use. Each refusal becomes a sentence the person reads.
-
-* **Names are compared by their local part** (`t` for `w:t`), not by namespace. Office's own parts never give one local name two meanings that matter here. Comparing by namespace would change every reader, and buy nothing for the files ksagent reads.
+**The zip and DEFLATE readers stand in `ksagent/office/`, since no other package reads either.** They move to `std/` when a second package needs them. Moved earlier, they would be a published API with one user, kept compatible for nobody.
 
 ## Files are the only channel
 

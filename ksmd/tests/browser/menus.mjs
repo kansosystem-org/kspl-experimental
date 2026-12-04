@@ -99,6 +99,8 @@ export function menus({ browser, js, until, press, type, select, click, clickBel
     await click('.menu.context [data-cmd="filter-value"]');
     const visible = () => js("Array.from(document.querySelectorAll('#doc tbody tr')).filter((r) => !r.hidden).length");
     check(await visible() === 1, "Show only rows with this value hides the other rows");
+    check(await js("document.querySelector('.filter-note').textContent.startsWith('Showing 1 of 3 rows')"),
+      "and a line above the table says how many rows are shown");
     await saves("and the file holds every row, and the filter beside them",
       table(`| "pear" | 3 |\n| "fig" | 1 |\n| "apple" | 2 |\n`).replace(':::table name="t"', ':::table name="t" filter="in:fig,"'));
     await click('#doc th.name[data-c="0"] .filter-arrow');
@@ -619,24 +621,5 @@ export function menus({ browser, js, until, press, type, select, click, clickBel
     }
   },
 
-  // A cell being edited keeps its look, as Excel keeps it: the box takes the cell's colour, fill
-  // and lines, not a text box's own black on white.
-  async editedLook() {
-    await load(`${H}:::table name="t"\n| "a" |\n| "due" {color="#c00000" fill="#fff2cc" underline="on"} |\n:::\n`);
-    await openCell('#doc td[data-r="0"][data-c="0"]');
-    const look = await js(`(() => {
-      const box = document.querySelector("#doc .cell-input");
-      if (!box) return null;
-      const cell = getComputedStyle(box.closest("td")), own = getComputedStyle(box);
-      const fill = own.backgroundColor;
-      return { ink: own.color === cell.color && own.color === "rgb(192, 0, 0)",
-        fill: fill === "rgba(0, 0, 0, 0)" || fill === "transparent",
-        line: own.textDecorationLine === "underline" };
-    })()`);
-    check(!!look && look.ink, "an open cell's text keeps the cell's colour", JSON.stringify(look));
-    check(!!look && look.fill, "the cell's fill shows through the box", JSON.stringify(look));
-    check(!!look && look.line, "and its underline stays", JSON.stringify(look));
-    await press("Escape");
-  },
   };
 }

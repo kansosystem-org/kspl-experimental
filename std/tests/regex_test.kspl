@@ -23,7 +23,7 @@ priv fn rejected_with(pattern: U8[], want: regex.Regex_error): Bool //<
     r.free()
     return false
 
-priv fn spans(compiled: regex.Regex@, text: U8[], start: Sz, end: Sz): Bool //<
+priv fn spans(compiled: regex.Regex$@, text: U8[], start: Sz, end: Sz): Bool //<
     //< Whether the first match is exactly `[start, end)`; false where there is none
     if m: = compiled.find(text)
         return m.start == start && m.end == end
@@ -339,14 +339,11 @@ fn test_regex_non_ascii()
     heap_before: = mem.heap_used_bytes()
     arena: = Arena(16 * 1024)
 
-    // A negated class or a range would split a character outside ASCII, so it is refused.
+    // A class tests one byte, so a byte outside ASCII in it is refused, escaped or not.
+    assert(rejected_with("[é]", .unsupported_non_ascii), "a class with `é` is refused")
     assert(rejected_with("[^αβ]", .unsupported_non_ascii), "a negated class with `α` is refused")
     assert(rejected_with("[a-é]", .unsupported_non_ascii), "a range that ends in `é` is refused")
-    assert(rejected_with("[é-z]", .unsupported_non_ascii), "a range that starts at `é` is refused")
-    assert(rejected_with("[а-я]", .unsupported_non_ascii), "a range of Cyrillic is refused")
-    // A byte in a class that starts no whole character is refused, not taken as one byte.
-    cut: U8[3] = ::{ '[', 0xc3U8, ']' }
-    assert(rejected_with(U8[]::cut, .unsupported_non_ascii), "a cut-off character is refused")
+    assert(rejected_with("[\\é]", .unsupported_non_ascii), "an escaped `é` in a class is refused")
     // A quantifier repeats one byte, so it is refused after a character outside ASCII.
     assert(rejected_with("é+", .unsupported_non_ascii), "`é+` is refused")
     assert(rejected_with("é*", .unsupported_non_ascii), "`é*` is refused")
@@ -534,7 +531,7 @@ fn test_regex_long_text() //< a search through a long text is no ReDoS, and is a
     assert(spans(r, text.slice(), 1500000, 1500003), "the match is found at the end")
     verdict.pass("A search failing cheaply at 1.5 million starts finds the match at the end.")
 
-priv fn work_of(compiled: regex.Regex@, count: Sz): Sz //<
+priv fn work_of(compiled: regex.Regex$@, count: Sz): Sz //<
     //< the states one search visits over `count` `a`s, then `!`
     defer $text: = Str()
     for _i in Range.asc(count)
@@ -542,7 +539,7 @@ priv fn work_of(compiled: regex.Regex@, count: Sz): Sz //<
     text.c('!')
     return compiled.visits(text.slice())
 
-priv fn answered_no(compiled: regex.Regex@, count: Sz): Bool //<
+priv fn answered_no(compiled: regex.Regex$@, count: Sz): Bool //<
     //< whether `count` `a`s, then `!`, gets "no match"
     defer $text: = Str()
     for _i in Range.asc(count)
@@ -558,7 +555,7 @@ fn test_regex_linear() //<
     verdict.start("[Regex] patterns that backtrack exponentially are answered in linear time...")
     heap_before: = mem.heap_used_bytes()
     for pat in U8[][]::{ "(a+)+$", "(a|a)*b", "(a*)*b", "(a|aa)+$", "^(\\w+\\s?)*$", "(.*a){12}$",
-        "(a?){30}a{30}$", "([aé（]+)+$" }
+        "(a?){30}a{30}$" }
         r: = regex.Regex.compile(pat) catch panic("regex: the pattern must compile")
         w1: = work_of(r, 5000)
         w2: = work_of(r, 10000)
@@ -643,181 +640,15 @@ fn test_regex_group_the_pattern_lacks(ksplc: U8[], arena: Arena$@) //< ksplc run
 
 fn test_regex_ignoring_case() //< ASCII letters in either case, sets and negated sets alike
     verdict.start("[Regex] a pattern compiled to ignore case...")
-    defer r: =
-        regex.Regex.compile_with("^err(or)? [a-c]+\\d [^x]$", ::{ .ignore_case = true }) catch
-            panic("the pattern compiles")
+    defer r: = regex.Regex.compile_ignoring_case("^err(or)? [a-c]+\\d [^x]$") catch
+        panic("the pattern compiles")
     assert(r.is_match("ERROR ABC1 y") && r.is_match("Err bA2 Q") && r.is_match("err c3 z"),
         "a letter, a range and a digit match in either case")
     assert(!r.is_match("ERROR ABC1 X") && !r.is_match("ERROR ABD1 y"),
         "a negated set leaves out both cases, and a range keeps its bounds")
     defer plain: = regex.Regex.compile("err") catch panic("the pattern compiles")
     assert(!plain.is_match("ERR"), "compile alone still tells the cases apart")
-    defer group: =
-        regex.Regex.compile_with("(ab)+|x{2}", ::{ .ignore_case = true }) catch
-            panic("the pattern compiles")
-    assert(group.is_match("aBAb") && group.is_match("Xx"), "a group and a count fold too")
-    verdict.pass("ignore_case matches ASCII letters in either case, sets included.")
-
-priv fn refused_with( //< whether a pattern compiled with options is refused for that reason
-    pattern: U8[],
-    options: regex.Regex_options,
-    want: regex.Regex_error,
-): Bool
-    r: = regex.Regex.compile_with(pattern, options) catch e
-        return e == want
-    r.free()
-    return false
-
-// ==========================================
-// std/regex: a search through a read-only `Regex`, which keeps no state between searches.
-// ==========================================
-fn test_regex_read_only() //< every search takes the compiled pattern read-only
-    verdict.start("[Regex] searching through a read-only pattern...")
-    heap_before: = mem.heap_used_bytes()
-    // Its own arena, freed before the heap is compared: a shared one can grow here.
-    arena: = Arena(16 * 1024)
-    owned: = regex.Regex.compile("(\\d+)-(\\d+)") catch panic("the pattern compiles")
-    r: regex.Regex@ = owned
-    // The same question asked twice gets the same answer: a search leaves nothing behind.
-    for _round in Range.asc(2)
-        assert(r.is_match("a 12-34 b") && !r.is_match("a 12 b"), "is_match through `Self@`")
-        if m: = r.find("a 12-34 b")
-            assert(m.start == 2 && m.end == 7, "find through `Self@`")
-        else
-            panic("find through `Self@` finds the match")
-        assert(r.find_all("1-2 3-4", arena).len == 2, "find_all through `Self@`")
-        assert(r.replace("1-2 3-4", "x", arena).equals("x x"), "replace through `Self@`")
-    owned.free()
-    arena.free()
-    back_to(heap_before, "a search through `Self@` frees what it made")
-    verdict.pass("find, find_all, is_match and replace take the pattern read-only.")
-
-// ==========================================
-// std/regex: `multi_line`, where `^` and `$` also match at each line's start and end.
-// Caution: **Test a CRLF text.** `$` must hold before `\r\n`, never between its two bytes.
-// ==========================================
-priv fn line_spans(pattern: U8[], text: U8[], arena: Arena$@): U8[] //<
-    //< `spans_of` for a pattern compiled with `multi_line`
-    defer r: = regex.Regex.compile_with(pattern, ::{ .multi_line = true }) catch
-        return "!"
-    ms: = r.find_all(text, arena)
-    b: = arena.text()
-    for m in ms
-        b.s("\{m.start\},\{m.end\} ")
-    return b.take()
-
-fn test_regex_multi_line() //< `^` and `$` at every line, LF and CRLF alike
-    verdict.start("[Regex] multi_line anchors at each line's start and end...")
-    heap_before: = mem.heap_used_bytes()
-    // Its own arena, freed before the heap is compared: a shared one can grow here.
-    arena: = Arena(16 * 1024)
-    assert(line_spans("^\\w+$", "ab\ncd\nef", arena).equals("0,2 3,5 6,8 "),
-        "each LF line matches whole")
-    assert(line_spans("^\\w+$", "ab\r\ncd\r\n", arena).equals("0,2 4,6 "),
-        "`$` holds before `\\r\\n`, so a CRLF line matches without its `\\r`")
-    assert(line_spans("$", "a\r\nb", arena).equals("1,1 4,4 "), "no `$` between `\\r` and `\\n`")
-    assert(line_spans("$", "a\rb", arena).equals("3,3 "), "a `\\r` alone ends no line")
-    assert(line_spans("^", "a\nb\n", arena).equals("0,0 2,2 4,4 "),
-        "`^` holds after every `\\n`, the last one included")
-    assert(line_spans("^#.*", "x\n# one\ny # no\n# two", arena).equals("2,7 15,20 "),
-        "a line that starts with `#` is found, not one with `#` inside")
-    // Without the option, `^` and `$` stay at the text's ends.
-    assert(spans_of("^\\w+$", "ab\ncd", arena).equals(""), "compile keeps `^` and `$` at the ends")
-    assert(spans_of("^b", "a\nb", arena).equals(""), "compile's `^` does not follow a newline")
-    both: =
-        regex.Regex.compile_with("^err$", ::{ .ignore_case = true, .multi_line = true })
-        catch panic("the pattern compiles")
-    assert(both.is_match("ok\nERR\nok"), "the two options work together")
-    both.free()
-    assert(refused_with("^*a", ::{ .multi_line = true }, .dangling_quantifier),
-        "`^*` stays refused under multi_line")
-    arena.free()
-    back_to(heap_before, "a multi_line search frees what it made")
-    verdict.pass("multi_line anchors at every LF and CRLF line, and at nothing between CR and LF.")
-
-// ==========================================
-// std/regex: `replace` with a fixed text, and `replace_by` with a function per match.
-// ==========================================
-fn test_regex_replace() //< every match replaced, the text between kept
-    verdict.start("[Regex] replacing each match...")
-    heap_before: = mem.heap_used_bytes()
-    // Its own arena, freed before the heap is compared: a shared one can grow here.
-    arena: = Arena(16 * 1024)
-    digits: = regex.Regex.compile("\\d+") catch panic("the pattern compiles")
-    assert(digits.replace("a1b22c333", "#", arena).equals("a#b#c#"), "each match is replaced")
-    assert(digits.replace("none here", "#", arena).equals("none here"), "no match copies the text")
-    // `$1` and `\1` are plain characters in the fixed text.
-    assert(digits.replace("a1", "$1\\1", arena).equals("a$1\\1"), "the fixed text is copied as is")
-    // With no arena, the result is on the heap, freed by the caller.
-    on_heap: = digits.replace("a1", "b", null)
-    assert(on_heap.equals("ab"), "a null arena gives the heap")
-    mem.dealloc(Void$@::on_heap.ptr)
-    digits.free()
-    // An empty match is replaced too, and the search steps on, as `find_all` does.
-    stars: = regex.Regex.compile("x*") catch panic("the pattern compiles")
-    assert(stars.replace("abxd", "-", arena).equals("-a-b--d-"), "empty matches are replaced")
-    stars.free()
-    // The user's case: each comment becomes spaces of the same length, so columns stay.
-    comment: = regex.Regex.compile("#[^\\n]*") catch panic("the pattern compiles")
-    blank: = comment.replace_by("x = 1 # one\ny\n",
-        fn(found: regex.Match, _text: U8[]; arena): U8[] {
-            spaces: = arena.text();
-            for _i in Range.asc(found.end - found.start) {
-                spaces.c(' ');
-            }
-            return spaces.take();
-        }, arena)
-    assert(blank.equals("x = 1      \ny\n"), "a comment becomes as many spaces")
-    comment.free()
-    // A group is put in the result through the function.
-    pair: = regex.Regex.compile("(\\w+)=(\\w+)") catch panic("the pattern compiles")
-    swapped: = pair.replace_by("a=1 b=2",
-        fn(found: regex.Match, text: U8[]; arena): U8[] {
-            return arena.text().s(found.group(2, text).unwrap_or("")).c('=')
-                .s(found.group(1, text).unwrap_or("")).take();
-        }, arena)
-    assert(swapped.equals("1=a 2=b"), "the function reads the match's groups")
-    pair.free()
-    arena.free()
-    back_to(heap_before, "replace frees what it made, the heap's result once freed")
-    verdict.pass("replace copies its text as is; replace_by builds each replacement.")
-
-// ==========================================
-// std/regex: a class that holds a character outside ASCII whole.
-// ==========================================
-fn test_regex_class_non_ascii() //< `[(（]` takes `(` or `（`, never a part of one
-    verdict.start("[Regex] a class with characters outside ASCII...")
-    heap_before: = mem.heap_used_bytes()
-    // Its own arena, freed before the heap is compared: a shared one can grow here.
-    arena: = Arena(16 * 1024)
-    assert(spans_of("[(（]", "a(b（c", arena).equals("1,2 3,6 "), "either bracket matches whole")
-    assert(spans_of("[(（]+", "x(（(y", arena).equals("1,6 "),
-        "a quantifier repeats whole characters")
-    assert(spans_of("[a-c（é]", "dbé（", arena).equals("1,2 2,4 4,7 "),
-        "a range and characters outside ASCII mix")
-    assert(spans_of("[\\é]", "é", arena).equals("0,2 "), "an escaped `é` is `é`")
-    assert(spans_of("[é-]", "-é", arena).equals("0,1 1,3 "), "a `-` at the end stays a `-`")
-    // `è` shares its first byte with `é`; a class of bytes would match it.
-    assert(spans_of("[é]", "è", arena).equals(""), "`[é]` does not match `è`")
-    // `\w` stays one byte.
-    assert(!matches("^\\w$", "é"), "`\\w` takes no character outside ASCII")
-    folded: = regex.Regex.compile_with("[é(]x", ::{ .ignore_case = true }) catch
+    defer group: = regex.Regex.compile_ignoring_case("(ab)+|x{2}") catch
         panic("the pattern compiles")
-    assert(folded.is_match("éX") && folded.is_match("(x"), "ignore_case folds beside `é`")
-    folded.free()
-    arena.free()
-    back_to(heap_before, "a class with characters outside ASCII frees what it made")
-    verdict.pass("A class takes a character outside ASCII whole; a range or negation is refused.")
-
-// ==========================================
-// std/regex: what stays refused. Caution: **Test each by its reason.**
-// ==========================================
-fn test_regex_still_refused() //< lookaround and backreferences, under every option
-    verdict.start("[Regex] lookaround and backreferences stay refused...")
-    for p in U8[][]::{ "(?=a)", "(?!a)", "(?<=a)b", "(?<!a)b" }
-        assert(rejected_with(p, .dangling_quantifier), "a lookaround is refused")
-    assert(rejected_with("(a)\\1", .unsupported_backreference), "a backreference is refused")
-    both: = regex.Regex_options::{ .multi_line = true, .ignore_case = true }
-    assert(refused_with("(a)\\1", both, .unsupported_backreference),
-        "a backreference is refused under the options too")
-    verdict.pass("Lookaround and backreferences are refused, with or without options.")
+    assert(group.is_match("aBAb") && group.is_match("Xx"), "a group and a count fold too")
+    verdict.pass("compile_ignoring_case matches ASCII letters in either case, sets included.")

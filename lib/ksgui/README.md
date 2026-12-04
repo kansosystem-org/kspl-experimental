@@ -39,7 +39,7 @@ Run `make test` from this folder with `ksplc` and a C compiler ([`lib/ksgui/Make
 
 | To make | Write | What comes back |
 | :-- | :-- | :-- |
-| The window | `Window("title")`, with `defer` in front | The window; `win.body()` is the column that fills it. `win.text()` builds a text with numbers in it (below). `set_title` and `set_icon` (a PNG or an SVG) tell it apart in the taskbar. With `"ksgui/place" as _place` imported, `set_size` and `remember_bounds(path)` decide where it opens, and `resize` and `size` change and read its size while it shows |
+| The window | `Window("title")`, with `defer` in front | The window; `win.body()` is the column that fills it. `win.text()` builds a text with numbers in it (below). `set_title` and `set_icon` (a PNG or an SVG) tell it apart in the taskbar. With `"ksgui/place" as _place` imported, `set_size` and `remember_bounds(path)` decide where it opens |
 | A column, a row, a grid | `box.column()`, `box.row()`, `box.grid(2)` | A `Box` to make parts in |
 | A frame with a title | `box.group("Connection")` | A `Box`, laid out as a column |
 | A text | `box.label("Ready")` | A `Label`: `set_text`, `set_number`, `text`, `set_strong` (bold) |
@@ -115,23 +115,6 @@ other: = screens.tab("Counterpart")
 * **Every tab's parts stay in the window.** A part on a tab that does not show keeps its value, and takes every call.
 * **The person drags a splitter's divider, or moves it with the arrow keys.** `share()` reads where it stands, in percent.
 * **The window keeps the chosen tab and the divider's place**, so a reload shows both again.
-
-### A part that hides
-
-**Every handle has `set_shown(on, fit)` and `shown()`**, with no further import. A hidden part takes no room, and keeps its values.
-
-```kspl
-// fold.kspl (a fragment)
-state.log_pane = halves.second() // the lower pane of a splitter; the state keeps its handle
-state.log_pane.log("Traffic").stretch()
-controls.toggle("Hide log").on_change(state@, fn(state, on) {
-    state.log_pane.set_shown(!on, .window_follows);
-})
-```
-
-* **`fit` says what the window does**: `.window_stays` keeps its size, and `.window_follows` shrinks it by the part's room and gives it back its size. Only a window of the browser's own changes its size.
-* **A hidden pane of a splitter takes the divider with it**, and the other pane fills the splitter. Shown again, the pane takes its share back.
-* **The focus in a part that hides moves on to the next control.**
 
 ### Menus, a question, a file and a copy
 
@@ -256,7 +239,6 @@ counter: could not start a browser. Open /tmp/counter-0123456789abcdef.html in o
 | File | Content |
 | :-- | :-- |
 | [`lib/ksgui/gui.kspl`](gui.kspl) | The window, the boxes, the six plain controls, timers, `post` and `run` |
-| [`lib/ksgui/handle.kspl`](handle.kspl) / [`lib/ksgui/place.kspl`](place.kspl) | What every handle can do, such as hide its part; and the window's size and place |
 | [`lib/ksgui/tint.kspl`](tint.kspl) / [`lib/ksgui/toggle.kspl`](toggle.kspl) / [`lib/ksgui/hold.kspl`](hold.kspl) / [`lib/ksgui/image.kspl`](image.kspl) / [`lib/ksgui/table.kspl`](table.kspl) / [`lib/ksgui/log.kspl`](log.kspl) | A kind of part each: a text's colour, a toggle button, a button that holds, an image, a table and a log |
 | [`lib/ksgui/tabs.kspl`](tabs.kspl) / [`lib/ksgui/split.kspl`](split.kspl) | Two kinds that hold parts: tabs, and a splitter's two panes |
 | [`lib/ksgui/menu.kspl`](menu.kspl) / [`lib/ksgui/dialog.kspl`](dialog.kspl) / [`lib/ksgui/clipboard.kspl`](clipboard.kspl) | What stands in no box: the menus, the questions with the file dialog, and the clipboard |
@@ -282,7 +264,6 @@ Run `ksplc doc lib/ksgui/gui.kspl` to list the published API of one file. Each o
 * **A variable named `table` or `log` hides a file imported under that name.** Import with braces, `import "ksgui/table" { Table }`, and the name stays free.
 * **`ask` returns before the person answers.** Put what follows the answer into the function that `ask` takes.
 * **A copy that follows no press is refused by the browser.** A timer's function cannot copy. `on_done` then hears false.
-* **In a grid, the cells after a hidden part move up into its place.** Hide a whole field, or a whole row of the grid.
 * **A group's name is its title, and a tab's is its title.** Where a table inside has the same label, give one of them another name with `named()`.
 
 ## Further reading

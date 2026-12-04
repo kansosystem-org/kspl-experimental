@@ -51,7 +51,6 @@ Each row is a bug or attack that other libraries are known for. It says what `st
 | `math` | **The absolute value of a signed integer's minimum is the minimum itself**, so a check `abs(x) >= 0` fails | C's `abs` (undefined), Java's `Math.abs` | `math.abs` stops the program there, naming the reason |
 | `lang` (`Option`) | **Null references**: a forgotten check for `null` still compiles | A raw pointer's `null` | `T?`'s content comes out only through `switch`. The linter's [H0701] proposes `T?` for a raw pointer returned as `null` |
 | `chars`, `regex`, `subproc` and the rest | **"None" spelt as a value of the answer's own type**: a `-1`, an empty string or a flag beside the value. A forgotten check still compiles, and the stand-in flows on as data | C's `EOF` and `-1`, an `indexOf` or `find` answering -1 | "There can be none" is `T?`, and "it failed" is `T!E`, never a stand-in ("Absent or failed: one rule" below) |
-| `difflib` | **A frequent element silently stops matching.** Python's default makes an element junk where it fills over 1% of a long sequence, so a diff of a long file misses equal lines | Python's `difflib` (`autojunk`) | There is no junk rule: every equal element can match ("A diff gives Python's answer, not the shortest one" below) |
 | `mem` | **Double free and use after free** | `malloc` / `free` | The arena (`Arena`) is the main route, and `defer` shows in the code where memory is freed. The compiler traces the paths for a use after the free |
 
 **Randomness**
@@ -402,9 +401,7 @@ The diagram shows how `xs.where(p).select(f)` nests one stage inside the next, a
 ```mermaid
 flowchart LR
     L["a List"] --> S["List_seq: walks the list"]
-    V["a slice"] --> W["Slice_seq: walks the slice"]
     S -->|"where(p)"| K["Keep: keeps what passes p"]
-    W -->|"where(p)"| K
     K -->|"select(f)"| C["Conversion: passes each through f"]
     C --> D["for x in / to_list / count"]
 ```
@@ -430,7 +427,7 @@ Only `where` (keep the elements that pass a test) and `select` (turn each elemen
 | :-- | :-- | :-- |
 | A stage of the chain | `where`, `select` | The chain |
 | Needs the whole list | `order_by` / `distinct` | `List<\|T\|>` |
-| Returns one answer | `any` / `all` | `List<\|T\|>` and a slice |
+| Returns one answer | `any` / `all` | `List<\|T\|>` |
 | A sum | None: write the `for` loop | — |
 
 There is no `sum`: without overloading, it would be one method per numeric type, each the three-line loop a `for` writes. **Each new kind of stage multiplies the code** that keeps every operation callable from every stage. Those operations cannot be a trait's methods (the section above).
@@ -448,24 +445,6 @@ Caution: **Do not turn it back into a function pointer.** `where` / `any` / `all
 * **Why no closure, as `distinct` takes**: the common question is "is this name in this list", and a closure would repeat `a.equals(b$)` at every call. A test of any other kind is `any`.
 * **Why no trait bound on the `impl`**: a bound on an `impl` is checked for every instance of the type. A `List` of structs would then fail to compile where nothing calls `contains`. Without it, a type with no `equals` is refused where it is called, with the type named.
 * **Why not `==`**: a slice has no `==`, so it would refuse a list of texts.
-
-### A slice takes the chain, `any` and `all`
-
-**`where`, `select`, `any` and `all` stand on every slice (`T[]`).** A fixed table, such as `const KEYWORDS: U8[][]`, is a slice. So `KEYWORDS.where(p).to_list(arena)` is written as on a `List`, with no copy into a `List` first.
-
-**`List` hands its view to `any` and `all`, but keeps its own start of a chain (`List_seq`).** A chain is built first and driven later, often by a `for` whose body may `push` and so move the elements. `List_seq` reads the list each time an element is asked for. A view taken when the chain was built would point at the old elements.
-
-### `equals` compares element by element; a text keeps its own
-
-**`xs.equals(ys)` answers whether two slices hold equal elements in the same order.** It calls each element's `equals`, as `contains` does, so a slice of texts compares by bytes. `List.equals` takes a slice and hands its view to it, so a literal passes as it stands and another `List` passes `ys.view()`.
-
-**A text (`U8[]`) keeps its own `equals`**, the one byte compare that a `Map` key uses. It stands beside the generic one and wins for `U8[]` ("A specific method beside a generic one" in [`../../docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md)). So a `Map` with text keys is as fast as before. A `List<|U8|>` compares as a text too, through its view.
-
-**Making every slice `Hashable` would also give one generic `equals`, and is refused for its cost.** Each byte of a text would then be compared through the element's `equals`, not `memcmp`. Measured on one program, `Map` lookups with text keys took 1.6 times as long, and a comparison of two 100 KB texts 15 times.
-
-### A read-only holder views a list as it views a `Str`
-
-**`xs.view()` gives a read-only slice of every element, and takes a `Self@`.** `slice`, `sub` and `sub_from` take a `Self$@`, so a function handed a `List<|T|>@` could cut no part of it. `xs.view().sub(start, len)` cuts one now. `Str.view` has the same name and the same reason.
 
 ### `push_all` grows once and reads a view of the list itself
 
@@ -534,15 +513,6 @@ flowchart LR
 
 **Why `peek()` returns a slice into the buffer**: embedded send paths stream what accumulated straight to the device, so a copy would add a buffer. The cost: `peek()` returns only the part up to the wraparound, so taking everything goes round `peek` → `consume` twice.
 
-### A diff gives Python's answer, not the shortest one
-
-**`std/difflib` gives what Python's `difflib.SequenceMatcher` gives**, with `autojunk=False` and no junk function. A program ported from Python then shows the same diff and the same ratio. Ties go to the run that starts first in `a`, then first in `b`, as in Python.
-
-* **Why not the shortest diff**: the fewest edits (Myers, git's default) can match a common line, such as `}`, far from where it belongs. The longest common run first tends to read as a person expects. The cost is a diff that is sometimes longer than it needs to be.
-* **Why no junk rule**: Python's `autojunk` is on by default. Where `b` holds 200 elements or more, an element that fills over 1% of its places becomes junk, and never starts a match. A diff of a long file then misses equal lines, and nothing says so. `std/difflib` has no such rule, so every equal element can match.
-* **Why a comparison, not an equality or a hash**: an equality alone allows only a search of every pair, O(n × m) per search. A hash table of elements from outside invites hash flooding. The `Map` row of "Known holes, and what would fill them" keeps that out of std. A comparison sorts `b`'s places once, and a binary search then finds each element's equals: O((n + m) log m) comparisons.
-* **What stays as in Python**: many equal elements, such as a long run of one value, still take quadratic time or worse. `ratio` depends on the order of the two sequences. Python's last block of length 0 is left out, since every block in the list is then a real run.
-
 ## Strings, numbers and bytes
 
 ### String functions are split by whether they allocate
@@ -567,16 +537,6 @@ Caution: **Do not make `chars` point at `str`.** `str` imports `chars`, so the c
 **"The caller frees it" is no reason to return it mutable.** A free needs no write permission (`dealloc` takes it through an explicit cast). A caller that needs to rewrite the string fills a buffer (`rand.fill`) or copies (`arena.dup_str`).
 
 **Axis 1 (the binding's `$`) remains.** With a `U8[]` returned, the caller still chooses whether the variable later takes a different string. (The two axes are "4.2 The two axes of mutability" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md#42-the-two-axes-of-mutability).)
-
-### Whitespace has two tests: ASCII's and Python's
-
-**`U8.is_space` and `trim_spaces` know four bytes: space, tab, newline and carriage return.** A protocol such as HTTP names exactly those, so a wider test would accept what the peer refuses.
-
-**`I32.is_unicode_space` takes the 29 code points of Python's `str.isspace`.** A tool ported from Python then finds the same spaces, no-break space (U+00A0) and ideographic space (U+3000) included. U+200B, the zero-width space, is not in the set, as in Python.
-
-**There is no trim by Unicode spaces.** `str` brings `chars` along, so every program that uses strings would pay for its lines (`make test-thin-use` caps them). A caller builds one from `codepoint_at` and `is_unicode_space`.
-
-**`codepoint_at` reads one strict sequence**, the one `utf8_seq_len` accepts, and gives none for anything else. A broken byte, an offset inside a character and an offset past the end all give none. So a decoder cannot read an overlong form as a `/` or a `.`, which bypassed path checks in other programs.
 
 ### `dedent`, which removes common indentation, empties a whitespace-only line
 
@@ -625,12 +585,6 @@ Caution: **Do not free the old buffer before the copy.** The copy then reads fre
 
 **A refusal of such a write is not taken instead.** A view is an address and a length, so the type cannot say which builder it came from. A refusal at run time would cost every write the address comparison that the working version avoids.
 
-### `Str`'s fields are read; a change goes through a method
-
-**`Str`'s `ptr`, `len` and `cap` are `pub` so that code can read them.** A field cannot be public to read and private to write, and making them private would break every reader of `len`.
-
-**A change goes through a method: `truncate` keeps a head, `clear` empties, and `drop_prefix` drops a head.** Each marks the views of the old bytes as ended, so the address sanitizer finds one still read ("The sanitizer sees a stale view" above). A `len` written by hand skips that, and a larger one reads bytes never written. `truncate` matches `List.truncate`: a count at or past the length does nothing, and a negative one stops the program.
-
 ### `arena.text()` grows its text inside the arena
 
 **An `Arena_str` grows its text in the arena that made it, never on the heap.** So a builder dropped before `take()` costs only arena space, which the arena gives back when it is freed. A failure thrown between `text()` and `take()` therefore leaks nothing. With a buffer on the heap, every such path would need its own `free`.
@@ -661,8 +615,6 @@ Caution: **In a fixed buffer (`from_buffer`), do not rewind to a mark saved sinc
 **`.N` keeps multiple precision**, since its digits run as far as the 309th of `1e300`. It is written far less often than the shortest form. **It uses about 3KB of stack**, which a bare-metal program on a small stack must allow for. The shortest form needs about a quarter of that.
 
 NaN and infinity (`nan` / `inf` / `-inf`) pad to a width with spaces only, since the `0` flag and the digit separator need digits.
-
-**The `+` of a format specifier adds a sign only where none is written**, so the sign stays the sign bit's. C's `%+.1f`, Python's `+.1f`, Rust's `{:+.1}` and Java's `%+.1f` all write `-0.0` for -0.0 and for -0.04, and KSPL does the same. Python 3.11 added `z` to turn such a `-0.0` into `0.0`; KSPL has no such option yet. **A NaN takes no `+`**, as in Rust and Java, while C and Python write `+nan`. KSPL already drops a NaN's sign bit, and a `+` would claim a sign the value lacks.
 
 `%p` (a pointer) cannot match the host: glibc prints lower case with `0x`, and MSVC's UCRT upper case, zero-padded, without it. Bare metal fixes `0x` plus lower-case hexadecimal as **its own contract**, which the harness checks.
 
@@ -705,7 +657,7 @@ Caution: **Cap both the mantissa and the exponent.** Otherwise a 20th digit over
 
 ### Format-specifier dispatch per type stays as an impl per type
 
-`std/strfmt.kspl` implements `fmt_spec` / `fmt_plus` / `fmt_prec` / `fmt_hex` / `fmt_char` separately for eleven built-in types. Each delegates to the shared `int_fmt_spec` / `hex_fmt_spec` / `float_fmt_spec`, so the impls read as one shape repeated. **They are not folded, because the return type differs per type**: `Int_fmt` (signed, and `U8` through `U32`), `Uint_fmt` (`U64`) or `Float_fmt` (`F32` / `F64`). A default body declares one return type.
+`std/strfmt.kspl` implements `fmt_spec` / `fmt_prec` / `fmt_hex` / `fmt_char` separately for eleven built-in types. Each delegates to the shared `int_fmt_spec` / `hex_fmt_spec` / `float_fmt_spec`, so the impls read as one shape repeated. **They are not folded, because the return type differs per type**: `Int_fmt` (signed, and `U8` through `U32`), `Uint_fmt` (`U64`) or `Float_fmt` (`F32` / `F64`). A default body declares one return type.
 
 ### `abs`, `min` and `max` are one generic each
 
@@ -733,15 +685,10 @@ Write hexadecimal as `\{v:x\}` or `\{v:08x\}`. The specifier's rules are "3.6.2 
 | Method | What it handles |
 | :-- | :-- |
 | `fmt_spec` | Width, `0` padding, `,` grouping |
-| `fmt_plus` | The same, plus a `+`; only signed integers and floating point have it |
-| `fmt_prec` | The same, plus digits after the point, and the `+` as an argument |
+| `fmt_prec` | The same, plus digits after the point |
 | `fmt_hex` | Hexadecimal |
 
 As arguments to one method, a `:x` on a float or a `:.2` on an integer would be ignored with no message. With the split, the interpolation stops with "there is no such method".
-
-**`+` on an unsigned integer stops there too**, though Rust writes `+5` for a `u32` and C ignores the flag. An unsigned value is never negative, so the `+` would mark every value. A difference that wrapped below zero would print as `+4294967295`, which looks like a real answer. **`fmt_prec` takes the `+` as an argument** instead of a sixth method, since every type that has `fmt_prec` takes a `+`.
-
-**There is no space flag** (C's `% d`, Python's `' '`), which writes a space where `+` writes `+`. Rust does without one too. A width already lines up a column of signed values.
 
 **`strfmt.hex(v, n)` exists only for a leading `0x`** (`\{strfmt.hex(addr, 8)\}` writes `0x10000144`). **No wrapper stands beside a specifier for width, zero padding, grouping or digits after the point**: that would be a second spelling (Principle 6 in [`../../docs/DESIGN-principles.md`](../../docs/DESIGN-principles.md)). Where the width is known only at run time, call the method that a specifier desugars to, such as `v.fmt_hex(n, true, false)`.
 
@@ -792,41 +739,18 @@ Three words are used below:
 
 A search keeps the ways alive at the current byte in a list, in the order the pattern prefers them. It carries every way whose step matches the byte to the next byte's list. It follows the steps that read no byte until each way stands on one that does. **Two ways that reach the same state at the same byte have the same future**, so the later one is dropped. So a list holds at most one way per state, and a byte costs at most one visit to each state. This is Thompson's construction run as a *Pike VM*, the engine behind RE2, Go's `regexp` and Rust's `regex`.
 
-### A search reads the compiled pattern only
+### Ignoring case changes the tree, not the search
 
-**`find`, `find_all`, `is_match`, `replace` and `replace_by` take the `Regex` read-only** (`Self@`). Each call makes its own work space: the two lists of ways, the walk and the slots, in one block that the call frees. So after `compile` nothing writes the `Regex`. One compiled pattern can serve any number of searches, threads included, with no lock.
+**`compile_ignoring_case` folds ASCII letters once, in the tree** (`fold_case_alts` in `std/regex_node.kspl`). A letter becomes a set of its two cases, and a set takes the other case of each letter it holds. So `[^a]` leaves out `A` too. The program and the search are those of any pattern, so the time stays linear.
 
-* **Why the work space is not kept in the `Regex`**: a kept one makes every search a write. A caller with a read-only handle could not search, and two threads would need a lock or a pool. A search on a short line pays one allocation for it. That is a small part of the cost that "For a hot loop over many lines, look by hand" below measures.
-* **`find_all` and the replacing functions make the work space once** and use it for every match.
-
-### The options change the tree, not the search
-
-**`compile_with(pattern, ::{ .ignore_case = true, .multi_line = true })` takes the options as a struct**, `Regex_options`. A field left out is `false`, and `compile(pattern)` is `compile_with` with none. KSPL has no argument named at the call. A struct of settings names each one instead ("Appendix A: Features not carried, and what to write instead" in [`../../docs/SPEC-programming-language.md`](../../docs/SPEC-programming-language.md#appendix-a-features-not-carried-and-what-to-write-instead)). One function per mix of options would double with each option, and a row of `Bool`s would not say which is which.
-
-**A flag in the pattern (`(?i)`, `(?m)`) is not read.** It would be a second way to say the same, inside a text a person types.
-
-**`ignore_case` folds ASCII letters once, in the tree** (`fold_case_alts` in `std/regex_node.kspl`). A letter becomes a set of its two cases, and a set takes the other case of each letter it holds. So `[^a]` leaves out `A` too. The program and the search are those of any pattern, so the time stays linear. **Only ASCII letters fold**, as `str`'s and `chars`'s case functions do. A byte past ASCII matches itself alone.
-
-**`multi_line` makes `^` and `$` match at each line's start and end too.** The parse writes them as two other zero-width tests (`line_start` and `line_end`). Each test looks at one or two bytes beside the position, so the time stays linear.
-
-| Position | `^` | `$` |
-| :-- | :-- | :-- |
-| The text's start or end | Matches | Matches |
-| Right after a `\n` | Matches | — |
-| Right before a `\n` | — | Matches, unless a `\r` comes just before the `\n` |
-| Right before a `\r\n` | — | Matches |
-| Between the `\r` and the `\n` of a `\r\n` | No | No |
-| Beside a `\r` alone | No | No |
-
-* **Why `\r\n` is one line end**: a text from Windows ends each line with `\r\n`. With `\n` alone, `^(.*)$` on such a line would take the `\r` into the group, and `\w+$` would never match. A tool that reads a file in Python's text mode never sees the `\r`, so a port of it would break on that text alone.
-* **Why a `\r` alone ends no line**: no text in use today ends its lines that way. Taking it as a line end would also match `$` between the two bytes of `\r\n`.
-* **Without `multi_line`, `$` matches only at the text's end**, not before a last `\n` too. So `^\d+$` refuses `"12\n"`; take the line with `str`'s line functions first.
+* **Only ASCII letters fold**, as `str`'s and `chars`'s case functions do. A byte past ASCII matches itself alone, as `compile` already reads it.
+* **A flag in the pattern (`(?i)`) is not read.** It would be a second way to say the same, inside a text a person types.
 
 **The answer is the one a search with steps back would give** (*leftmost-first*). The earliest start wins; from it, the match the pattern's order prefers, so `a|ab` on `ab` matches `a`. Every start runs in the same pass, at lower priority than the ways already alive. When a way reaches `done`, the ways after it are dropped, and those before it go on and can replace the match.
 
 **A match does not recurse**, so a text is never refused for its length.
 
-**A start at a byte that no match begins with is skipped**, using the first bytes that `compile` gathers. A pattern whose every alternative starts with `^` starts only at the search's first position, unless `multi_line` is set.
+**A start at a byte that no match begins with is skipped**, using the first bytes that `compile` gathers. A pattern whose every alternative starts with `^` starts only at the search's first position.
 
 ### Repetitions are written out, and the program's size is limited
 
@@ -860,19 +784,9 @@ In an optional round, a body that can match empty is wrapped in a step that open
 
 **The positions are indices into the original string.** The search moves its start (`search`'s `from`) rather than cutting the string, which would leave the groups' offsets for the caller to add back unnoticed. `make debug`'s `test_regex_find_all` reads the second entry's group from the original string.
 
-**Each search is linear in what it reads, but `find_all` searches again from each match's end.** A search can read past its match while it follows a preferred way that fails later. The next search reads those bytes again. `\w*x|\w` over a long word reads the rest of the word once per letter. So over a text built for it, `find_all` takes time quadratic in the text, and so do `replace` and `replace_by`. Each entry also holds a whole `Slots`, heavier than the span alone.
+**Each search is linear in what it reads, but `find_all` searches again from each match's end.** A search can read past its match while it follows a preferred way that fails later. The next search reads those bytes again. `\w*x|\w` over a long word reads the rest of the word once per letter. So over a text built for it, `find_all` takes time quadratic in the text. Each entry also holds a whole `Slots`, heavier than the span alone.
 
 **No work budget stops it.** A budget would let `find` and `find_all` fail, against "Only `compile` can fail" above. So the limit is the caller's: `find_all`'s comment says not to run it with both the pattern and the text from outside. Today no package calls it on outside text.
-
-### Replacing: a fixed text, or a function per match
-
-`replace(text, new, arena)` returns a new string with every match replaced by `new`. `replace_by(text, make, arena)` calls `make` with each `Match` and the text, and puts what it returns there. The result goes in `arena`, as `str`'s `replace` does. Both take the matches that `find_all` gives, empty ones included: `x*` replaced by `-` in "abxd" gives "-a-b--d-", as Python's `re.sub` gives.
-
-**The fixed text is copied as it is: `$1` and `\1` in it are plain characters.** A group goes into the result through `replace_by`, which reads it with `m.group(n, text)`.
-
-* **Why there are no group references in the fixed text**: they make a text that comes from data change silently. A `$` or a `\` in it becomes a group, an error, or nothing, and each library spells the escape apart (`$$`, `\\`). `$1a` also reads as a group named `1a` in some of them. A function names its group by number, and the compiler checks the call.
-* **Why the function takes the `Match`, not the matched string**: a string loses the groups. A run of spaces as long as the match needs only `m.end - m.start`.
-* **What the function returns is copied at once**, so a scratch arena can hold it. The function runs once per match, in order.
 
 ### An unused group is none; a missing group panics
 
@@ -884,26 +798,6 @@ In an optional round, a body that can match empty is wrapped in a step that open
 ### For a hot loop over many lines, look by hand
 
 **For work line by line over hundreds of thousands of lines, look at the text by hand** (`starts_with` and an index). A search on a line pays for its lists before it reads a byte, then carries each way the alternatives open. Over 200,000 short lines, `^GET /`, `^(GET|POST) /` and `(GET|POST) /` each take tens of times what `starts_with` takes. A regular expression suits few applications of a complex pattern, such as a few searches over one log.
-
-The times below are rough guidance, not a promise. They were measured over 200,000 lines of about 36 bytes (7.2 MB), in a program built by `ksplc main.kspl main` with clang 22, on one core of a cloud machine. A run repeats them within about 20%.
-
-| Work | Time | Each |
-| :-- | --: | :-- |
-| `starts_with("GET /")` on every line | under 1 ms | a few ns a line |
-| `is_match` of `^GET /` on every line | 13 ms | 65 ns a line |
-| `is_match` of `^#.*$` on every line | 70 ms | 0.35 µs a line |
-| `find` of `(\d+) (bytes\|created)` on every line | 135 ms | 0.7 µs a line |
-| 10 patterns, `is_match` of each on every line | 150 ms | 75 ns a pattern a line |
-| `find_all` of `^#.*$` with `multi_line`, over the whole text at once | 85 ms | 66,666 matches |
-| `replace_by` of `#[^\n]*`, each comment to spaces, over the whole text | 90 ms | 66,666 matches |
-| `find_all` of an alternation of 8 words, over the whole text | 75 ms | about 100 MB a second |
-| `find_all` of `\w+` over the whole text | 600 ms | 1.3 million matches, 0.45 µs each |
-| `compile` of `^(\w+)=(.*)$` | 2 µs | once a pattern |
-
-* **Compile once, outside the loop.** A `compile` costs as much as a few searches on a line.
-* **Each match costs a search's setup**, so a pattern with many short matches (`\w+`) is the slowest per byte. A pattern that matches rarely runs fast, as a start at a byte no match begins with is skipped.
-* **Many patterns on each line add up**: each one is a search of its own. Where a line's first bytes decide which pattern applies, test them by hand first.
-* **`multi_line` finds each line in one search over the whole text**, with no split into lines first. It takes about as long as a search on each line.
 
 ### After `\`, an alphanumeric is accepted only in a defined escape
 
@@ -942,7 +836,7 @@ A pattern with more than 9 capture groups is refused with `too_many_groups`. A c
 | `[\d-z]` | Refused: `invalid_range` |
 | `-` at the head or tail of a class, or `\-` | A literal `-` |
 
-**`.` does not match `\n`**, as in Python, Java and Rust by default, where an option (`(?s)`) changes it. No option of `Regex_options` changes it, so a newline is matched with `[\s\S]`, and a `.*` brought from elsewhere keeps its span.
+**`.` does not match `\n`**, as in Python, Java and Rust by default, where an option (`(?s)`) changes it. KSPL holds no options, so a newline is matched with `[\s\S]`, and a `.*` brought from elsewhere keeps its span.
 
 **The counted repetitions `{n}` `{n,}` `{n,m}` are held**, since `\d{4}-\d{2}` is needed daily. `*` `+` `?` are shorthands on the same tree (`.repeat`'s minimum and maximum), so an answer cannot split across two paths. A count on a group takes the same pair (`.group_repeat`'s); only `(ab){0,1}` takes `(ab)?`'s shape. The upper bound is `MAX_REPEAT_COUNT` (1000, as in RE2 and Go).
 
@@ -950,27 +844,20 @@ A pattern with more than 9 capture groups is refused with `too_many_groups`. A c
 
 **A malformed range is refused too** (`invalid_range`). The reversed `[z-a]` would build a class that matches nothing, with no error. A `-` beside a set (`[\d-z]`) reads as neither a range nor a character.
 
-### `.` and `\w` match one byte; a class takes a character whole
+### `.` and a class match one byte
 
-**The search reads one byte at a time, and `.`, `\w`, `\d`, `\s` and `\b` each test one byte.** A character outside ASCII takes two to four bytes in UTF-8. So it matches as a whole run of literal bytes (`café` finds "café"), or as a member of a class.
+**The search reads one byte at a time, and `.`, a class, `\w`, `\d`, `\s` and `\b` each test one byte.** A character outside ASCII takes two to four bytes in UTF-8. So it matches only as a whole run of literal bytes: `café` finds "café".
 
 | Pattern | Result |
 | :-- | :-- |
 | `café`, `(é)+` | Matches the character whole |
-| `[(（]`, `[a-z（é]`, `[(（]+` | Matches one whole character of the class; `[é]` does not match `è` |
-| `[^αβ]`, `[a-é]`, `[а-я]` | Refused: `unsupported_non_ascii` |
+| `[é]`, `[^αβ]`, `[a-é]` | Refused: `unsupported_non_ascii` |
 | `é+`, `é*`, `é?`, `é{2}` | Refused: `unsupported_non_ascii` |
 | `.` against "é" | Matches its first byte only, so `^.$` does not match "é" |
 | `.*`, `[^,]*` | Cover a character outside ASCII whole, as they read every byte of it |
 | `\w`, `\b` | Count only ASCII letters, digits and `_` as word characters |
 
-**A class that holds a character outside ASCII becomes a group** (`class_with` in `std/regex.kspl`). `[a-c（é]` is read as `(?:[a-c]|（|é)`: the ASCII members stay one byte's test, and each other character is a run of literal bytes. The search still reads one byte a step, so the time stays linear. A byte in a class that starts no whole UTF-8 character is refused.
-
-**Why a negated class and a range are refused**: either needs a test of whole characters. `[^α]` must match one whole character that is not `α`, and `[а-я]` any of 32 characters. A test of one byte would split them, with no error. A table of code points and a split of each range into byte sequences would answer them; that is left until a program needs it.
-
-**Why a quantifier after a character is refused**: it would split the character with no error. `é+` would repeat only the last byte of `é`, so it would match `é` and not `éé`. A group or a class repeats the whole character: `(é)+`, `[é]+`.
-
-**Why `\w` and `\b` stay ASCII**: a Unicode `\w` needs Unicode's tables of letters and digits, which `std` does not hold. A known set of letters outside ASCII is written in a class: `[\wàáâ]`.
+**Why a class or quantifier is refused**: it would split the character with no error. `[é]` would match any one byte of `é`, and so the first byte of `è` too. `é+` would repeat only the last byte of `é`, so it would match `é` and not `éé`. A group repeats the whole character: `(é)+`.
 
 **Why `.` is not refused**: `.*` and `.+` read every byte, so they cover a character whole, and they are the common use. One `.` against a character outside ASCII matches a part of it; a `.` between two literals (`caf.\b`) then finds nothing. **A search over text outside ASCII writes the character itself.**
 

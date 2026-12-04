@@ -32,7 +32,7 @@ fn empty(arena: Arena$@): Styles //< a document with no styles part
 fn read(src: U8[], arena: Arena$@): Styles!U8[] //< reads `styles.xml`
     $list: = List<|Style|>(arena)
     $keys: = List<|Keyed|>(arena)
-    $x: = xml.reader(src, arena)
+    $x: = xml.reader(src, arena)!
     $id: U8[] = ""
     $s: = Style::{ .parent = "", .name = "", .outline = -1, .num_id = "", .level = -1,
         .vanish = -1 }
@@ -48,9 +48,9 @@ fn read(src: U8[], arena: Arena$@): Styles!U8[] //< reads `styles.xml`
         if ev != xml.Event.start
             continue
         if x.name.equals("style")
-            kind: = x.attr_or("type", "paragraph")
+            kind: = x.attr_or("type", "paragraph", arena)!
             id =
-                (x.attr_or("styleId", "")
+                (x.attr_or("styleId", "", arena)!
                 if kind.equals("paragraph") || kind.equals("character") else "")
             s = Style::{ .parent = "", .name = "", .outline = -1, .num_id = "", .level = -1,
                 .vanish = -1 }
@@ -61,17 +61,17 @@ fn read(src: U8[], arena: Arena$@): Styles!U8[] //< reads `styles.xml`
         if x.name.ends_with("Change")
             x.skip()!
         else if x.name.equals("vanish")
-            s.vanish = 1 if is_on(x.attr_or("val", "true")) else 0
+            s.vanish = 1 if is_on(x.attr_or("val", "true", arena)!) else 0
         else if x.name.equals("basedOn")
-            s.parent = x.attr_or("val", "")
+            s.parent = x.attr_or("val", "", arena)!
         else if x.name.equals("name")
-            s.name = x.attr_or("val", "")
+            s.name = x.attr_or("val", "", arena)!
         else if x.name.equals("outlineLvl")
-            s.outline = small(x.attr_or("val", ""))
+            s.outline = small(x.attr_or("val", "", arena)!)
         else if x.name.equals("numId")
-            s.num_id = x.attr_or("val", "")
+            s.num_id = x.attr_or("val", "", arena)!
         else if x.name.equals("ilvl")
-            s.level = small(x.attr_or("val", ""))
+            s.level = small(x.attr_or("val", "", arena)!)
     return Styles::{ .list = list, .by_id = sorted_names.sorted(keys@, arena) }
 
 fn is_on(val: U8[]): Bool //< whether an on-off property's `val` turns it on

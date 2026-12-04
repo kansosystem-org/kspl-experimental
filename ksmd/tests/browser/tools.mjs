@@ -800,8 +800,9 @@ export function tools({ browser, page, media, js, settle, until, press, type, se
         "a filter still narrows the rows");
       await menu("filter-clear");
       check(await js("Array.from(document.querySelectorAll('#doc tbody tr')).filter((r) => !r.hidden).length === 2 && " +
-        "!document.querySelector('#doc .filter-arrow.on')"),
-      "Show all rows shows every row, and no column's arrow says a filter stands");
+        "!document.querySelector('#doc .filter-note') && !document.querySelector('#doc .filter-arrow.on')"),
+      "Show all rows shows every row, and no line above the table says a filter stands",
+      await js("document.querySelector('#doc .filter-note')?.textContent || ''"));
       // Last, since the bar takes the focus from the chosen cell.
       await press("h", CTRL);
       check(await js("!document.querySelector('.find').hidden && " +

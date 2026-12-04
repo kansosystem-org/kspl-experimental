@@ -296,7 +296,7 @@ The repository has three layers. From the top:
 | Layer | Contents | Role |
 | :-- | :-- | :-- |
 | index | The root `README.md`, `docs/` | Shows where everything is. **May point downward** |
-| implementation | `ksplc/` / `std/` / `lib/ksai/` / `lib/kspeg/` / `lib/ksos/` / `lib/kssrv/` / `lib/ksdb/` / `lib/kstls/` / `lib/ksimage/` / `lib/kszip/` / `lib/ksxml/` / `lib/ksgui/` / `ksmd/` / `ksagent/` | References among them go **only in the direction of import** (`ksplc→std`, `ksai→std`, `kspeg→std`, `ksos→std`, `kssrv→std`, `ksdb→std`, `kstls→std`, `ksimage→std`, `kszip→std`, `ksxml→std`, `ksgui→std`, `ksmd→std`, `ksagent→std`, `ksplc→kspeg`, `ksos→ksai`, `kssrv→ksai`, `kssrv→kstls`, `ksgui→kssrv`, `ksos→ksdb`, `ksmd→kssrv`, `ksagent→kssrv`, `ksagent→kstls`, `ksagent→kszip`, `ksagent→ksxml`) |
+| implementation | `ksplc/` / `std/` / `lib/ksai/` / `lib/kspeg/` / `lib/ksos/` / `lib/kssrv/` / `lib/ksdb/` / `lib/kstls/` / `lib/ksimage/` / `lib/ksgui/` / `ksmd/` / `ksagent/` | References among them go **only in the direction of import** (`ksplc→std`, `ksai→std`, `kspeg→std`, `ksos→std`, `kssrv→std`, `ksdb→std`, `kstls→std`, `ksimage→std`, `ksgui→std`, `ksmd→std`, `ksagent→std`, `ksplc→kspeg`, `ksos→ksai`, `kssrv→ksai`, `kssrv→kstls`, `ksgui→kssrv`, `ksos→ksdb`, `ksmd→kssrv`, `ksagent→kssrv`, `ksagent→kstls`) |
 | leaf | `tests/` / `tools/` | Point upward only |
 
 The chart shows the shape with a few of the packages; the table above is the full list of directions.
@@ -316,7 +316,7 @@ flowchart BT
 
 `ksos→ksdb` exists because `ksos` keeps an append-only record inside a device. **Do not create the reverse.**
 
-`ksmd→kssrv` and `ksagent→kssrv` exist because each has a server of its own, built on kssrv. Both pages are built with kssrv's browser client for the local server. kssrv owns that protocol, and names neither program. `ksagent→kstls` exists because ksagent reaches an https model server through kstls's TLS client. `ksagent→kszip` and `ksagent→ksxml` exist because ksagent reads Word and Excel files through them.
+`ksmd→kssrv` and `ksagent→kssrv` exist because each has a server of its own, built on kssrv. Both pages are built with kssrv's browser client for the local server. kssrv owns that protocol, and names neither program. `ksagent→kstls` exists because ksagent reaches an https model server through kstls's TLS client.
 
 `kssrv→kstls` exists for HTTPS alone, in one file of kssrv (`lib/kssrv/https.kspl`). A server that does not import that file links no OpenSSL.
 

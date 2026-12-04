@@ -261,17 +261,14 @@ impl Sema_ctx
             return false
         return !r.env.has_implemented_operator_trait(r.env.strip_ptr(recv_id), "Index_mut")
 
-    fn reject_const_index_place(r: Self$@, target_id: I32, err_node: Ast_node$@,
-        read_only_args: Bool) //<
-            //< Rejects an `Index_place` on immutable elements: read_only_args, or an `at` returning
-            //< **an unwritable place**
-            //< **A container with immutable elements can implement only `Index_ref`** ("Indexing"
-            //< in `../../../docs/SPEC-programming-language.md`). The immutability can ride on a
-            //< type argument, so each instance is checked. If not rejected, the generated C only
-            //< warns about the discarded const and **the write succeeds** (Principle 2).
-        if !read_only_args
-            sym: = r.resolve_operator_method(target_id, "at") catch
-                return
+    fn reject_const_index_place(r: Self$@, target_id: I32, err_node: Ast_node$@) //<
+        //< Rejects an `Index_place` whose `at` returns **an unwritable place**
+        //< **A container with immutable elements can implement only `Index_ref`** ("Indexing" in
+        //< `../../../docs/SPEC-programming-language.md`). Where the immutability comes from a type
+        //< argument (`Slice<|T|>`) the declaration cannot show it, so each instance is checked. If
+        //< not rejected, the generated C only warns about the discarded const and **the write
+        //< succeeds** (Principle 2).
+        if sym: = r.resolve_operator_method(target_id, "at")
             if sym.node == null
                 return
             ret_node: = sym.node.get_decl_type_node()
@@ -280,11 +277,11 @@ impl Sema_ctx
             ret_id: = ret_node.type_id
             if !r.env.is_pointer(ret_id) || !r.env.is_const(r.env.strip_ptr(ret_id))
                 return
-        r.err(err_node,
-            "a type whose elements are immutable cannot implement 'Index_place'. Its 'at' must \
-                return a writable place, but here it returns a read-only one. Implement 'Index_ref' \
-                instead, or put 'Index_place' on the mutable spelling only. For the mutable \
-                spelling, write the impl target as 'Name<|$T|>'")
+            r.err(err_node,
+                "a type whose elements are immutable cannot implement 'Index_place'. Its 'at' must \
+                    return a writable place, but here it returns a read-only one. Implement \
+                    'Index_ref' instead, or put 'Index_place' on the mutable spelling only. For the \
+                    mutable spelling, write the impl target as 'Name<|$T|>'")
 
     fn index_stops_permission_walk(r: Self$@, recv_id: I32): Bool //<
         //< Whether the subscript **ends the permission walk there**

@@ -454,53 +454,6 @@ async function floodNarrow(t) {
   }
 }
 
-// A pane that folds away: the divider goes with it, the other pane fills the splitter, the focus
-// leaves it, and the page asks the window to shrink by the pane's room and go back to its size.
-// **A headless tab takes no `resizeBy`**, so the page's calls are recorded and checked; the
-// window's own size is not. Then the program resizes the window, and reads the size reported.
-async function floodFold(t) {
-  verdict.part = "a pane folds away";
-  await t.d.js(`(() => { window.resized = [];
-    for (const name of ["resizeBy", "resizeTo"]) {
-      const plain = window[name];
-      window[name] = (x, y) => { window.resized.push([name, x, y]); plain.call(window, x, y); };
-    }
-    return true; })()`);
-  const split = part("Upper and lower");
-  const panes = `${split}.parentElement.querySelectorAll(":scope > .pane")`;
-  await t.press(part("Lower field"));
-  const room = await t.d.js(`(() => { const s = getComputedStyle(${split}.parentElement);
-    return Math.round(${panes}[1].getBoundingClientRect().height + ${split}.getBoundingClientRect().height +
-      2 * (parseFloat(s.rowGap) || 0)); })()`);
-  // A headless tab keeps its size, so the size it had is the size it has, and no resize event
-  // comes: the page then takes the shrink as refused, and asks for that size.
-  const sized = await t.d.js("[outerWidth, outerHeight]");
-  await t.press(part("Fold"));
-  check(await t.d.until(`${panes}[1].classList.contains("gone") && ${split}.classList.contains("gone")`) &&
-    await t.d.js(`Math.abs(${panes}[0].getBoundingClientRect().height -
-      ${split}.parentElement.getBoundingClientRect().height) < 1`),
-  "a hidden pane takes the divider with it, and the other pane fills the splitter");
-  check(await t.d.js(`!${panes}[1].contains(document.activeElement) && document.activeElement !== document.body`),
-    "the focus leaves the hidden pane for the next part", await t.d.js("document.activeElement.outerHTML.slice(0, 80)"));
-  const asked = await t.d.js("JSON.stringify(window.resized)");
-  check(asked === JSON.stringify([["resizeBy", 0, -room]]),
-    "the page asks the window to shrink by the pane's room", `${asked}, the room ${room}`);
-  await t.press(part("Fold"));
-  check(await t.d.until(`!${panes}[1].classList.contains("gone") && !${split}.classList.contains("gone")`) &&
-    await t.d.js(`${panes}[0].style.flexGrow === "50" && ${panes}[1].style.flexGrow === "50"`),
-  "shown again, the pane and the divider come back at the earlier share");
-  check(await t.d.js("JSON.stringify(window.resized[1])") === JSON.stringify(["resizeTo", sized[0], sized[1]]),
-    "the page asks the window back to the size it had, not to grow by the room",
-    await t.d.js("JSON.stringify(window.resized)") + `, the size ${sized}`);
-  verdict.part = "window size";
-  await t.press(part("Resize"));
-  check(await t.d.until(`window.resized.some((c) => c.join() === "resizeTo,700,500")`),
-    "the program's resize reaches the page as a size for the whole window");
-  await t.press(part("Size"));
-  check(await t.d.until(`${textOf("said")} === "size " + outerWidth + " " + outerHeight`),
-    "the program reads the size the page reported", await t.d.js(textOf("said")));
-}
-
 async function main() {
   fs.rmSync(work, { recursive: true, force: true });
   fs.mkdirSync(work, { recursive: true });
@@ -540,7 +493,6 @@ async function main() {
     await floodLog(f);
     await floodTable(f);
     await floodNarrow(f);
-    await floodFold(f);
     check(f.page.errors.length === 0 && browser.blocked.length === 0,
       "the fixture's page threw nothing, and did nothing its policy refuses",
       f.page.errors.concat(browser.blocked).join("; "));

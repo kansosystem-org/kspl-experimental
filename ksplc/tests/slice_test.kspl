@@ -92,38 +92,6 @@ fn test_generic_impl_over_slices()
     assert(empty.first_or(9) == 9, "generic slice impl: length 0 falls back to the default too")
     verdict.pass("`impl<|T|> T$[]` is an ordinary generic impl, monomorphized per element type.")
 
-// ==========================================
-// An impl over a read-only slice (`impl<|T|> T[]`) binds `T` to the element without its read-only
-// mark, as a free function's `xs: T[]` does (impl_param_args in `sema/decl/mono_target.kspl`).
-// With the mark, `T` was the read-only `I32`: a `List<|T|>` built here was refused, and so was a
-// closure taking a `T`.
-// ==========================================
-impl<|T|> T[]
-    fn copied(r: T[], arena: Arena$@): ds.List<|T|> //< the elements, copied into a new list
-        $out: = ds.List<|T|>(arena)
-        for v in r
-            out.push(v)
-        return out
-
-    fn mapped_first<|U|>(r: T[], convert: Callable1<|T, U|>): U //< the first element, converted
-        return convert.call(r[0])
-
-priv fn copied_free<|T|>(xs: T[], arena: Arena$@): ds.List<|T|> //< the same, as a free function
-    $out: = ds.List<|T|>(arena)
-    for v in xs
-        out.push(v)
-    return out
-
-fn test_impl_over_a_read_only_slice_binds_the_element(arena: Arena$@)
-    verdict.start("[Slice] an impl over a read-only slice binds T without the read-only mark...")
-    xs: = I32[]::{ 4, 5, 6 }
-    by_method: = xs.copied(arena)
-    by_free: = copied_free(xs, arena)
-    assert(by_method.len == 3 && by_method.get(2) == 6, "the method builds a List<|T|>")
-    assert(by_free.len == by_method.len, "the free function binds T the same way")
-    assert(xs.mapped_first(fn(num; ) { return I64::num * 10 }) == 40, "a closure takes a T")
-    verdict.pass("`impl<|T|> T[]` binds T as a free function's `xs: T[]` does.")
-
 fn test_subsequence_over_slices() //<
     //< It checks a subsequence (`sub` / `sub_from` / `sub_mut`) works for any element type
     //< The three are in `std/lang`, so this file calls them with no import of `std/chars`.

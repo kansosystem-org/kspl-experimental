@@ -439,7 +439,7 @@ impl Ast_node
         defer $m: = Str()
         m
             .s("unrecognized format spec ':\{spec\}'; could not read '\{rest\}'. The order is \
-                fixed: '+', zero-pad, width, ',', then '.precision' (for example '+08.2')")
+                fixed: zero-pad, width, ',', then '.precision' (for example '08.2')")
         r.desugar_err(ctx, m.slice())
 
     priv fn format_spec_combo_err(r: Ast_node@, ctx: Desugar_ctx$@, spec: U8[], bad: U8[],

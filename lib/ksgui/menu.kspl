@@ -101,8 +101,8 @@ priv fn joined(at: gui.Ref, target: Sz): State$@ //< gives a new menu part its v
         .take = take, .free = free }
     return state
 
-priv fn own_menu(of: gui.Ref): Menu //< the menu of a part, made at the first call
-    gui.require_ui_on(of, "context_menu")
+priv fn own_menu(of: gui.Ref, call: U8[]): Menu //< the menu of a part, made at the first call
+    gui.require_ui(of.win, call)
     for i in Range.asc(of.win.parts.len)
         p: = of.win.parts[i]@
         if p.kind == .menu && (State$@::p.extra.state).target == of.id
@@ -132,23 +132,30 @@ impl Window
             joined(at, 0)
         return Menu_bar::{ .ref = at }
 
-pub trait Menu_owner //< a part that has a menu of its own: a box, a log, an image, a table
-    //< **Each kind conforms here, with `impl Kind: Menu_owner {}`**, and gets `context_menu`.
-    //< The kind must conform to `Handle` of `ksgui/handle`, whose `part_ref` the body calls.
-    pub fn context_menu(r: Self): Menu //< the part's own menu, made at the first call
-        //< **It opens on a right click in the part**, and on the keyboard's menu key or
-        //< Shift+F10 while the focus is in it. In a box, a part with a menu of its own opens
-        //< that one. A table's menu does not learn which cell was pressed. A picture takes no
-        //< focus, so give an image's commands a place the keyboard reaches, such as the menu bar.
-        return own_menu(r.part_ref())
+impl Box
+    pub fn context_menu(r: Self): Menu //< the box's own menu, made at the first call
+        //< **It opens on a right click anywhere in the box**, and on the keyboard's menu key or
+        //< Shift+F10 while the focus is in the box. A part in the box with a menu of its own
+        //< opens that one.
+        return own_menu(r.ref, "Box.context_menu")
 
-impl Box: Menu_owner {} //< a right click anywhere in the box opens its menu
+impl Log
+    pub fn context_menu(r: Self): Menu //< the log's own menu, made at the first call
+        //< It opens on a right click in the log, and on the keyboard's menu key or Shift+F10
+        //< while the log has the focus.
+        return own_menu(r.ref, "Log.context_menu")
 
-impl Log: Menu_owner {} //< a right click in the log opens its menu
+impl Image
+    pub fn context_menu(r: Self): Menu //< the image's own menu, made at the first call
+        //< It opens on a right click on the picture. A picture takes no focus, so give the
+        //< same commands a place the keyboard reaches, such as the menu bar.
+        return own_menu(r.ref, "Image.context_menu")
 
-impl Image: Menu_owner {} //< a right click on the picture opens its menu
-
-impl Table: Menu_owner {} //< a right click in the table opens its menu
+impl Table
+    pub fn context_menu(r: Self): Menu //< the table's own menu, made at the first call
+        //< It opens on a right click in the table, and on the keyboard's menu key or Shift+F10
+        //< while the focus is in the table. It does not learn which cell was pressed.
+        return own_menu(r.ref, "Table.context_menu")
 
 impl Menu_bar
     pub fn menu(r: Self, title: U8[]): Menu //< adds a menu at the bar's end

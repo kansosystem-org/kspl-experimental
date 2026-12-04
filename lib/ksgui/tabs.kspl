@@ -5,7 +5,6 @@
 //< shows the same one. A program imports this file to make them: `box.tabs("Screens")`.
 //< The reasons are "Tabs keep every tab's parts in the window" in `lib/ksgui/docs/DESIGN-gui.md`.
 import "ksgui/gui" + { Box }
-import "ksgui/handle" + { Handle }
 import "ksgui/part"
 import "ksgui/wire"
 import "std/mem"
@@ -58,17 +57,17 @@ impl Tabs
 
     pub fn stretch(r: Self): Tabs //< lets them take the free room along their holder
         //< In a grid this stops the program: see `Box.stretch_column`.
-        handle.stretch_at(r.ref)
+        gui.stretch_at(r.ref)
         return r
 
     pub fn span(r: Self, columns: Sz): Tabs //< lets them take `columns` columns of their grid
         //< Outside a grid this stops the program.
-        handle.span_at(r.ref, columns)
+        gui.span_at(r.ref, columns)
         return r
 
     pub fn named(r: Self, name: U8[]): Tabs //< gives them the name a test finds them by
         //< **Without it, the name is their label.**
-        handle.name_at(r.ref, name)
+        gui.name_at(r.ref, name)
         return r
 
     pub fn tab(r: Self, title: U8[]): Box //< adds a tab at the end, and returns its box
@@ -102,7 +101,3 @@ impl Tabs
             gui.stop("Tabs.choose", "the tabs have no tab at that place")
         state.chosen = index
         r.ref.win.touch(r.ref.id, part.D_VALUE)
-
-impl Tabs: Handle //< it hides and shows its part (`set_shown`, `shown`)
-    fn part_ref(r: Self): gui.Ref //< the part the handle points at
-        return r.ref

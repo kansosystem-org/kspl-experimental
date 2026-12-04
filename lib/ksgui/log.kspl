@@ -5,7 +5,6 @@
 //< A program imports this file to make one: `box.log("Traffic")`.
 //< The reasons are "A log keeps its lines in the program" in `lib/ksgui/docs/DESIGN-gui.md`.
 import "ksgui/gui" + { Box }
-import "ksgui/handle" + { Handle }
 import "ksgui/hub"
 import "ksgui/part"
 import "ksgui/wire"
@@ -117,7 +116,9 @@ priv fn at_word_edges(line: U8[], start: Sz, len: Sz): Bool //< whether that spa
     return !before && !after
 
 priv fn compiled(text: U8[], match_case: Bool): Regex$@!Regex_error //< a pattern, by the case
-    return Regex.compile_with(text, ::{ .ignore_case = !match_case })!
+    if match_case
+        return Regex.compile(text)!
+    return Regex.compile_ignoring_case(text)!
 
 priv fn pattern_of(text: U8[], how: Filter): Regex$@!Regex_error //< the filter's compiled pattern
     //< **The written pattern compiles alone first**, so a stray `)` cannot close the wrapping
@@ -208,17 +209,17 @@ impl Log
 
     pub fn stretch(r: Self): Log //< lets it take the free room along its holder
         //< In a grid this stops the program: see `Box.stretch_column`.
-        handle.stretch_at(r.ref)
+        gui.stretch_at(r.ref)
         return r
 
     pub fn span(r: Self, columns: Sz): Log //< lets it take `columns` columns of its grid
         //< Outside a grid this stops the program.
-        handle.span_at(r.ref, columns)
+        gui.span_at(r.ref, columns)
         return r
 
     pub fn named(r: Self, name: U8[]): Log //< gives it the name a test finds it by
         //< **Without it, the name is its label.**
-        handle.name_at(r.ref, name)
+        gui.name_at(r.ref, name)
         return r
 
     pub fn append(r: Self, text: U8[]) //< adds a line at the end; the text is copied
@@ -296,7 +297,3 @@ impl Log
         if index >= state.lines.len
             gui.stop("Log.line", "the log keeps no line at that place")
         return state.line(state.first + index)
-
-impl Log: Handle //< it hides and shows its part (`set_shown`, `shown`)
-    fn part_ref(r: Self): gui.Ref //< the part the handle points at
-        return r.ref
