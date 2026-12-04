@@ -23,7 +23,7 @@ fn slugify(heading: U8[], arena: Arena$@): U8[] //<
     h: = heading.trim_spaces()
     $i: Sz = 0
     for i < h.len
-        n: = htext.cp_len(h[i])
+        n: = h.next_codepoint(i)
         if h[i] == ' ' || h[i] == '\t'
             b.c('-')
         else if h[i] == '-' || htext.is_word_at(h, i)
@@ -198,7 +198,7 @@ fn sym_base(sym: U8[]): U8[] //<
     for k < base.len
         if !htext.is_word_at(base, k)
             return ""
-        k += htext.cp_len(base[k])
+        k += base.next_codepoint(k)
     return base
 
 fn sym_member(sym: U8[]): U8[] //<
@@ -220,7 +220,7 @@ fn sym_member(sym: U8[]): U8[] //<
     start: = at + 1
     $j: = start
     for j < head.len && htext.is_word_at(head, j)
-        j += htext.cp_len(head[j])
+        j += head.next_codepoint(j)
     word: = head.sub(start, j - start)
     if word.len == 0 || !(word[0].is_alpha() || word[0] == '_')
         return ""
@@ -249,7 +249,7 @@ priv fn looks_like_place(text: U8[], dirs: U8[][]): Bool //<
     for i < text.len
         if !is_path_at(text, i)
             return false
-        i += htext.cp_len(text[i])
+        i += text.next_codepoint(i)
     return true
 
 priv fn looks_like_path(text: U8[]): Bool //<
@@ -260,7 +260,7 @@ priv fn looks_like_path(text: U8[]): Bool //<
             for i < text.len
                 if !is_path_at(text, i)
                     return false
-                i += htext.cp_len(text[i])
+                i += text.next_codepoint(i)
             return true
     return false
 

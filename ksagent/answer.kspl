@@ -31,12 +31,12 @@ impl Lang
     fn of(text: U8[]): Lang //< `ja` when the text holds kana or kanji, else `en`
         $i: Sz = 0
         for i < text.len
-            step: = text.utf8_seq_len(i) catch
+            cp: = text.codepoint_at(i) catch
                 i += 1
                 continue
-            if step == 3 && is_japanese(text, i)
+            if is_japanese(cp)
                 return .ja
-            i += step
+            i += chars.codepoint_len(cp)
         return .en
 
     fn not_found_line(r: Self): U8[] //< what a not-found answer says
@@ -70,11 +70,7 @@ impl Lang
         case .en
             return "Sources:"
 
-priv fn is_japanese(text: U8[], at: Sz): Bool //<
-    //< Whether the three-byte character at `at` is kana, a kanji, or a full-width form
-    lead: = I32::text[at]
-    cp: =
-        ((lead & 0x0F) << 12) | ((I32::text[at + 1] & 0x3F) << 6) | (I32::text[at + 2] & 0x3F)
+priv fn is_japanese(cp: I32): Bool //< whether the character is kana, a kanji, or a full-width form
     return (cp >= 0x3040 && cp <= 0x30FF) || (cp >= 0x4E00 && cp <= 0x9FFF) ||
         (cp >= 0xFF00 && cp <= 0xFFEF)
 
@@ -244,25 +240,11 @@ fn without_spaces(text: U8[], arena: Arena$@): U8[] //< the text with every spac
     return out.take()
 
 priv fn space_len(text: U8[], i: Sz): Sz //< how many bytes the space at `i` takes; 0 for none
-    //< ASCII's, and every other character Unicode counts as white space: U+0085, U+00A0, U+1680,
-    //< U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000, the full-width space.
-    c: = text[i]
-    if c.is_space() || c == 0x0BU8 || c == 0x0CU8
-        return 1
-    if c == 0xC2U8 && i + 1 < text.len && (text[i + 1] == 0x85U8 || text[i + 1] == 0xA0U8)
-        return 2
-    if i + 2 >= text.len
+    //< Every character Python counts as white space (`is_unicode_space`): ASCII's, 1C to 1F, and
+    //< Unicode's, the full-width space U+3000 among them. A broken byte is no space.
+    cp: = text.codepoint_at(i) catch
         return 0
-    b: = text[i + 1]
-    d: = text[i + 2]
-    if (c == 0xE1U8 && b == 0x9AU8 && d == 0x80U8) || (c == 0xE3U8 && b == 0x80U8 && d == 0x80U8)
-        return 3
-    if c == 0xE2U8 && b == 0x80U8 &&
-        ((d >= 0x80U8 && d <= 0x8AU8) || d == 0xA8U8 || d == 0xA9U8 || d == 0xAFU8)
-        return 3
-    if c == 0xE2U8 && b == 0x81U8 && d == 0x9FU8
-        return 3
-    return 0
+    return chars.codepoint_len(cp) if cp.is_unicode_space() else 0
 
 fn collapse_spaces(text: U8[], arena: Arena$@): U8[] //<
     //< The text with each run of spaces, tabs and line breaks made one space, and none at the ends

@@ -285,7 +285,7 @@ ksgui/testing	Page.held	pub fn held(r: Self$@, name: U8[]): Bool
 ksgui/testing	Page.icon	pub fn icon(r: Self@): U8[]
 ksgui/testing	Page.icon_type	pub fn icon_type(r: Self@): U8[]
 ksgui/testing	Page.lines	pub fn lines(r: Self$@, name: U8[]): U8[][]
-ksgui/testing	Page.lists	pub fn lists(r: Self$@, name: U8[]): Bool
+ksgui/testing	Page.lists	pub fn lists(r: Self@, name: U8[]): Bool
 ksgui/testing	Page.menu_checked	pub fn menu_checked(r: Self$@, menu: U8[], item: U8[]): Bool
 ksgui/testing	Page.menu_enabled	pub fn menu_enabled(r: Self$@, menu: U8[], item: U8[]): Bool
 ksgui/testing	Page.move_split	pub fn move_split(r: Self$@, name: U8[], share: Sz)

@@ -211,6 +211,23 @@ priv fn package_root(unit: U8[]): U8[] //<
         .next = package_bases })
     return root
 
+fn hidden_file(import_path: U8[]): U8[]? //<
+    //< The library file a folder here hides, for a note on a missing import; none for no such
+    //< file. **A folder here of a package's name wins** (`package_root` above). A package that
+    //< moved under `lib/` can leave its old folder behind, holding only files git ignores, and the
+    //< import then looks there.
+    unit: = package_of(import_path)
+    if unit.len == 0 || !fs.is_dir(unit) || recorded_root(declared_roots, unit).is_some()
+        return .none
+    for place in U8[][]::{ pkg_src_dir(), libs_dir() }
+        if place.len == 0 || !fs.is_dir(fs.join(place, unit, base_core.arena))
+            continue
+        file: = base_core.arena.text().s(fs.join(place, import_path, base_core.arena)).s(".kspl")
+            .take()
+        if fs.exists(file)
+            return .some(file)
+    return .none
+
 // The packages that named themselves in their folder's `ksplc.cfg`, and each one's folder. **A
 // declared package is read from its own folder, whatever that folder is called** (the naming
 // belongs to `ksplc/base/package.kspl`).

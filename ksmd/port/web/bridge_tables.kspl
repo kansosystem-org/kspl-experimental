@@ -7,7 +7,7 @@
 import "ksmd/base/dates" { date_of }
 import "ksmd/base/marker" { write_column }
 import "ksmd/calc/formula" { Address, Positions, Token_kind, attachable, cycle_fixed, partner,
-    token_at, write_address, write_table_name }
+    reference_fits, token_at, write_address, write_table_name }
 import "ksmd/calc/functions_table" as functions
 import "ksmd/calc/help" { FORMS, Help, write_json }
 import "ksmd/calc/value"
@@ -24,7 +24,7 @@ import "ksmd/port/web/bridge_session" { begin, done, ed, ensure, full, number, o
     text_in }
 import "ksmd/port/web/view" { CELL_BOOL, CELL_DATE, CELL_ERROR, CELL_NUMBER, CELL_TEXT }
 import "ksmd/syntax/chart" { kind_of }
-import "ksmd/syntax/clause" { parse_widths }
+import "ksmd/syntax/clause" { parse_height, parse_widths }
 import "ksmd/syntax/writer"
 import "std/ds" { List }
 import "std/json"
@@ -235,12 +235,13 @@ extern fn ksmd_web_bracket_pair(len: Sz, caret: Sz): Sz //<
     return 0
 
 extern fn ksmd_web_formula_at(len: Sz, caret: Sz): Sz //<
-    //< What stands at byte `caret` of a typed formula, as `{"w":[from,to],"c":[[name,arg],…]}`
+    //< What stands at byte `caret` of a typed formula, as `{"w":[from,to],"c":[…],"r":true}`
     //< `w` is where a function's name can be typed, from its start to its end in bytes, or null
     //< where none can stand: inside quoted text, or after a number or a cell's letters. `c` holds
-    //< each call open at the caret, outermost first, with the argument it stands in from 0. A `(`
-    //< after no name holds an empty name. Empty where the text is no formula.
-    //< **The page reads no formula itself**: what it offers follows the editor's tokens.
+    //< each call open at the caret as `[name,arg]`, outermost first, with the argument it stands
+    //< in from 0. A `(` after no name holds an empty name. `r` is true where pointing at a cell
+    //< can write its reference at the caret (`reference_fits`). Empty where the text is no
+    //< formula. **The page reads no formula itself**: it follows the editor's tokens.
     ensure()
     out.clear()
     text: = text_in(len)
@@ -284,7 +285,7 @@ extern fn ksmd_web_formula_at(len: Sz, caret: Sz): Sz //<
         if i > 0
             out.c(',')
         out.s("[\"").s(names.get(i)).s("\",\{args.get(i)\}]")
-    out.s("]}")
+    out.s("],\"r\":").s("true" if reference_fits(text, caret) else "false").c('}')
     return out.slice().len
 
 priv fn is_value(kind: Token_kind): Bool //< whether a token is a value, after which no name stands
@@ -483,13 +484,18 @@ extern fn ksmd_web_set_filter(block: Sz, column: Sz, len: Sz): Sz //<
         return full()
     return done(ed.set_filter(block, column, text_in(len)))
 
-extern fn ksmd_web_set_heights(block: Sz, len: Sz, points: Sz): Sz //<
-    //< Gives the data rows written in, from 0, as `0,2,3`, a height in points; 0 takes it away
+extern fn ksmd_web_set_heights(block: Sz, len: Sz, height_len: Sz): Sz //<
+    //< Gives the data rows written in, from 0, as `0,2,3`, the height written after them
+    //< The height is in whole points, as typed: `30`. An empty one lets the rows fit their lines.
+    //< **The page checks no height itself**: the editor refuses a wrong one and says why.
     if !begin()
         return full()
     defer scratch: = Arena(64 * 1024)
     $rows: = rows_in(len, scratch) catch e
         return refused(e)
+    points: = parse_height(text_in(len + height_len).sub_from(len))
+    if points < 0
+        return refused(.table(.not_a_height))
     return done(ed.set_heights(block, rows.slice(), points))
 
 extern fn ksmd_web_clear_cells(block: Sz, top: Sz, left: Sz, bottom: Sz, right: Sz, len: Sz): Sz //<

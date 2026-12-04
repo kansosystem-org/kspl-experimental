@@ -29,15 +29,28 @@
 
 **Why a separate layer, not the reader's own result**: a tree's memory grows with the document. An Office part is a few MiB, and its tree fits easily. A sheet of millions of cells does not, and the reader reads it in the memory of one row.
 
-* **`read_from` builds the element at the reader's `start`**, and leaves the reader at its end. A program can then read a large sheet one row at a time, each row as a small tree. Nothing is kept from one row to the next unless the program keeps it.
+* **`read_from` builds the element at the reader's `start`**, and leaves the reader at its end. A program can then read a large sheet one row at a time, each row as a small tree.
+* **`read_from` takes the arena the tree is built in**, apart from the reader's. A program clears that arena before each row, so memory holds one row's tree, not every row's. With the reader's arena, every row's tree stayed until the part ended. A 3.5 MB workbook then peaked at about 1 GB.
 * **The root is read on to the document's end**, so a tree is never built from a document the reader would refuse.
 
 **Why read only**: Office readers only take data out. A tree that cannot change needs no parent links or free lists. Its elements stand in one list in document order, and each element's inside is the run of elements after it. So `iter` walks a list, and `children` steps over each child's inside.
 
-* **An `Element` is a handle**: the element's name, and its place in that list. A program copies it freely, and a copy stays valid while the document's bytes and the arena do.
-* **Text stays a view into the document**, as the reader gives it. Only `text` and `all_text` over several runs copy, joining the runs in the arena.
+* **An `Element` is a handle**: the element's name, and its place in that list. A program copies it freely, and a copy stays valid while the tree's arena does.
+* **Text stays as the reader gives it**: a view into the document, or a value in the reader's arena. Only `text` and `all_text` over several runs copy, joining the runs in the tree's arena.
 
 **What it costs**: about 100 bytes an element, 80 an attribute and 24 a run of text, besides the document. The lists grow by doubling in the arena, so the peak can reach twice that.
+
+**What a tree points to, and what outlives its arena**:
+
+| What | Where it lies | After the tree's arena is cleared |
+| :-- | :-- | :-- |
+| A name, and text or a value that needed no change | The document's bytes | Valid while the bytes are |
+| A value or text the reader decoded (a reference, a CR, CDATA), and a namespace URI | The reader's arena | Valid while the reader's arena is |
+| The lists of elements, attributes and runs, and each `Element` | The tree's arena | Ended |
+| Text joined from several runs (`text`, `all_text`), and the list `not_inside` keeps | The tree's arena | Ended |
+
+* **The tree does not copy the reader's values.** The reader writes each decoded value once, in a new place in its arena, and never reuses or frees it. So the tree points at it, and costs no copy.
+* **The tree copies each `Attr`**, since the reader reuses its list of attributes at the next start tag. An `Attr` holds only views, so the copy is small.
 
 **`iter` gives the element itself first where its name matches**, as Python's `Element.iter` does. A caller looking for every `w:t` under a run then need not ask whether the run is one.
 
@@ -53,9 +66,12 @@
 
 **The decoded values are bounded by the document's size.** Each byte is decoded at most once, so the arena holds at most about as many bytes as the document, beside the lists.
 
+* **Each decoded value also costs about 32 bytes of the builder that wrote it.** A generated sheet of 28.8 MB and 200,000 rows, one decoded value each, took 8.1 MB above its bytes with the reader alone.
+* **The same sheet read row by row as trees** took 8.2 MB with the tree's arena cleared each row. With every tree in the reader's arena, it took 565 MB.
+
 ## The caps
 
-**Every cap is a field of `Limits`**, and `open_within` and `read_within` take one. The reader ignores the two caps of a tree. A caller starts from `DEFAULT_LIMITS` and changes a field, so a new cap changes no caller's call.
+**Every cap is a field of `Limits`**, and `open_within` and `read_within` take one. The reader ignores the two caps of a tree. **Each tree counts its own elements and attributes**, so trees that `read_from` builds one after another never add up toward the caps. A caller starts from `DEFAULT_LIMITS` and changes a field, so a new cap changes no caller's call.
 
 | Cap (`Limits`) | Default | Why |
 | :-- | :-- | :-- |

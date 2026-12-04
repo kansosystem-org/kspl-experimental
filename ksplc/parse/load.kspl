@@ -252,6 +252,11 @@ impl Parse_error
             switch io_err
             case .file_not_found(p)
                 why.s("import not found: '\{wanted\}' (looked for \{base_locate.to_absolute(p)\})")
+                if hidden: = base_locate.hidden_file(wanted)
+                    unit: = base_locate.package_of(wanted)
+                    why
+                        .s("\n  Note: the folder '\{unit\}' here hides \
+                            \{base_locate.to_absolute(hidden)\}; ").s("remove or rename the folder")
             case .read_failed(p)
                 why.s("import could not be read: '\{wanted\}' (\{base_locate.to_absolute(p)\})")
             default {}

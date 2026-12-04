@@ -521,12 +521,6 @@ fn test_every_power_cut_keeps_what_was_written()
 priv const SCRAMBLE_TRIALS: Sz = 200
 priv const SCRAMBLE_PAYLOADS: U8[][4] = ::{ "alpha", "b", "gamma-33", "" }
 
-priv fn is_one_of(got: U8[]): Bool //< that the content read back is one of the contents written
-    for p in SCRAMBLE_PAYLOADS
-        if got.equals(p)
-            return true
-    return false
-
 fn test_a_scrambled_store_is_survivable()
     verdict
         .start("[ksdb] wherever the medium is garbled, it does not crash, does not stop, and \
@@ -555,7 +549,7 @@ fn test_a_scrambled_store_is_survivable()
             assert(Sz::it.len <= buf.len, "no record longer than any written may come out")
             got_len: = it.read(U8$[]::buf) catch panic("a record written here fits the buffer")
             got: = U8[]::{ .ptr = buf[0]@, .len = got_len }
-            assert(is_one_of(got), "no unwritten content may come out")
+            assert(SCRAMBLE_PAYLOADS.contains(got), "no unwritten content may come out")
             // Caution: **Check the kind too**, or a record with only its kind garbled reaches the
             // policy's reader.
             assert(it.kind == KIND_SAMPLE, "no unwritten kind may come out")

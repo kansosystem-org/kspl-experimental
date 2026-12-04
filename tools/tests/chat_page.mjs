@@ -358,6 +358,7 @@ async function main() {
         "return [r.left + r.width / 2, r.top + r.height / 2]; })()");
       const press = { x, y, button: "left", clickCount: 1 };
       await browser.page("Input.dispatchMouseEvent", { type: "mousePressed", ...press });
+      // A fixed wait, on purpose: each press is held a while, as a hand holds it.
       await wait(150);
       await browser.page("Input.dispatchMouseEvent", { type: "mouseReleased", ...press });
       await wait(100);
@@ -681,6 +682,7 @@ async function main() {
     check(await d.until(`document.title !== ${JSON.stringify(oldTitle)} && document.title.startsWith('chat-')`,
       15000) && await d.until(`${notice}.includes('Failed to fetch')`, 15000),
       "New conversation opens one, and the notice still says the server is gone", await d.js(notice));
+    // The fixed wait proves that no error comes late.
     await wait(500);
     check(browser.page.errors.length === errorsBefore, "New conversation leaves no error unhandled",
       browser.page.errors.slice(errorsBefore).join("; "));

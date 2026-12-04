@@ -412,7 +412,7 @@ impl Genc_ctx
     priv fn pass_pending(r: Self$@) //< it passes what `pending` holds to `out`, and empties it
         if r.pending.len > 0
             r.out = r.out.s(r.pending.slice())
-            r.pending.len = 0
+            r.pending.clear()
 
 impl Genc_ctx: Writer
     fn s(r: Self$@, val: U8[]): Self$@

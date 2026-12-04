@@ -51,7 +51,7 @@ Each row is a bug or attack that other libraries are known for. It says what `st
 | `math` | **The absolute value of a signed integer's minimum is the minimum itself**, so a check `abs(x) >= 0` fails | C's `abs` (undefined), Java's `Math.abs` | `math.abs` stops the program there, naming the reason |
 | `lang` (`Option`) | **Null references**: a forgotten check for `null` still compiles | A raw pointer's `null` | `T?`'s content comes out only through `switch`. The linter's [H0701] proposes `T?` for a raw pointer returned as `null` |
 | `chars`, `regex`, `subproc` and the rest | **"None" spelt as a value of the answer's own type**: a `-1`, an empty string or a flag beside the value. A forgotten check still compiles, and the stand-in flows on as data | C's `EOF` and `-1`, an `indexOf` or `find` answering -1 | "There can be none" is `T?`, and "it failed" is `T!E`, never a stand-in ("Absent or failed: one rule" below) |
-| `difflib` | **A frequent element silently stops matching.** Python's default makes an element junk where it fills over 1% of a long sequence, so a diff of a long file misses equal lines | Python's `difflib` (`autojunk`) | There is no junk rule: every equal element can match ("A diff gives Python's answer, not the shortest one" below) |
+| `diff` | **A frequent element silently stops matching.** Python's default makes an element junk where it fills over 1% of a long sequence, so a diff of a long file misses equal lines | Python's `difflib` (`autojunk`) | There is no junk rule: every equal element can match ("A diff gives Python's answer, not the shortest one" below) |
 | `mem` | **Double free and use after free** | `malloc` / `free` | The arena (`Arena`) is the main route, and `defer` shows in the code where memory is freed. The compiler traces the paths for a use after the free |
 
 **Randomness**
@@ -536,7 +536,7 @@ flowchart LR
 
 ### A diff gives Python's answer, not the shortest one
 
-**`std/difflib` gives what Python's `difflib.SequenceMatcher` gives**, with `autojunk=False` and no junk function. A program ported from Python then shows the same diff and the same ratio. Ties go to the run that starts first in `a`, then first in `b`, as in Python.
+**`std/diff` gives what Python's `difflib.SequenceMatcher` gives**, with `autojunk=False` and no junk function. A program ported from Python then shows the same diff and the same ratio. Ties go to the run that starts first in `a`, then first in `b`, as in Python.
 
 * **Why not the shortest diff**: the fewest edits (Myers, git's default) can match a common line, such as `}`, far from where it belongs. The longest common run first tends to read as a person expects. The cost is a diff that is sometimes longer than it needs to be.
 * **Why no junk rule**: Python's `autojunk` is on by default. Where `b` holds 200 elements or more, an element that fills over 1% of its places becomes junk, and never starts a match. A diff of a long file then misses equal lines, and nothing says so. `std/difflib` has no such rule, so every equal element can match.

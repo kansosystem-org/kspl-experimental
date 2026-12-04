@@ -90,7 +90,8 @@ async function main() {
 
   const metric = async (name) => (await page("Performance.getMetrics")).metrics.find((m) => m.name === name).value;
   const press = (name) => d.js(`${part(name)}.click()`);
-  // Writes a number or a text into a field, as the page's own events would.
+  // Writes a number or a text into a field, as the page's own events would, then waits `pause`:
+  // a fixed wait, on purpose, so the program takes it before the next load.
   const write = (name, text, pause = 300) => d.js(`(() => { const e = ${part(name)}; e.focus(); e.value = ${JSON.stringify(text)};
     e.dispatchEvent(new Event("input", { bubbles: true })); e.blur(); })()`).then(() => sleep(pause));
   // What one load costs: `act` starts it, and it lasts `ms` or until `done` holds.
@@ -99,6 +100,7 @@ async function main() {
     const before = { ...(await d.js("window.kanso")), task: await metric("TaskDuration"),
       own: programSeconds(pid), at: Date.now() };
     await act();
+    // A load with no end to wait for is measured over a fixed time, on purpose.
     if (done) await d.until(done, 120000);
     else await sleep(ms);
     const after = { ...(await d.js("window.kanso")), task: await metric("TaskDuration"),
@@ -122,6 +124,7 @@ async function main() {
   await d.until(`${part("Grid")}.querySelectorAll("tbody tr").length === 20`);
   await load("eight lamps in a table, each changed 10 times a second (a period of 0.2 s)", () => press("Blink"), 10000);
   await press("Blink");
+  // A fixed wait, on purpose: the last blinks end before the next load is measured.
   await sleep(300);
 
   await write("Rows", "500");

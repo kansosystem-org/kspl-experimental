@@ -1,8 +1,9 @@
 //< A read-only tree of a whole XML document, built from the reader in `ksxml/xml`
 //< **A program asks for an element by its place**: `p.find(W, "pPr").find(W, "pStyle")`, with no
 //< stack of open elements and no depths to compare. An `Element` is a small handle to copy freely.
-//< **The tree lives in the reader's arena.** It costs about 100 bytes an element, 80 an attribute
-//< and 24 a run of text, besides the document. Names and plain text stay views into the document.
+//< **The tree lives in the arena it is built in**, at about 100 bytes an element, 80 an attribute
+//< and 24 a run of text. Names and plain text stay views into the document; values the reader
+//< decoded stay in the reader's arena. So a row's tree can be freed before the next is read.
 //< **It is checked as the reader checks**, and two caps of `xml.Limits` bound its size.
 //< Why there is a tree beside the reader: `lib/ksxml/docs/DESIGN-xml.md`.
 import "ksxml/xml" + { Event, Xml_error }
@@ -32,10 +33,10 @@ priv struct Doc //< every element, attribute and run of text of one tree
     nodes: List<|Node|>
     attrs: List<|xml.Attr|>
     pieces: List<|Piece|>
-    arena: Arena$@ //< the reader's arena; text joined from several runs is copied here
+    arena: Arena$@ //< the arena the tree is built in; text joined from several runs goes here too
 
 pub struct Element //< one element of a tree; a handle, cheap to copy
-    //< **It stays valid while the document's bytes and the arena do**, as the reader's views do.
+    //< **It stays valid while the document's bytes, the reader's arena and the tree's arena do.**
     pub name: xml.Name //< its name, resolved: compare it with `name.is(uri, local)`
     priv doc: Doc$@
     priv at: U32 //< its index in `Doc.nodes`
@@ -53,24 +54,26 @@ pub fn read_within( //< the root element of a document, within the caller's caps
     arena: Arena$@, //< holds the tree and every value the reader copies
 ): Element!Xml_error
     $reader: = xml.open_within(data, limits, arena)
-    return read_from(reader@)
+    return read_from(reader@, arena)
 
-pub fn read_from(reader: xml.Reader$@): Element!Xml_error //<
-    //< The element at the reader's `start`, or the next one to start, read whole into a tree
-    //< **The root is read on to `done`**, so the rest of the document is checked too. Any other
-    //< element stops at its own `end`, so a large document can be read one part at a time.
-    //< On an error, `reader.position()` gives its line and column. With no element left, it is
-    //< `no_root`.
+pub fn read_from( //< the element at the reader's `start`, or the next one, read whole into a tree
+    //< **The root is read on to `done`**; any other element stops at its own `end`. Each tree
+    //< counts its own elements and attributes against `reader.limits`. On an error,
+    //< `reader.position()` says where; with no element left, it is `no_root`.
+    //< Caution: **Clearing `arena` ends the tree and the text it joined from several runs.**
+    //< Names, values and single runs lie in the document or the reader's arena, and stay valid.
+    reader: xml.Reader$@, //< stands at a `start`, or before the element to read
+    arena: Arena$@, //< holds the tree; it may be the reader's own arena, or one cleared per part
+): Element!Xml_error
     for reader.event != Event.start
         ev: = reader.next()!
         if ev == Event.done
             throw .no_root
     whole: = reader.depth() == 1
-    doc: = reader.arena
-        .create(Doc::{ .nodes = List<|Node|>(reader.arena),
-        .attrs = List<|xml.Attr|>(reader.arena), .pieces = List<|Piece|>(reader.arena),
-        .arena = reader.arena })
-    $open: = List<|U32|>(reader.arena)
+    doc: = arena
+        .create(Doc::{ .nodes = List<|Node|>(arena), .attrs = List<|xml.Attr|>(arena),
+        .pieces = List<|Piece|>(arena), .arena = arena })
+    $open: = List<|U32|>(arena)
     open.push(doc.add(reader)!)
     for open.len > 0
         ev: = reader.next()!
@@ -88,6 +91,8 @@ pub fn read_from(reader: xml.Reader$@): Element!Xml_error //<
 
 impl Doc
     priv fn add(r: Self$@, reader: xml.Reader@): U32!Xml_error //< stores the element just started
+        // The counts are this tree's own, so trees read one after another never add up.
+        // An `Attr` is copied into this tree's list, as the reader reuses its own at the next tag.
         if r.nodes.len >= reader.limits.elements || r.nodes.len >= MOST
             throw .too_many_elements
         attrs: = reader.attributes()
@@ -142,7 +147,8 @@ impl Element
         return r.doc.attrs.view().sub(Sz::n.attr_from, Sz::(n.attr_to - n.attr_from))
 
     pub fn text(r: Self@): U8[] //< its own text, its children's left out; empty where it has none
-        //< Runs of text between its children are joined. One run stays a view into the document.
+        //< Runs of text between its children are joined in the tree's arena. One run is given as
+        //< the reader gave it.
         n: = r.node()
         if n.first_own == NONE
             return ""
@@ -158,7 +164,8 @@ impl Element
         return out.take()
 
     pub fn all_text(r: Self@): U8[] //< the text of it and every descendant, in document order
-        //< As Python's `"".join(e.itertext())` gives it. One run stays a view into the document.
+        //< As Python's `"".join(e.itertext())` gives it. Several runs are joined in the tree's
+        //< arena; one run is given as the reader gave it.
         n: = r.node()
         doc: = r.doc
         return doc.join(n.text_from, n.text_to)

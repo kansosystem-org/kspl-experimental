@@ -97,11 +97,6 @@ export function driver(page) {
     return r.result.value;
   }
 
-  // Lets the page run what a step queued, 20 ms. Caution: **Do not use it to wait for a result**
-  // (the rule is at the top of this file). It suits a check that nothing changed, and a pause
-  // before the next step that waits for its own state.
-  const settle = () => spent("wait", () => js("new Promise((r) => setTimeout(r, 20))"));
-
   // Waits until the page has drawn `n` frames, for a step it takes on the next frame.
   const frames = (n = 2) => spent("wait", () => js(`new Promise((r) => { let left = ${n}; ` +
     "const next = () => (--left === 0 ? r(true) : requestAnimationFrame(next)); requestAnimationFrame(next); })"));
@@ -113,6 +108,13 @@ export function driver(page) {
   // sight, answers after 1 s.
   const quiet = () => spent("quiet", () => js("new Promise((done) => { setTimeout(done, 1000); " +
     "requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))); })").catch(() => undefined));
+
+  // Lets the page run what a step queued: what `quiet` waits for, then 20 ms more for a timer the
+  // step set. A step that ends later still needs `until` (the rule is at the top of this file).
+  const settle = async () => {
+    await quiet();
+    await spent("wait", () => js("new Promise((r) => setTimeout(r, 20))"));
+  };
 
   // The window's size before the first change, which `resize()` gives back.
   let own = null;

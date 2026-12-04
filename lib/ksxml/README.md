@@ -85,7 +85,7 @@ fn main(): I32
 | :-- | :-- |
 | `tree.read(data, arena)` | The root `Element`, or the reader's `Xml_error`, within `xml.DEFAULT_LIMITS` |
 | `tree.read_within(data, limits, arena)` | The same, within the caller's caps |
-| `tree.read_from(r)` | The element at the reader's `start`, or the next one; `r.position()` says where an error is |
+| `tree.read_from(r, arena)` | The element at the reader's `start`, or the next one, built in `arena`; `r.position()` says where an error is |
 | `e.name` | The element's `Name`, as the reader gives it |
 | `e.attr(uri, local)` / `e.attributes()` | One attribute's value, or none / every attribute, `xmlns` ones left out |
 | `e.text()` | Its own text, the runs between its children joined |
@@ -96,8 +96,46 @@ fn main(): I32
 | `….not_inside(uri, local)` | The same elements, leaving out the inside of each element of that name |
 
 * **`find`, `attr` and `text` also work on an `Element?`**, and give none where there is no element. So a path of `find` calls stays one line, with one `unwrap_or` or `if` at its end.
-* **The tree lives in the arena**, beside the reader's copies. It costs about 100 bytes an element, 80 an attribute and 24 a run of text. The document's bytes must stay too: names and most text are views into them.
+* **The tree lives in the arena it is built in.** It costs about 100 bytes an element, 80 an attribute and 24 a run of text. The document's bytes must stay too: names and most text are views into them.
 * **A document too large for a tree reads with the reader.** `tree.read_from` builds one part at a time, such as one row of a sheet, and leaves the reader at that part's end.
+
+### Read a large part one row at a time
+
+Give `read_from` an arena of its own, and clear it before each row. Memory then holds one row's tree, however many rows the sheet has:
+
+```kspl
+import "ksxml/tree"
+import "ksxml/xml"
+import "std/io"
+import "std/mem" { Arena }
+
+priv const S: U8[] = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+
+fn main(): I32
+    defer arena: = Arena(1 << 20)
+    defer rows: = Arena(1 << 16)
+    data: = io.read_file("sheet1.xml", arena) catch
+        return 1
+    $r: = xml.open(data, arena)
+    for
+        ev: = r.next() catch
+            return 2
+        if ev == xml.Event.done
+            break
+        if ev != xml.Event.start || !r.name.is(S, "row")
+            continue
+        rows.reset()
+        row: = tree.read_from(r@, rows) catch
+            return 2
+        for v in row.iter(S, "v")
+            io.out().s(v.text()).s(" ")
+        io.out().s("\n")
+    return 0
+```
+
+* **What outlives `rows.reset()`**: names, attribute values and text the tree gave. They lie in the document's bytes or the reader's arena (`arena` here), which the reader never reuses.
+* **What ends with it**: each `Element`, and text that `text()` or `all_text()` joined from several runs. Copy such text to another arena to keep it.
+* **Each tree counts its own elements and attributes** against `Limits.elements` and `Limits.tree_attributes`. Rows read one after another never add up toward the caps.
 
 ## Run it
 
@@ -123,7 +161,7 @@ Run `ksplc doc lib/ksxml/xml.kspl` and `ksplc doc lib/ksxml/tree.kspl` to list t
 
 **Comments and processing instructions are not given.** Text on both sides of a comment comes as one `text`.
 
-**What the reader gives lives in the document's bytes or the arena.** Keep both while a name or value is in use. The list `attributes()` gives is reused at the next start tag; copy an `Attr` to keep it.
+**What the reader gives lives in the document's bytes or the reader's arena.** Keep both while a name or value is in use. The list `attributes()` gives is reused at the next start tag; copy an `Attr` to keep it.
 
 **A document in another encoding is refused, not converted.** Convert it to UTF-8 first, and remove its declaration's `encoding`.
 

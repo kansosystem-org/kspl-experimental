@@ -412,7 +412,7 @@ Any other import (`import "mylib/thing"`) names a package by its first segment. 
 | 2 | `--pkg-src-dir=<DIR>`, else the environment variable `KSPLC_PKG_SRC_DIR` | packages the writer keeps in one place of their own |
 | 3 | the `lib/` folder beside the standard library's folder ([§2.9.1](#291-locating-the-standard-library---std-dir)) | the libraries that come with that `std`: the repository's `lib/`, or an installation's `<prefix>/lib/kspl/lib`. The release zip carries no `lib/` |
 
-**Where no place holds a folder of its name, the package is looked for in the current folder.** The diagnostic names the path tried there. The name says `src` because the option points at a package's source, not at anything built.
+**Where no place holds a folder of its name, the package is looked for in the current folder.** The diagnostic names the path tried there. **A folder here hides the places after it, even one with no source left in it.** A package that moved under `lib/` can leave its old folder behind, holding only files git ignores. Where a later place holds the missing file, the diagnostic's note names it. The name says `src` because the option points at a package's source, not at anything built.
 
 ```sh
 export KSPLC_PKG_SRC_DIR=/home/me/kspl        # the parent of mylib/ and other packages

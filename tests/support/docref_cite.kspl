@@ -11,7 +11,6 @@ import "std/mem" { Arena }
 import "std/str"
 import "std/strfmt" as _strfmt
 import "tests/support/docref_refs" { Hit, find_paths }
-import "tests/support/harness_text" as htext
 
 // A reference carrying a section number: `<doc>… §12` and `<doc>… chapter 8`, with up to
 // `SECTION_WINDOW` characters between.
@@ -176,7 +175,7 @@ fn find_sections(text: U8[], dirs: U8[][], bares: U8[][], arena: Arena$@): List<
             if j >= text.len || text[j] == '\n' ||
                 (j + 2 <= text.len && text.sub(j, 2).equals("]("))
                 break
-            j += htext.cp_len(text[j])
+            j += text.next_codepoint(j)
             chars += 1
     return out
 
@@ -317,7 +316,7 @@ priv fn read_quoted(text: U8[], at: Sz, arena: Arena$@): U8[] //< reads a `"…"
                 return ""
             body: = fold_one_wrap(raw, arena)
             return arena.dup_str(body) if quote_body_ok(body) else ""
-        j += htext.cp_len(text[j])
+        j += text.next_codepoint(j)
     return ""
 
 priv fn joiner_before(text: U8[], at: Sz, joiner: U8[]): Sz //<
@@ -382,7 +381,7 @@ priv fn skip_quote_joiners(text: U8[], at: Sz): Sz //<
             wrapped = true
             steps += 1
             continue
-        w: = htext.cp_len(text[j])
+        w: = text.next_codepoint(j)
         $ok: = false
         for t in QUOTE_JOINERS
             if w == t.len && text.sub(j, w).equals(t)

@@ -322,7 +322,7 @@ flowchart LR
 
 | Part | Where | What it does |
 | :-- | :-- | :-- |
-| `std/verdict` | `std` | Runs checks on past a failure, with their lines and a closing `RESULT:` line. Reads a child process's exit code and outputs as one check |
+| `std/verdict` | `std` | Runs checks on past a failure, with their lines and a closing `RESULT:` line. Reads a child process's exit code and outputs as one check. Shows where two texts differ, as the hunks of a unified diff |
 | `std/fs` | `std` | Gives a scratch folder, and writes and copies a tree |
 | `std/fuzz` | `std` | Scatters broken input at a program |
 | `tests/support/harness.kspl` | The root `tests/` | Walks the repository's root and git, and knows where its compiler lives. It is built on the three above, and on ksplc's own suites' harness |

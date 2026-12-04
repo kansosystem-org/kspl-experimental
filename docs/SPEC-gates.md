@@ -380,6 +380,22 @@ The suite a note names says what it checks in its opening comment; a note adds w
 
 `make test-conventions` refuses a test source that compares an elapsed time with a constant (`tests/support/conventions_gates.kspl`). **It follows names**: a value read from `sys.mono_us()` or `sys.wall_seconds()`, one subtracted from it, and a function that returns one. An upper bound on such a time is refused against a constant or against another time. An `if` on such a time is refused either way, since either branch can fail the test. Its list of exceptions (`time_allowed`) holds three files, each with its reason; an exception that no longer bounds a time fails too. The check reads literal text, so an elapsed time it cannot follow is still under the rule.
 
+### No fixed wait in a browser test
+
+**A browser test waits for what the page does, never for a time.** A step can end after the call that started it returns. A check that sleeps a fixed time and then looks passes here, and fails on a busy machine.
+
+* **A test waits for a state**: `until` for one the page shows, `waitFor` for one Node sees, or the page's own event. Each has a cap, and the check is on what arrived.
+* **A fixed wait is right in two cases only**: it proves that something does not happen, or it holds a step back on purpose. A comment beside it says which, with the words "fixed wait" or "fixed time".
+
+`make test-conventions` refuses a fixed sleep in the test scripts (`tests/support/conventions_wait.kspl`). It reads `*.mjs` under `ksmd/tests/browser/`, `tools/tests/` and each library's `tests/`, and `tests/support/*.js`. A sleep is a call of `wait(` or `sleep(`, or a promise that a timer resolves. It may stand in four places:
+
+* in a poll: a `for` or a `while` on its line or in the three lines above;
+* as the time limit in a race of promises on those lines;
+* with a comment on those lines that holds one of the two marks above;
+* in the definition of a sleep helper, and in the driver `ksmd/tests/browser/drive.mjs`, whose helpers are the waits.
+
+The page's own code in a template string is not read: a step of the page is not a wait of the test.
+
 ## The shape of a per-item pass/fail line
 
 **Every place inside `make ci` that prints a verdict for one item prints one line in the order marker, label, content.**

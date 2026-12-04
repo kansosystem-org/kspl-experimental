@@ -417,7 +417,7 @@ fn words_of(text: U8[], arena: Arena$@): List<|U8[]|> //<
         if i == text.len || gap > 0
             if i > start
                 w: = text.sub(start, i - start).to_lower_ascii(arena)
-                if !holds(words.slice(), w)
+                if !words.contains(w)
                     words.push(w)
             i += 1 if gap == 0 else gap
             start = i
@@ -435,12 +435,6 @@ priv fn space_at(text: U8[], i: Sz): Sz //< how many bytes the space at `i` take
     if c == 0xE3U8 && i + 2 < text.len && text[i + 1] == 0x80U8 && text[i + 2] == 0x80U8
         return 3
     return 0
-
-priv fn holds(words: U8[][], entry: U8[]): Bool //< whether the list already holds the word
-    for x in words
-        if x.equals(entry)
-            return true
-    return false
 
 priv fn words_held(line: U8[], words: U8[][]): Sz //< how many of the words the line holds
     $n: Sz = 0

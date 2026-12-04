@@ -204,9 +204,10 @@ export async function launch(binary, work) {
   }
   const page = await attach(targetId);
   await send("Target.setDiscoverTargets", { discover: true });
-  // The tabs standing at the start are no tab a page opened.
-  await new Promise((r) => setTimeout(r, 100));
-  for (const t of created) known.add(t);
+  // The tabs standing at the start are no tab a page opened. The browser lists them, so none is
+  // missed, however late its `targetCreated` comes.
+  const { targetInfos } = await send("Target.getTargets");
+  for (const t of targetInfos) if (t.type === "page") known.add(t.targetId);
 
   return {
     page,

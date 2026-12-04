@@ -8,7 +8,7 @@
 // only for what the policy refused.
 // Served by the local server, the same document is opened from a file of the workspace
 // (`served.mjs`), where an image is shown as its pixels.
-import { H, check } from "./drive.mjs";
+import { H, check, waitFor } from "./drive.mjs";
 import { markupRunsNothing } from "./policy.mjs";
 
 // What each attempt sets, or opens, where it runs.
@@ -73,7 +73,8 @@ export const REFUSED = [
 // What shows that nothing ran: no flag set, no dialog, and no script, frame, handler or link to
 // another kind of address in the document. `where` names the page in each check.
 export async function nothingRan(js, page, dialogsBefore, where) {
-  // An image's error comes after it is drawn, so the page is given time to report one.
+  // A fixed time, on purpose: an image's error comes after it is drawn, and nothing shows that
+  // none will come.
   await new Promise((r) => setTimeout(r, 300));
   check(await js("window.pwned === undefined") && page.dialogs.length === dialogsBefore,
     `${where}: no script in the document runs, and no dialog opens`,
@@ -120,9 +121,11 @@ export function hostile({ page, browser, js, settle, load }) {
       await js("(() => { const img = new Image(); img.src = 'https://a.test/p.png'; " +
         "document.body.appendChild(img); window.evalRan = false; " +
         "setTimeout(() => { try { eval('window.evalRan = true'); } catch (_) {} }, 0); })()");
-      await new Promise((r) => setTimeout(r, 300));
+      const both = (got) => got.includes("file img-src https://a.test/p.png") &&
+        got.some((b) => b.includes("script-src"));
+      await waitFor(() => both(browser.blocked.slice(before)));
       const refused = browser.blocked.slice(before);
-      check(refused.includes("file img-src https://a.test/p.png") && refused.some((b) => b.includes("script-src")) &&
+      check(both(refused) &&
         await js("window.evalRan") === false,
       "the page's policy refuses an image from outside and text run as code", refused.join(" | "));
       // These were the test's own; any other a later check counts against the page.

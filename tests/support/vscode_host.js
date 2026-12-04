@@ -179,6 +179,8 @@ async function session() {
     const ext = require(extPath);
     ext.activate({ extensionPath: extDir, subscriptions: [] });
     fire('open', doc('a.kspl', 1, 'first'));
+    // A fixed wait, on purpose: past the stand-in server's 20 ms, so the edit comes after the
+    // handshake.
     await wait(100);
     fire('change', { document: doc('a.kspl', 2, 'second') });
     await providers.registerHoverProvider.provideHover(doc('a.kspl', 2, 'second'),
@@ -210,6 +212,7 @@ async function session() {
         uri.kind = kind;
         fire('disk', uri);
     }
+    // A fixed wait, on purpose: it outlasts the extension's own delays, so nothing more comes.
     await wait(2000);
     const session_sent = seen.sent.slice();
     const session_shown = seen.shown;

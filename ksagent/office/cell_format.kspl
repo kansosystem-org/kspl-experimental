@@ -9,6 +9,7 @@ import "std/mem" { Arena }
 import "std/str"
 import "std/strfmt" as _strfmt
 import "std/strnum"
+import "std/time"
 
 enum Shown //< which way a format shows a number
     plain //< digits
@@ -170,20 +171,11 @@ priv fn write_date(out: str.Arena_str$@, serial: I64) //< a day's serial number 
         return
     // Days from 1970-01-01: Excel's day 25569, or 25568 before the false leap day.
     unix: = serial - (25569I64 if serial > 60I64 else 25568I64)
-    // From civil-from-days by Howard Hinnant, for the proleptic Gregorian calendar.
-    z: = unix + 719468I64
-    era: = (z if z >= 0I64 else z - 146096I64) / 146097I64
-    doe: = z - era * 146097I64
-    yoe: = (doe - doe / 1460I64 + doe / 36524I64 - doe / 146096I64) / 365I64
-    doy: = doe - (365I64 * yoe + yoe / 4I64 - yoe / 100I64)
-    mp: = (5I64 * doy + 2I64) / 153I64
-    day: = doy - (153I64 * mp + 2I64) / 5I64 + 1I64
-    month: = mp + 3I64 if mp < 10I64 else mp - 9I64
-    year: = yoe + era * 400I64 + (1I64 if month <= 2I64 else 0I64)
-    out.s("\{year\}-")
-    two(out, month)
+    date: = time.civil_utc(unix * 86400I64)
+    out.s("\{date.year\}-")
+    two(out, date.month)
     out.c('-')
-    two(out, day)
+    two(out, date.day)
 
 priv fn write_time(out: str.Arena_str$@, hours: I64, secs: I64, seconds: Bool) //<
     //< `hh:mm`, or `hh:mm:ss`; the minutes and seconds come from `secs` within the day

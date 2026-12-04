@@ -88,8 +88,9 @@ impl Server
     fn connect(r: Self@): Link!Model_error //< opens one connection, with TLS on top for https
         //< **The handshake shares the send's wait**: it is part of getting the request there.
         if !r.secure
-            plain: = net.Tcp_stream.connect(r.host, r.port) catch
-                throw .unreachable
+            plain: =
+                net.Tcp_stream.connect_for(r.host, r.port, SEND_WAIT_MS) catch
+                    throw .unreachable
             return Link::{ .plain = plain, .secure = null }
         secure: =
             tls.Tls_stream.connect(r.host, r.port, SEND_WAIT_MS, r.ca_file) catch e

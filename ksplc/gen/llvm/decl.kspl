@@ -578,8 +578,8 @@ impl Ast_node
         cg.s("{\n")
         cg.s("entry_block:\n")
         cg.emit.target = .body
-        cg.emit.body_out.len = 0
-        cg.emit.alloca_out.len = 0
+        cg.emit.body_out.clear()
+        cg.emit.alloca_out.clear()
         cg.is_terminated = false
         // A naked function's arguments stay in their registers for the assembly to read; a spill
         // would be the very prologue it has none of.

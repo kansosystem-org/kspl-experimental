@@ -149,8 +149,10 @@ fn main(): I32
             verdict.check("the C build under the other compiler", false, a.out)
         else
             alt: = run_built(alt_exe, arena)
-            verdict.check("the C output agrees under gcc and clang", c.out.equals(alt.out),
-                harness_build.first_diff(c.out, harness.cc(), alt.out, alt_cc, arena))
+            same: = c.out.equals(alt.out)
+            verdict.check("the C output agrees under gcc and clang", same,
+                "" if same
+                else verdict.text_diff(c.out, alt.out, harness.cc(), alt_cc, arena))
         check_level(alt_cc, c_gen, fs.join(work, "c_alt_o2.exe", arena), c.out, arena)
     l: =
         build_run(true, fs.join(work, "l.ll", arena), fs.join(work, "l.exe", arena),
@@ -158,8 +160,9 @@ fn main(): I32
     if !l.ok
         verdict.check("the LLVM backend's build", false, l.out)
         return harness.finish()
-    verdict.check("the C and LLVM output agree", c.out.equals(l.out),
-        harness_build.first_diff(c.out, "C", l.out, "LLVM", arena))
+    same: = c.out.equals(l.out)
+    verdict.check("the C and LLVM output agree", same,
+        "" if same else verdict.text_diff(c.out, l.out, "C", "LLVM", arena))
     return harness.finish()
 
 priv fn check_level(cc: U8[], c_gen: U8[], exe: U8[], want: U8[], arena: Arena$@) //<
@@ -170,8 +173,9 @@ priv fn check_level(cc: U8[], c_gen: U8[], exe: U8[], want: U8[], arena: Arena$@
         verdict.check(name, false, b.out)
         return
     got: = run_built(exe, arena)
-    verdict.check(name, got.out.equals(want),
-        harness_build.first_diff(want, "-O0", got.out, "-O2", arena))
+    same: = got.out.equals(want)
+    verdict.check(name, same,
+        "" if same else verdict.text_diff(want, got.out, "-O0", "-O2", arena))
 
 priv fn check_for_in_index(text: U8[], arena: Arena$@) //<
     //< Every index a `for … in` counts with is an `Sz`, as wide as the length it is held below

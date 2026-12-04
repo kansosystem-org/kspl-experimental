@@ -13,6 +13,7 @@ import "std/json"
 import "std/mem" { Arena }
 import "std/sha256"
 import "std/str" { Str }
+import "std/strfmt" as _strfmt
 
 // ==========================================
 // The template's fixed text, in the order it is written out
@@ -220,11 +221,7 @@ priv fn py_float(number: F64, out: Str$@) //< a float as Python's `repr` writes 
     if d.len > 1
         out.c('.').s(d.sub_from(1))
     power: = exp - 1
-    out.c('e').c('-' if power < 0 else '+')
-    abs: = -power if power < 0 else power
-    if abs < 10
-        out.c('0')
-    out.s("\{abs\}")
+    out.s("e\{power:+03\}") // Python's sign and at least two digits: `e+05`, `e-12`, `e+100`
 
 priv fn py_strip(text: U8[]): U8[] //< `text.strip()`: Python's white space taken off both ends
     $start: Sz = 0
@@ -244,25 +241,7 @@ priv fn py_strip(text: U8[]): U8[] //< `text.strip()`: Python's white space take
     return text.sub(start, end - start)
 
 priv fn space_len(text: U8[], at: Sz): Sz //< the bytes of the white space at `at`, or 0 for none
-    //< Python's `str.isspace`: ASCII's six and 0x1C to 0x1F, U+0085, U+00A0, U+1680, U+2000 to
-    //< U+200A, U+2028, U+2029, U+202F, U+205F and U+3000.
-    b: = text[at]
-    if b == ' ' || (b >= 0x09U8 && b <= 0x0DU8) || (b >= 0x1CU8 && b <= 0x1FU8)
-        return 1
-    if b == 0xC2U8 && at + 1 < text.len &&
-        (text[at + 1] == 0x85U8 || text[at + 1] == 0xA0U8)
-        return 2
-    if at + 2 >= text.len
+    //< Python's `str.isspace` (`is_unicode_space`). A broken byte is no space.
+    cp: = text.codepoint_at(at) catch
         return 0
-    c1: = text[at + 1]
-    c2: = text[at + 2]
-    if b == 0xE1U8 && c1 == 0x9AU8 && c2 == 0x80U8
-        return 3
-    if b == 0xE2U8 && c1 == 0x80U8 &&
-        (c2 <= 0x8AU8 || c2 == 0xA8U8 || c2 == 0xA9U8 || c2 == 0xAFU8)
-        return 3
-    if b == 0xE2U8 && c1 == 0x81U8 && c2 == 0x9FU8
-        return 3
-    if b == 0xE3U8 && c1 == 0x80U8 && c2 == 0x80U8
-        return 3
-    return 0
+    return chars.codepoint_len(cp) if cp.is_unicode_space() else 0

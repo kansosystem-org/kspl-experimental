@@ -24,7 +24,6 @@ fn main()
 
 priv const V05_SOURCE_CLEARED: U8[] =
     """
-import "std/chars"
 import "std/io"
 import "std/str" { Str }
 import "std/strfmt" as _strfmt

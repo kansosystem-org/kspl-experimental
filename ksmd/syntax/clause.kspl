@@ -440,10 +440,8 @@ priv fn read_heights(src: Source@, attribute: Attribute, table: Table$@): Void!D
         count += 1
         if entry.len == 0
             continue
-        points: = entry.to_count(MAX_HEIGHT) catch
-            throw src.diagnostic(attribute.offset,
-                "a row's height is a whole number of points from 6 to 409, or nothing")
-        if points < MIN_HEIGHT
+        points: = parse_height(entry)
+        if points <= 0
             throw src.diagnostic(attribute.offset,
                 "a row's height is a whole number of points from 6 to 409, or nothing")
         table.heights.push(Row_height::{ .row = row, .points = points })
@@ -636,6 +634,15 @@ fn parse_widths(text: U8[], widths: List<|Sz|>$@): Bool //<
             return false
         widths.push(width)
     return true
+
+fn parse_height(entry: U8[]): Sz //<
+    //< The height in points an entry names, 0 for an empty entry, or -1 where it is no height
+    //< A height is a whole number of points from 6 to 409.
+    if entry.len == 0
+        return 0
+    points: = entry.to_count(MAX_HEIGHT) catch
+        return -1
+    return points if points >= MIN_HEIGHT else -1
 
 priv fn required(src: Source@, first: Line, attributes: List<|Attribute|>, name: U8[],
     message: U8[]): U8[]!Diagnostic //<

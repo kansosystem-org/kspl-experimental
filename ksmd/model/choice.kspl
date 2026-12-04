@@ -11,6 +11,7 @@ import "ksmd/model/rule" { Colours, colours_of, write_colours }
 import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
+import "std/seq"
 import "std/str" { Str }
 
 const MAX_CHOICES: Sz = 50 //< the most choices one column holds
@@ -111,10 +112,7 @@ fn entry_of(list: U8[], arena: Arena$@): U8[]? //<
     return .some(entry)
 
 fn has_choices(choices: List<|U8[]|>@): Bool //< whether any column holds a list
-    for c in choices
-        if c.len > 0
-            return true
-    return false
+    return choices.any(fn(choice; ) { return choice.len > 0 })
 
 fn write_choices(choices: List<|U8[]|>@, out: Str$@) //< the value `choices` holds
     for i in Range.asc(choices.len)

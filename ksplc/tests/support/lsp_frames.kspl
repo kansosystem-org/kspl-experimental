@@ -54,28 +54,28 @@ fn run(exe: U8[], arena: Arena$@) //< one short server round per header shape
     line: = arena.dup_str(head.slice())
     head.s("\r\n")
     check(exe, "LSP accepts a normal header", head.slice(), true, arena)
-    head.len = 0
+    head.clear()
     head.s(line).s(line).s("\r\n")
     check(exe, "LSP accepts equal duplicate lengths", head.slice(), true, arena)
-    head.len = 0
+    head.clear()
     head.s(line).s("content-length: 1\r\n\r\n")
     check(exe, "LSP refuses conflicting lengths", head.slice(), false, arena)
     check(exe, "LSP refuses zero length", "Content-Length: 0\r\n\r\n", false, arena)
     check(exe, "LSP refuses a missing length", "Other: value\r\n\r\n", false, arena)
-    head.len = 0
+    head.clear()
     head.s("content-length: \{BODY.len\}\n\n")
     check(exe, "LSP accepts LF and a lowercase length", head.slice(), true, arena)
-    head.len = 0
+    head.clear()
     head.s(line).s("X: ")
     for head.len < jsonrpc.MAX_HEAD_BYTES - 4
         head.c('x')
     head.s("\r\n\r\n")
     check(exe, "LSP accepts a header at the byte bound", head.slice(), true, arena)
-    head.len = 0
+    head.clear()
     for head.len < jsonrpc.MAX_HEAD_BYTES
         head.s("X:\r\n")
     check(exe, "LSP bounds many short header lines", head.slice(), false, arena)
-    head.len = 0
+    head.clear()
     for head.len < jsonrpc.MAX_HEAD_BYTES
         head.c('\r')
     check(exe, "LSP counts carriage returns toward its bound", head.slice(), false, arena)

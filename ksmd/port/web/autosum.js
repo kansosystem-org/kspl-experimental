@@ -14,18 +14,20 @@ function ksmdAutosum(ks) {
   const DATED = new Set(["count", "max", "min"]);
   const totals = (fn) => (v) => !!v && (v[0] === ks.CELL.NUMBER || (DATED.has(fn) && v[0] === ks.CELL.DATE));
   const isEmpty = (v) => !v || v[0] === ks.CELL.EMPTY;
-  const at = (column, row) => `${ks.table.letters(column)}${row + 1}`;
+  // The range from one cell to another, as the editor writes it (`ksmd_web_write_reference`):
+  // `A1:A3`, or `A1` where both are one cell.
+  const range = (c1, r1, c2, r2) => ks.out(ks.w.ksmd_web_write_reference(ks.put(""), 0, r1, c1, r2, c2));
 
   function one(c, fn) {
     const values = wrapOf(c.block).values;
     const isNumber = totals(fn);
-    let range = "";
+    let summed = "";
     if (values.slice(0, c.row).some((row) => isNumber(row[c.column]))) {
-      range = `${at(c.column, 0)}:${at(c.column, c.row - 1)}`;
+      summed = range(c.column, 0, c.column, c.row - 1);
     } else if (values[c.row].slice(0, c.column).some(isNumber)) {
-      range = `${at(0, c.row)}:${at(c.column - 1, c.row)}`;
+      summed = range(0, c.row, c.column - 1, c.row);
     }
-    const text = `=${fn}(${range})`;
+    const text = `=${fn}(${summed})`;
     ks.table.openWith(c.block, c.row, c.column, text, fn.length + 2, text.length - 1);
     return null;
   }
@@ -45,7 +47,7 @@ function ksmdAutosum(ks) {
       return null;
     }
     const row = columns.map((c) => (values.slice(first, end + 1).some((line) => isNumber(line[c])) ?
-      `=${fn}(${at(c, first)}:${at(c, end)})` : ""));
+      `=${fn}(${range(c, first, c, end)})` : ""));
     if (row.every((t) => t === "")) {
       ks.say(DATED.has(fn) ? "The range holds no numbers or dates to total." :
         "The range holds no numbers to total.");

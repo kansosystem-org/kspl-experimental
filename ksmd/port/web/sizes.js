@@ -305,13 +305,13 @@ function ksmdSizes(ks) {
     return out;
   }
 
-  // Gives `columns` the width `chars` (0 to fit their text), keeping every other column's, as one
-  // action. A width is kept in tenths of a character.
-  function setWidths(block, columns, chars) {
+  // Gives `columns` the width written in `width`, in characters, or lets them fit their text where
+  // it is empty, keeping every other column's, as one action. A width is kept in tenths of a
+  // character. The editor refuses a width that is none, and says why.
+  function setWidths(block, columns, width) {
     const wrap = ks.view.blocks()[block];
-    const tenths = wrap.names.map((_, c) => wrap.widths[c] || 0);
-    for (const c of columns) tenths[c] = Math.round(chars * 10);
-    const text = tenths.map((t) => (t > 0 ? String(t / 10) : "")).join(",");
+    const text = wrap.names.map((_, c) => (columns.includes(c) ? width :
+      (wrap.widths[c] > 0 ? String(wrap.widths[c] / 10) : ""))).join(",");
     return ks.act("ksmd_web_set_widths", block, ks.put(text));
   }
 
@@ -347,21 +347,16 @@ function ksmdSizes(ks) {
     const typed = window.prompt("Column width, in characters (0.5 to 255). Leave it empty to fit " +
       "the text", String(charsOf(wrap, r.c1)));
     if (typed === null) return null;
-    const t = typed.trim();
-    if (t !== "" && (!/^\d+(\.\d)?$/.test(t) || Number(t) < SIZE_LEAST || Number(t) > SIZE_MOST)) {
-      ks.say("A column's width is 0.5 to 255 characters, such as 12 or 8.5, or empty to fit the text.");
-      return null;
-    }
     const columns = [];
     for (let c = r.c1; c <= r.c2; c++) columns.push(c);
-    return setWidths(block, columns, t === "" ? 0 : Number(t));
+    return setWidths(block, columns, typed.trim());
   }
 
   // Alt+Right makes a cell's column one character wider, and Alt+Left one narrower.
   function widen(block, column, wider) {
     const wrap = ks.view.blocks()[block];
     const chars = clamp(Math.round(charsOf(wrap, column)) + (wider ? 1 : -1), 1, SIZE_MOST);
-    return setWidths(block, [column], chars);
+    return setWidths(block, [column], String(chars));
   }
 
   // Row height…, as Excel's dialog: the chosen rows take a height in points, the unit of a font's
@@ -382,12 +377,14 @@ function ksmdSizes(ks) {
     const typed = window.prompt("Row height, in points (6 to 409). Leave it empty to fit the lines",
       String(now));
     if (typed === null) return null;
-    const t = typed.trim();
-    if (t !== "" && (!/^\d+$/.test(t) || Number(t) < 6 || Number(t) > 409)) {
-      ks.say("A row's height is a whole number of points from 6 to 409, or empty to fit its lines.");
-      return null;
-    }
-    return ks.act("ksmd_web_set_heights", block, ks.put(rows.join(",")), t === "" ? 0 : Number(t));
+    return setHeights(block, rows, typed.trim());
+  }
+
+  // Gives `rows` the height written in `height`, in points, or takes it away where it is empty,
+  // as one action. The editor refuses a height that is none, and says why.
+  function setHeights(block, rows, height) {
+    const list = rows.join(",");
+    return ks.act("ksmd_web_set_heights", block, list.length, ks.put(list + height) - list.length);
   }
 
   // A drag of a column's edge shows the column's new width as the mouse moves, and takes it as one
@@ -420,7 +417,7 @@ function ksmdSizes(ks) {
       draw(wrap, start);
       if (u.clientX === x0) return null;
       const chars = clamp(Math.round(((width(u.clientX) - m.pad) / m.ch) * 10) / 10, SIZE_LEAST, SIZE_MOST);
-      return setWidths(block, reach(block, false, column), chars);
+      return setWidths(block, reach(block, false, column), String(chars));
     };
     document.addEventListener("mousemove", move);
     document.addEventListener("mouseup", up);
@@ -453,7 +450,7 @@ function ksmdSizes(ks) {
       guide.remove();
       if (u.clientY === y0) return null;
       const rows = reach(block, true, row);
-      return ks.act("ksmd_web_set_heights", block, ks.put(rows.join(",")), points(u.clientY));
+      return setHeights(block, rows, String(points(u.clientY)));
     };
     document.addEventListener("mousemove", move);
     document.addEventListener("mouseup", up);
@@ -484,7 +481,7 @@ function ksmdSizes(ks) {
     if (col && e.detail >= 2) return fit(blockOf(col), Number(col.dataset.edge));
     if (col) return dragColumn(e, col);
     const block = blockOf(row);
-    if (e.detail >= 2) return ks.act("ksmd_web_set_heights", block, ks.put(reach(block, true, Number(row.dataset.edge)).join(",")), 0);
+    if (e.detail >= 2) return setHeights(block, reach(block, true, Number(row.dataset.edge)), "");
     return dragRow(e, row);
   }, true);
 

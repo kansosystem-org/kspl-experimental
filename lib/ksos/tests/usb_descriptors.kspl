@@ -286,14 +286,6 @@ priv fn enabled_eps(src: U8[], arena: Arena$@): List<|Sz|> //<
             push_new(out@, ep_key(num, false))
     return ascending(out@, arena)
 
-priv fn same_nums(left: List<|Sz|>@, right: List<|Sz|>@): Bool
-    if left.len != right.len
-        return false
-    for i in Range.asc(left.len)
-        if left.get(i) != right.get(i)
-            return false
-    return true
-
 // ==========================================
 // CDC-NCM's own checks
 // ==========================================
@@ -424,7 +416,7 @@ priv fn check_config(cfg: List<|Sz|>@, src: U8[], arena: Arena$@)
     $from_desc: = desc_eps(cfg, items@, arena)
     $from_impl: = enabled_eps(src, arena)
     check("the descriptor's endpoints and enable_ep agree exactly",
-        same_nums(from_desc@, from_impl@),
+        from_desc.equals(from_impl.view()),
         arena.text().s("descriptor=").s(ep_text(from_desc@, arena)).s(" enable_ep=")
         .s(ep_text(from_impl@, arena)).take())
     check_ncm(cfg, items@, arena)

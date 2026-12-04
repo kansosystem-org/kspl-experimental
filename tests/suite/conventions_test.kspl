@@ -28,6 +28,7 @@ import "tests/support/conventions_size" as csize
 import "tests/support/conventions_skip" as cskip
 import "tests/support/conventions_spell" as cspell
 import "tests/support/conventions_theme" as ctheme
+import "tests/support/conventions_wait" as cwait
 import "tests/support/conventions_win" as cwin
 import "tests/support/harness"
 import "tests/support/harness_text" as htext
@@ -726,4 +727,5 @@ fn main(): I32
     cskip.run(arena)
     cnotice.run_zip(arena)
     cgates.run(arena)
+    cwait.run(arena)
     return ksplc_harness.finish()

@@ -102,6 +102,9 @@ fn test_null_arena_text_and_bytes() //< the functions that return one block of t
     kept: = fs.long_name(here, null) catch panic("the working directory stands")
     freed(kept)
     freed(here)
+    hunk: = verdict.text_diff("a\nb\n", "a\nc\n", "want", "got", null)
+    assert(hunk.equals("--- want\n+++ got\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n"), "text_diff on the heap")
+    freed(hunk)
     back_to(before, "every one-block result frees with dealloc, a failure leaving nothing")
     verdict.pass("Text and bytes made with a null arena free with dealloc, and leave nothing else.")
 

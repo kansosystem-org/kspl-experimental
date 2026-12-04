@@ -73,7 +73,7 @@ priv fn path_cut(text: U8[], from: Sz, exts: U8[][], word_end: Bool): Sz //<
         if text[j] == '.'
             if k: = ext_end(text, j, exts, word_end)
                 return k
-        j += htext.cp_len(text[j])
+        j += text.next_codepoint(j)
     return 0
 
 priv fn ext_end(text: U8[], dot: Sz, exts: U8[][], word_end: Bool): Sz? //<

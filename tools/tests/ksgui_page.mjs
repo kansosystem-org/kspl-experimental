@@ -145,10 +145,17 @@ async function parts(t) {
   await t.press("Run the clock");
   check(await t.d.until("window.eventsSent.some((e) => e.kind === 'check' && e.value === false)"),
     "a press on the checkbox goes out as its new mark");
-  await wait(300);
-  const stood = await t.d.js(ticks);
-  await wait(300);
-  check(await t.d.js(ticks) === stood, "the program stopped the timer", `${stood}`);
+  // A tick already on its way may still come once, so two reads 300 ms apart are taken until they
+  // agree. The fixed wait between them is what shows that nothing changes.
+  let stood = await t.d.js(ticks);
+  const still = await waitFor(async () => {
+    await wait(300);
+    const now = await t.d.js(ticks);
+    const same = now === stood;
+    stood = now;
+    return same;
+  });
+  check(still, "the program stopped the timer", `${stood}`);
   await t.d.js(`${part("Run the clock")}.focus()`);
   await t.d.press(" ");
   check(await t.d.until(`${ticks} > ${stood}`), "Space on the checkbox sets it, and the timer runs");

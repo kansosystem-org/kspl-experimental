@@ -427,6 +427,31 @@ fn partner(text: U8[], at: Sz, arena: Arena$@): Sz //<
                 return tok.start
         from = tok.end
 
+fn reference_fits(text: U8[], caret: Sz): Bool //<
+    //< Whether a reference can be written at byte `caret` of a typed formula, as pointing at a
+    //< cell writes one: right after `=`, an operator, `(`, `,` or `:`, or after the words and, or,
+    //< not and a space. Never inside quoted text, and never after a value or a `)`.
+    //< Only the text before the caret is read, so what follows it changes nothing.
+    if caret < 1 || caret > text.len || text[0] != '='
+        return false
+    before: = text.sub(0, caret)
+    $last: = Token(.end, 1, 1)
+    $tok: = token_at(before, 1)
+    for tok.kind != .end
+        last = tok
+        tok = token_at(before, tok.end)
+    switch last.kind
+    case .end, .plus, .minus, .times, .divide, .power, .join, .equal, .unequal, .less, .less_equal,
+        .greater, .greater_equal, .open, .comma
+        return true
+    case .name
+        return last.end < caret &&
+            (last.text.equals("and") || last.text.equals("or") || last.text.equals("not"))
+    case .bad
+        return last.text.equals(":")
+    default
+        return false
+
 priv fn write_reference(doc: Document@, piece: Piece@, at: Positions@, rows: Sz, columns: Sz,
     out: Str$@) //<
         //< `[name.]A1`, or a range from its upper left corner to its lower right one

@@ -423,6 +423,7 @@ async function floodTable(t) {
   const [x, y] = await t.d.js(`(() => { const r = ${part("Key")}.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   await t.page("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  // A fixed wait, on purpose: the press is held past the time that makes it a long one.
   await wait(700);
   await t.page("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   check(await t.d.until(`${textOf("said")} === 'held' && ${part("Key")}.getAttribute("aria-pressed") === "true"`) &&
@@ -439,9 +440,8 @@ async function floodTable(t) {
 // width of its digits, in a row and in a column alike.
 async function floodNarrow(t) {
   verdict.part = "narrow window";
-  await t.page("Emulation.setDeviceMetricsOverride", { width: 420, height: 900, deviceScaleFactor: 1, mobile: false });
+  await t.d.resize(420, 900);
   try {
-    await wait(200);
     const one = await t.d.js(`${part("Build")}.offsetHeight`);
     check(await t.d.js(`${part("Connect the device")}.offsetHeight === ${one} &&
       ${part("装置に接続する")}.offsetHeight === ${one}`),
@@ -450,7 +450,7 @@ async function floodNarrow(t) {
       e.clientWidth > 20 && e.scrollWidth <= e.clientWidth && e.offsetWidth < 120)`),
     "a spin box is as wide as its digits: not squeezed in a full row, not stretched in a column");
   } finally {
-    await t.page("Emulation.clearDeviceMetricsOverride");
+    await t.d.resize();
   }
 }
 

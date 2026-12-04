@@ -7,7 +7,9 @@ import "ksagent/office/excel"
 import "ksagent/office/word"
 import "ksagent/office/xml"
 import "ksagent/office/zip" { Zip }
-import "ksagent/tests/office_files" { Entry_spec, docx_of, stored, u16, u32, zip_of }
+import "ksagent/tests/office_files" { docx_of, stored }
+import "kszip/tests/make_zip" + { Part }
+import "std/bytes"
 import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
@@ -22,53 +24,38 @@ embed "ksagent/tests/office_data/leave.xlsx" as leave_xlsx
 priv const TRIALS: Sz = 300 //< the damaged copies tried per file and per way of damaging it
 priv const SMALL_CAP: Sz = 4096 //< the view cap the damaged copies get, so it too is reached
 
-priv fn deflate_stored(data: U8[], arena: Arena$@): U8[] //<
-    //< `data` as raw deflate in one stored block, which zlib unpacks to `data` again
-    //< The first byte marks the last block, of the stored kind. Its length and that length's
-    //< complement follow, 2 bytes each. `data` must be shorter than 64 KiB.
-    out: = arena.text().c(1U8)
-    u16(out, I32::data.len)
-    u16(out, 0xFFFF - I32::data.len)
-    return out.s(data).take()
-
-priv fn refusal_of(entry: Entry_spec, arena: Arena$@): U8[] //<
-    //< Why reading the one part of a zip of `entry` is refused; empty where it is read
-    z: = Zip.open(zip_of(Entry_spec[]::{ entry }, arena), arena) catch panic("the zip opens")
-    _bytes: = z.part(entry.name, arena) catch why
+priv fn refusal_of(declared: Sz, arena: Arena$@): U8[] //<
+    //< Why reading a zip's one part is refused, where it declares `declared` bytes; empty if read
+    //< The part is 2000 `a`s packed with deflate. Then the unpacked size in both of its headers
+    //< is set to `declared`.
+    name: = "word/document.xml"
+    zip: = make_zip.build(Part[]::{ Part::{ .name = name, .data = repeated("a", 2000, arena),
+        .deflate = true, .utf8 = false } }, arena)
+    make_zip.set_both_u32(zip, 0, 22, 24, U32::declared)
+    z: = Zip.open(zip, arena) catch panic("the zip opens")
+    _bytes: = z.part(name, arena) catch why
         return why
     return ""
 
 fn test_a_zip_bomb_is_refused_before_it_unpacks()
     verdict.start("[ksagent] a zip that unpacks past the caps is refused, not unpacked")
     defer arena: = Arena(1024 * 1024)
-    run: = deflate_stored(repeated("a", 2000, arena), arena)
-    huge: =
-        refusal_of(Entry_spec::{ .name = "word/document.xml", .data = run, .method = 8U16,
-        .size = 100 * 1024 * 1024, .crc = 0U32 }, arena)
+    huge: = refusal_of(100 * 1024 * 1024, arena)
     verdict.check("a part that declares 100 MiB is refused by its size, before unpacking",
         huge.find_str("more than 64 MiB").is_some(), huge)
-    dense: =
-        refusal_of(Entry_spec::{ .name = "word/document.xml", .data = run, .method = 8U16,
-        .size = 2 * 1024 * 1024, .crc = 0U32 }, arena)
+    dense: = refusal_of(2 * 1024 * 1024, arena)
     verdict.check("a part that declares more than 1000 times its packed size is refused, before \
         unpacking", dense.find_str("times its packed size").is_some(), dense)
-    lying: =
-        refusal_of(Entry_spec::{ .name = "word/document.xml", .data = run, .method = 8U16,
-        .size = 1000, .crc = 0U32 }, arena)
+    lying: = refusal_of(1000, arena)
     verdict.check("a part that unpacks to more than it declares stops at what it declares",
         lying.find_str("another size than its header says").is_some(), lying)
-    many: = arena.text().c('P').c('K').c(5U8).c(6U8)
-    u16(many, 0)
-    u16(many, 0)
-    u16(many, 20000)
-    u16(many, 20000)
-    u32(many, 0U32)
-    u32(many, 0U32)
-    u16(many, 0)
-    crowd: = Zip.open(many.take(), arena)
+    // An empty zip's end record, changed to name 20000 parts in this disk and in all.
+    many: = make_zip.build(Part[]::{}, arena)
+    many.put_u16_le(8, 20000U16)
+    many.put_u16_le(10, 20000U16)
+    crowd: = Zip.open(many, arena)
     verdict.check("a zip that names more than 10000 parts is refused", crowd.is_err(), "")
-    twice: =
-        zip_of(Entry_spec[]::{ stored("a.xml", "<a/>"), stored("A.XML", "<b/>") }, arena)
+    twice: = make_zip.build(Part[]::{ stored("a.xml", "<a/>"), stored("A.XML", "<b/>") }, arena)
     verdict.check("a zip that names one part twice is refused",
         Zip.open(twice, arena).is_err(), "")
 
@@ -175,12 +162,12 @@ priv fn with_damaged_part(file: U8[], is_word: Bool, rng: prng.Prng$@, arena: Ar
     names: = U8[][]::WORD_PARTS if is_word else U8[][]::EXCEL_PARTS
     z: = Zip.open(file, arena) catch panic("the fixture opens")
     which: = rng.below(names.len)
-    $entries: = List<|Entry_spec|>(arena)
+    $entries: = List<|Part|>(arena)
     for k in Range.asc(names.len)
         body: = z.part(names[k], arena) catch panic("the fixture holds its parts")
         entries
             .push(stored(names[k], damaged(body, rng, arena) if k == which else body))
-    return zip_of(entries.slice(), arena)
+    return make_zip.build(entries.slice(), arena)
 
 fn test_a_tall_merge_fills_only_the_rows_that_stand()
     verdict.start("[ksagent] a merge over a million rows fills only the rows the sheet holds")
@@ -199,17 +186,16 @@ fn test_a_tall_merge_fills_only_the_rows_that_stand()
     book_rels: =
         "<Relationships><Relationship Id=\"rId1\" Type=\"x/worksheet\" \
             Target=\"sheet.xml\"/></Relationships>"
-    data: =
-        zip_of(Entry_spec[]::{ stored("_rels/.rels", rels), stored("xl/workbook.xml", book),
-        stored("xl/_rels/workbook.xml.rels", book_rels), stored("xl/sheet.xml", sheet) }, arena)
+    data: = make_zip.build(Part[]::{ stored("_rels/.rels", rels),
+        stored("xl/workbook.xml", book), stored("xl/_rels/workbook.xml.rels", book_rels),
+        stored("xl/sheet.xml", sheet) }, arena)
     view: = excel.text_of(data, SMALL_CAP, arena) catch e
         fallback e
     verdict.check("two lines, the merged text repeated in the second",
         view.equals("S!1: 区分\nS!2: 区分 | x\n"), view)
     // A merge of one cell (`A1`), which some libraries write, is no reason to refuse the book.
-    one_cell: =
-        zip_of(Entry_spec[]::{ stored("_rels/.rels", rels), stored("xl/workbook.xml", book),
-        stored("xl/_rels/workbook.xml.rels", book_rels),
+    one_cell: = make_zip.build(Part[]::{ stored("_rels/.rels", rels),
+        stored("xl/workbook.xml", book), stored("xl/_rels/workbook.xml.rels", book_rels),
         stored("xl/sheet.xml", sheet.replace("A1:A1048576", "A1", arena)) }, arena)
     lone: = excel.text_of(one_cell, SMALL_CAP, arena) catch e
         fallback e
@@ -263,9 +249,8 @@ fn test_a_sheet_listed_many_times_is_refused()
     book_rels: =
         "<Relationships><Relationship Id=\"rId1\" Type=\"x/worksheet\" \
             Target=\"sheet.xml\"/></Relationships>"
-    data: =
-        zip_of(Entry_spec[]::{ stored("_rels/.rels", rels), stored("xl/workbook.xml", book),
-        stored("xl/_rels/workbook.xml.rels", book_rels),
+    data: = make_zip.build(Part[]::{ stored("_rels/.rels", rels),
+        stored("xl/workbook.xml", book), stored("xl/_rels/workbook.xml.rels", book_rels),
         stored("xl/sheet.xml", "<worksheet><sheetData/></worksheet>") }, arena)
     r: = reading(false, data, VIEW_CAP, arena)
     verdict.check(worked("refused, naming the sheet listed twice", r, arena),
@@ -276,7 +261,7 @@ fn test_many_sheets_take_little_memory_each()
     defer arena: = Arena(1024 * 1024)
     book: = arena.text().s("<workbook xmlns:r=\"x/r\"><sheets>")
     rels: = arena.text().s("<Relationships>")
-    $entries: = List<|Entry_spec|>(arena)
+    $entries: = List<|Part|>(arena)
     for k in Range.asc(300)
         book.s("<sheet name=\"s\{k\}\" r:id=\"r\{k\}\"/>")
         rels.s("<Relationship Id=\"r\{k\}\" Type=\"x/worksheet\" Target=\"s\{k\}.xml\"/>")
@@ -289,7 +274,7 @@ fn test_many_sheets_take_little_memory_each()
     entries.push(stored("xl/workbook.xml", book.s("</sheets></workbook>").take()))
     entries
         .push(stored("xl/_rels/workbook.xml.rels", rels.s("</Relationships>").take()))
-    r: = reading(false, zip_of(entries.slice(), arena), VIEW_CAP, arena)
+    r: = reading(false, make_zip.build(entries.slice(), arena), VIEW_CAP, arena)
     verdict.check(worked("300 empty sheets are read", r, arena),
         r.why.len == 0 && r.used < SMALL_WORK, r.why)
 
@@ -376,10 +361,9 @@ fn test_a_long_shared_string_in_many_cells_is_refused()
         "<Relationships><Relationship Id=\"rId1\" Type=\"x/worksheet\" \
             Target=\"sheet.xml\"/><Relationship Id=\"rId2\" Type=\"x/sharedStrings\" \
             Target=\"strings.xml\"/></Relationships>"
-    data: =
-        zip_of(Entry_spec[]::{ stored("_rels/.rels", rels), stored("xl/workbook.xml", book),
-        stored("xl/_rels/workbook.xml.rels", book_rels), stored("xl/sheet.xml", sheet),
-        stored("xl/strings.xml", strings) }, arena)
+    data: = make_zip.build(Part[]::{ stored("_rels/.rels", rels),
+        stored("xl/workbook.xml", book), stored("xl/_rels/workbook.xml.rels", book_rels),
+        stored("xl/sheet.xml", sheet), stored("xl/strings.xml", strings) }, arena)
     r: = reading(false, data, SMALL_CAP, arena)
     verdict.check(worked("1000 cells of one 2000-byte string are refused", r, arena),
         r.why.find_str("larger than").is_some() && r.used < SMALL_WORK, r.why)

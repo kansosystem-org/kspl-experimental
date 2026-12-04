@@ -34,11 +34,10 @@ priv fn write_src(slot: U8[], name: U8[], body: U8[], arena: Arena$@): U8[] //<
     return path
 
 priv fn differs(want: U8[], got: U8[], arena: Arena$@): U8[] //<
-    //< Why one formatting result is not the expected one, with both shapes shown
+    //< Why one formatting result is not the expected one: the changed lines, with a few around
     //< **One sentence for every case**, rather than a wrapping call ([H0802]) at each.
-    return arena.text()
-        .s("the formatting differs from what was expected\n--- expected ---\n\{want\}--- actual \
-            ---\n\{got\}").take()
+    return arena.text().s("the formatting differs from what was expected\n")
+        .s(verdict.text_diff(want, got, "expected", "actual", arena)).take()
 
 priv fn case_stable(slot: U8[], name: U8[], src: U8[], arena: Arena$@) //<
     //< Checks that formatting an already formatted shape changes nothing

@@ -436,12 +436,10 @@ pub fn run( //< runs one child and returns its standard output; any failure is t
     defer $work: = mem.scratch(null)
     r: = run_capture(argv, cwd, timeout_ms, output_cap, work.arena) catch
         throw .spawn_failed
-    switch r.exit_code
-    case .none
+    code: = r.exit_code catch
         throw .timed_out
-    case .some(code)
-        if code != 0
-            throw .exited(code, arena.dup_str(r.stderr_data))
+    if code != 0
+        throw .exited(code, arena.dup_str(r.stderr_data))
     return arena.dup_str(r.stdout_data)
 
 // ==========================================

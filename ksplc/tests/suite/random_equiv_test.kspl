@@ -81,12 +81,14 @@ priv fn judge(stop: Stop, builds: Build[], runs: List<|Ran|>@, arena: Arena$@): 
             r: = runs.get(i)
             code: = code_text(r.code, arena)
             if !r.out.equals(ref.out) || !code.equals(ref_code)
-                diff: = harness_build.first_diff(ref.out, builds[0].name, r.out, builds[i].name,
-                    arena)
+                // The changed lines go last: they run over several lines.
+                diff: =
+                    ("" if r.out.equals(ref.out)
+                    else verdict.text_diff(ref.out, r.out, builds[0].name, builds[i].name, arena))
                 out
                     .push(arena.text().s("'").s(builds[i].name).s("' differs from '")
-                    .s(builds[0].name).s("': ").s(diff).s(", exit ").s(ref_code).s(" against ")
-                    .s(code).take())
+                    .s(builds[0].name).s("': exit ").s(ref_code).s(" against ").s(code).c('\n')
+                    .s(diff).take())
         words: = stop.words()
         ended_with_0: = ref_code.equals("0")
         if words.len == 0 && !ended_with_0
@@ -111,7 +113,7 @@ priv fn check_planted(builds: Build[], arena: Arena$@) //< judge flags each kind
     runs.push(Ran::{ .built = true, .code = .some(0), .out = PLANTED[0] })
     runs.push(Ran::{ .built = true, .code = .some(0), .out = PLANTED[1] })
     verdict.check("the verdict flags runs whose output differs",
-        judge(.none, builds, runs@, arena).find_str("line 2").is_some(), "")
+        judge(.none, builds, runs@, arena).find_str(" r0=1\n-chk=7\n+chk=8\n").is_some(), "")
     runs.set(1, Ran::{ .built = true, .code = .some(134), .out = PLANTED[2] })
     verdict.check("the verdict flags runs whose exit code alone differs",
         judge(.none, builds, runs@, arena).find_str("exit 0 against 134").is_some(), "")

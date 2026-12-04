@@ -155,7 +155,7 @@ fn read_message(out: Str$@): Void!Lsp_error //<
     //< **The worker and the supervisor both read through here.** A body the peer cut short is
     //< passed on as far as it arrived, and the JSON reader rejects it.
     len: = read_content_length()!
-    out.len = 0
+    out.clear()
     out.reserve(len)
     for _i in Range.asc(len)
         c: = io.getchar() catch

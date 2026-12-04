@@ -345,7 +345,6 @@ export function formulaHelp({ page, js, settle, until, press, type, click, menu,
       "while an input method composes, the box shows its own text");
       await page("Input.insertText", { text: "かんそ" });
       await settle();
-      await settle();
       check(await box() === "=A1&かんそ" &&
         await js("document.querySelector('#doc .cell-input').classList.contains('tinted')"),
       "once it commits, the colours come back", await box());

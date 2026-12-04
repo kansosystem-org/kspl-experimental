@@ -50,7 +50,7 @@ impl Doc_store
         if existing != null
             // The capacity is kept: the next whole text is about the same size (a reopened document
             // starts from cap 0).
-            existing.text.len = 0
+            existing.text.clear()
             existing.text.s(text)
             existing.is_open = true
             return

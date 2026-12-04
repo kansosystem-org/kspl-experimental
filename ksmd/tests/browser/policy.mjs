@@ -4,7 +4,7 @@
 // `lib/kssrv/page/bundle.kspl`); these checks hold the built page and the browser to it.
 import crypto from "crypto";
 import fs from "fs";
-import { check } from "./drive.mjs";
+import { check, waitFor } from "./drive.mjs";
 
 // Markup put straight into the page, as a slip in the page's escaping would put it, runs nothing.
 // A handler, an SVG's handler, a script element made to run, and a `javascript:` link are each
@@ -24,12 +24,13 @@ export async function markupRunsNothing(js, page, browser) {
     box.insertAdjacentHTML("beforeend", '<a href="javascript:window.pwned=93">a</a>');
     box.querySelector("a").click();
   }, 0); })()`);
-  await new Promise((r) => setTimeout(r, 300));
+  const scripts = () => browser.blocked.slice(before).filter((b) => b.includes("script-src"));
+  await waitFor(() => scripts().length >= 3);
   const refused = browser.blocked.slice(before);
   check(await js("window.pwned === undefined") && page.dialogs.length === dialogs,
     "markup put into the page runs no handler, script or javascript: link",
     `${await js("String(window.pwned)")} ${page.dialogs.slice(dialogs).join(" ")}`);
-  check(refused.filter((b) => b.includes("script-src")).length >= 3,
+  check(scripts().length >= 3,
     "the page's policy is what refused them", refused.join(" | "));
   // These were the test's own; any other a later check counts against the page.
   browser.blocked.splice(before);

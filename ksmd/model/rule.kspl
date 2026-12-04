@@ -13,6 +13,7 @@ import "ksmd/model/look" { is_colour }
 import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
+import "std/seq"
 import "std/str" { Str }
 
 priv const MAX_TEXT: Sz = 100 //< the bytes of a rule's text
@@ -130,10 +131,7 @@ fn write_rule(rule: Rule, out: Str$@) //< the entry `rule_of` reads; nothing for
     write_colours(Colours::{ .color = rule.color, .fill = rule.fill }, out)
 
 fn has_rule(rules: List<|Rule|>@): Bool //< whether any column has a rule
-    for r in rules
-        if r.kind != .none
-            return true
-    return false
+    return rules.any(fn(rule; ) { return rule.kind != .none })
 
 fn same_rule(left: Rule, right: Rule): Bool
     return left.kind == right.kind && left.value.equals(right.value) &&

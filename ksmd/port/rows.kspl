@@ -11,6 +11,7 @@ import "ksmd/syntax/reader"
 import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
+import "std/seq"
 import "std/str" { Str }
 
 // **A test outside this package calls `shown_tables`, so [I0402] is off here.**
@@ -130,10 +131,7 @@ pub fn row_faults( //< each way a file's rows fail to match its code
     return out
 
 priv fn holds_table(tables: List<|Shown_table|>@, name: U8[]): Bool //< whether a table has the name
-    for table in tables
-        if table.name.equals(name)
-            return true
-    return false
+    return tables.any(fn(table; name) { return table.name.equals(name) })
 
 priv fn header_of(table: Shown_table@, arena: Arena$@): U8[] //< its header's names, `|` between
     header: = arena.text()

@@ -1,9 +1,9 @@
-//< Tests of `std/difflib` against the answers of Python's `difflib.SequenceMatcher`
+//< Tests of `std/diff` against the answers of Python's `difflib.SequenceMatcher`
 //< Every expected answer came from Python 3.11 with `autojunk=False`, the elements being the
 //< letters of each text. A block is `a,b,len`; a step is its tag's first letter, then
 //< `i1,i2,j1,j2`.
 import "std/chars"
-import "std/difflib" + { Block, Opcode }
+import "std/diff" + { Block, Opcode }
 import "std/ds" { List }
 import "std/mem" { Arena }
 import "std/str"
@@ -102,19 +102,19 @@ priv fn ops_text(ops: List<|Opcode|>@, arena: Arena$@): U8[] //< the steps, as w
         w.s("\{op.a_start\},\{op.a_end\},\{op.b_start\},\{op.b_end\}")
     return w.take()
 
-fn test_difflib_matches_python(arena: Arena$@)
-    verdict.start("[difflib] matching blocks, steps and ratio against Python's answers...")
+fn test_diff_matches_python(arena: Arena$@)
+    verdict.start("[diff] matching blocks, steps and ratio against Python's answers...")
     by_num: = fn(x: I32@, y: I32@; ): I32
         return x$ - y$
     for c in PY_CASES
         a: = letters(c.a, arena)
         b: = letters(c.b, arena)
-        blocks: = difflib.matching_blocks(a.view(), b.view(), by_num, arena)
+        blocks: = diff.matching_blocks(a.view(), b.view(), by_num, arena)
         got_blocks: = blocks_text(blocks@, arena)
         assert(got_blocks.equals(c.blocks),
             arena.text().s("matching_blocks(\"\{c.a\}\", \"\{c.b\}\") gave \"\{got_blocks\}\"")
             .take())
-        ops: = difflib.opcodes(a.view(), b.view(), by_num, arena)
+        ops: = diff.opcodes(a.view(), b.view(), by_num, arena)
         got_ops: = ops_text(ops@, arena)
         assert(got_ops.equals(c.ops),
             arena.text().s("opcodes(\"\{c.a\}\", \"\{c.b\}\") gave \"\{got_ops\}\"").take())
@@ -123,26 +123,26 @@ fn test_difflib_matches_python(arena: Arena$@)
             matched += m.len
         total: = c.a.len + c.b.len
         want: = 1.0 if total == 0 else 2.0 * F64::matched / F64::total
-        assert(difflib.ratio(a.view(), b.view(), by_num) == want, "ratio: 2 * matched / total")
+        assert(diff.ratio(a.view(), b.view(), by_num) == want, "ratio: 2 * matched / total")
     verdict.pass("matching_blocks, opcodes and ratio give Python's answers, ties included.")
 
-fn test_difflib_lines_and_order(arena: Arena$@) //< lines as elements, and the order of the two
-    verdict.start("[difflib] a diff of lines, and a ratio that depends on the order...")
+fn test_diff_lines_and_order(arena: Arena$@) //< lines as elements, and the order of the two
+    verdict.start("[diff] a diff of lines, and a ratio that depends on the order...")
     by_num: = fn(x: I32@, y: I32@; ): I32
         return x$ - y$
     by_text: = fn(x: U8[]@, y: U8[]@; ): I32
         return x.compare(y$)
     old: = U8[][]::{ "one", "two", "three", "four" }
     new: = U8[][]::{ "zero", "one", "three", "four", "five" }
-    defer $blocks: = difflib.matching_blocks(old, new, by_text, null)
+    defer $blocks: = diff.matching_blocks(old, new, by_text, null)
     assert(blocks_text(blocks@, arena).equals("0,1,1 2,2,2"), "lines: Python's blocks, on the heap")
-    defer $ops: = difflib.opcodes(old, new, by_text, null)
+    defer $ops: = diff.opcodes(old, new, by_text, null)
     assert(ops_text(ops@, arena).equals("i0,0,0,1 e0,1,1,2 d1,2,2,2 e2,4,2,4 i4,4,4,5"),
         "lines: Python's steps")
-    assert(difflib.ratio(old, new, by_text) == 2.0 * 3.0 / 9.0, "lines: Python's 0.666…")
+    assert(diff.ratio(old, new, by_text) == 2.0 * 3.0 / 9.0, "lines: Python's 0.666…")
     tide: = letters("tide", arena)
     diet: = letters("diet", arena)
-    assert(difflib.ratio(tide.view(), diet.view(), by_num) == 0.25 &&
-        difflib.ratio(diet.view(), tide.view(), by_num) == 0.5,
+    assert(diff.ratio(tide.view(), diet.view(), by_num) == 0.25 &&
+        diff.ratio(diet.view(), tide.view(), by_num) == 0.5,
         "ratio: Python's 0.25 one way and 0.5 the other")
     verdict.pass("Lines diff as Python diffs them, and the ratio keeps Python's order.")

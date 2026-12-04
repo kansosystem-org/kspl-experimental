@@ -4,7 +4,7 @@
 //< that tick, not move the clock to the deadline: a jump would end the wait before the interrupt.
 
 // ==========================================
-// What it checks, on a 1 ms tick: `take_for` of 1000 ms takes the give that an interrupt makes
+// What it checks, on a 1 ms tick: `take_for` of 30 s takes the give that an interrupt makes
 // about 200 ms later. Then `take_for` of 300 ms with no give returns false only once 300 ms of
 // real time have passed. The interrupt is SIGUSR1, which a child shell sends to this program.
 // ==========================================
@@ -23,7 +23,9 @@ const TICK_HZ: U32 = 1000
 priv const SIGNAL_AFTER: U8[] = "sleep 0.2; kill -USR1 $PPID" //<
     //< A child that interrupts this program about 200 ms after it starts
     //< `$PPID` is this program: the child's shell is started directly, with no shell between.
-priv const WAIT_GIVEN_MS: U32 = 1000 //< the time limit the interrupt falls inside
+priv const WAIT_GIVEN_MS: U32 = 30000 //< the time limit the interrupt falls inside
+    //< **Far above the 200 ms**: the wait ends at the give, so a fast run stays fast, and a child
+    //< shell started late on a loaded machine still lands inside it.
 priv const WAIT_ALONE_MS: U32 = 300 //< the time limit nothing gives within
 priv const SLACK_MS: I64 = 10I64 //< how much sooner a wait may end than its time, by the clock
     //< A tick never comes early, but the first tick of a wait can be part of a period.

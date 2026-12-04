@@ -4,6 +4,7 @@
 import "std/chars"
 import "std/str" { Str }
 import "std/strnum"
+import "std/time"
 
 priv const FIRST: I64 = -719162I64 //< 0001-01-01
 priv const LAST: I64 = 2932896I64 //< 9999-12-31
@@ -28,16 +29,8 @@ fn day_of(year: I64, month: I64, day: I64): I64? //< the day a date names, or no
     return .some(era * 146097I64 + doe - 719468I64)
 
 fn ymd_of(days: I64): Ymd //< the year, month and day of a day; the caller keeps it in range
-    z: = days + 719468I64
-    era: = z / 146097I64
-    doe: = z - era * 146097I64
-    yoe: = (doe - doe / 1460I64 + doe / 36524I64 - doe / 146096I64) / 365I64
-    doy: = doe - (365I64 * yoe + yoe / 4I64 - yoe / 100I64)
-    mp: = (5I64 * doy + 2I64) / 153I64
-    d: = doy - (153I64 * mp + 2I64) / 5I64 + 1I64
-    m: = mp + 3I64 if mp < 10I64 else mp - 9I64
-    y: = yoe + era * 400I64 + (1I64 if m <= 2I64 else 0I64)
-    return Ymd::{ .year = y, .month = m, .day = d }
+    date: = time.civil_utc(days * 86400I64)
+    return Ymd::{ .year = date.year, .month = date.month, .day = date.day }
 
 fn in_range(days: I64): Bool //< whether a day falls in the years 1 to 9999
     return days >= FIRST && days <= LAST

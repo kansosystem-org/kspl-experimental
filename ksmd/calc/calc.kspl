@@ -21,6 +21,7 @@ import "ksmd/calc/value" { MAX_TEXT, Calc_error, Value, Why, arithmetic, boolean
 import "ksmd/model/model" { Cell, Document, Table }
 import "std/ds" { List }
 import "std/mem" { Arena }
+import "std/seq"
 import "std/str" { Str } // and `text`, for the key of a call kept
 
 const MAX_LEVELS: Sz = 64 //< how deeply one formula nests: brackets, functions, unary minus and
@@ -44,10 +45,7 @@ fn known(name: U8[]): Bool //< whether ksmd has a function of this name, so a pe
     for form in FORMS
         if form.name.equals(name)
             return true
-    for one in functions.NAMES
-        if one.equals(name)
-            return true
-    return false
+    return functions.NAMES.contains(name)
 
 struct Results //< the value of every data cell of every table, at one moment
     values: List<|Value|> //< each table's data cells from `starts`, row by row
@@ -120,10 +118,7 @@ struct Own_functions //< a person's own functions, which a calculation asks the 
 
 impl Own_functions
     fn has(r: Self@, name: U8[]): Bool //< whether a formula's `name` is one of them
-        for one in r.names
-            if one.equals(name)
-                return true
-        return false
+        return r.names.contains(name)
 
     fn called(r: Self@, table: Table@, cell: Cell, arena: Arena$@): U8[][] //<
         //< The names of these functions that a cell's formula calls, each once, in its order
@@ -197,10 +192,10 @@ priv fn settle(calc: Calc$@, spot: Spot) //<
         calc.todo.push(d)
 
 priv fn waits(todo: List<|Spot|>@, spot: Spot): Bool //< whether a cell is already set aside
-    for s in todo
-        if s.table == spot.table && s.row == spot.row && s.column == spot.column
-            return true
-    return false
+    return todo.any(fn(waiting; spot) {
+        return waiting.table == spot.table && waiting.row == spot.row &&
+            waiting.column == spot.column;
+    })
 
 priv fn slot(calc: Calc@, spot: Spot): Sz //< where a cell's value and state stand
     return calc.results.starts[spot.table] + spot.row * calc.results.columns[spot.table] + spot

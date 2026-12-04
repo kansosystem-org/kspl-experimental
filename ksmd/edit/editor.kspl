@@ -24,6 +24,7 @@ import "ksmd/syntax/writer" { blocks_size }
 import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
+import "std/seq"
 import "std/str" { Str }
 
 enum Refused //< why an action changed nothing
@@ -916,10 +917,7 @@ priv fn next_char(text: U8[], offset: Sz): Sz //< where the character after `off
 
 priv fn shows_table(blocks: List<|Block|>@, table: Sz): Bool //<
     //< whether a block shows the table at `table`
-    for b in blocks
-        if b.kind == .table && b.first == table
-            return true
-    return false
+    return blocks.any(fn(block; table) { return block.kind == .table && block.first == table })
 
 priv fn whole_kind(kind: Block_kind): Bool //<
     //< a block that a clause holds, which print can leave out

@@ -145,8 +145,7 @@ impl Part
         if (bits & D_SHOWN) != 0U8 && bits != D_ALL && r.follows
             wire.json_bool(out, "follow", true)
         if (bits & D_ITEMS) != 0U8 && r.kind == .dropdown
-            wire.json_texts(out, "items",
-                U8[][]::{ .ptr = r.items.ptr, .len = r.items.len })
+            wire.json_texts(out, "items", r.items.view())
         if (bits & D_VALUE) == 0U8
             return
         switch r.kind

@@ -15,19 +15,8 @@ function ksmdPoint(ks) {
   // While the button is down: { input, anchor, at }, `at` the cell under the pointer.
   let drag = null;
 
-  // Whether text that ends here leaves the caret where a reference can go: after `=`, `(`, `,`,
-  // `:`, an operator (`+ - * / & = < >`), or the words and, or, not; never inside quoted text.
-  // Each `"` opens or closes quoted text, so a doubled `""` stays inside, and `\` is text.
-  function referencePlace(before) {
-    if (!before.startsWith("=")) return false;
-    let quoted = false;
-    for (let i = 1; i < before.length; i++) {
-      if (before[i] === '"') quoted = !quoted;
-    }
-    return !quoted && /(?:[=(,:+\-*/<>&]|(?:^|[^\w.$"])(?:and|or|not)\s)\s*$/.test(before);
-  }
-
   // Where a pointed reference goes in the open cell's input: { from, to }, or null where none can.
+  // The editor says where a reference can stand at the caret (`reference_fits`).
   // The reference written last is replaced while the text has not changed since.
   function slot(input) {
     if (last && last.input === input && input.value === last.value &&
@@ -36,7 +25,7 @@ function ksmdPoint(ks) {
     }
     last = null;
     const from = input.selectionStart;
-    return referencePlace(input.value.slice(0, from)) ? { from, to: input.selectionEnd } : null;
+    return ks.suggest.referenceAt(input.value, from) ? { from, to: input.selectionEnd } : null;
   }
 
   // A cell's reference, `B3`, or a range's, `A1:B3`, its upper left corner first; whole columns

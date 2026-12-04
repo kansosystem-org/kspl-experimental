@@ -103,7 +103,7 @@ pub fn take_frame( //< cuts out one whole frame, or nothing if none is complete 
         sep = i
     case .none
         if text.len >= MAX_HEAD_BYTES
-            acc.len = 0
+            acc.clear()
             throw .broken
         return .none
     body_at: = sep + FRAME_SEP.len

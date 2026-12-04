@@ -4,6 +4,7 @@
 //< refused. **A broken promise stops with `assert`**, counted as an announced stop: elements
 //< that do not pair, a depth past the cap, a value past its cap, or an error not given again.
 //< A document read whole is then built as a tree, which must hold the same elements and text.
+//< It is built again one child of the root at a time, each in an arena cleared before it.
 //< Usage: `read_prog xml <file>` (the one kind `tests/fuzz_main.kspl` names).
 import "ksxml/tree" + { Element }
 import "ksxml/xml" + { Xml_error }
@@ -55,6 +56,31 @@ priv fn check_tree(data: U8[], starts: Sz, text_bytes: Sz, arena: Arena$@) //<
         .not_inside(root.name.uri, root.name.local)
         deep += 1
     assert(deep == 1, "ksxml: not_inside visits the inside of the root")
+    check_parts(data, starts, text_bytes, arena)
+
+priv fn check_parts(data: U8[], starts: Sz, text_bytes: Sz, arena: Arena$@) //<
+    //< Builds each child of the root as its own tree, in an arena cleared before each one
+    //< Under the address sanitizer, a tree that pointed into a cleared arena would stop here.
+    defer parts: = Arena(1 << 16)
+    $r: = xml.open(data, arena)
+    $elements: Sz = 1
+    $text: Sz = 0
+    for
+        ev: = r.next() catch
+            panic("ksxml: a document read whole is refused when read in parts")
+        if ev == xml.Event.done
+            break
+        if ev == xml.Event.text
+            text += r.text.len
+        if ev != xml.Event.start || r.depth() != 2
+            continue
+        parts.reset()
+        part: = tree.read_from(r@, parts) catch
+            panic("ksxml: a part of a document read whole is refused as a tree")
+        elements += count(part, 2)
+        text += part.all_text().len
+    assert(elements == starts, "ksxml: the parts hold other elements than the reader gave")
+    assert(text == text_bytes, "ksxml: the parts hold other text than the reader gave")
 
 priv fn read_xml(data: U8[], arena: Arena$@): I32 //< reads every event, and checks each promise
     lim: = xml.DEFAULT_LIMITS

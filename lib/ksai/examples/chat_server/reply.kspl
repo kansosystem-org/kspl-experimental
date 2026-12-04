@@ -307,7 +307,7 @@ priv fn write_parameters(out: Str$@, body: U8[], from: Sz, closed: Bool, tagged:
         else if v == body.len && !closed
             return
         types: = params.get(key).get("type")
-        first: = !has(seen@, key)
+        first: = !seen.contains(key)
         if first
             seen.push(key)
         close: = find_from(body, PARAMETER_CLOSE, v)
@@ -341,12 +341,6 @@ priv fn write_key(out: Str$@, key: U8[], nth: Sz) //< `"key":`, after a comma bu
     if nth > 1
         out.c(',')
     out.c('"').escape_and_append(key).s("\":")
-
-priv fn has(list: List<|U8[]|>@, key: U8[]): Bool //< whether the list holds the key
-    for i in Range.asc(list.len)
-        if list.get(i).equals(key)
-            return true
-    return false
 
 priv fn parameters_of(tools: List<|json.Value|>@, name: U8[]): json.Value //<
     //< The `properties` the request's tools give function `name`; null where none

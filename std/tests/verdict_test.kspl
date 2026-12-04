@@ -190,6 +190,30 @@ fn test_verdict_names_an_unmade_work_folder(arena: Arena$@) //<
         "the answer names the work folder, not a start that failed")
     verdict.pass("A work folder that cannot be made is named in each run's answer.")
 
+fn test_verdict_text_diff_names_the_changed_lines(arena: Arena$@) //<
+    //< `text_diff` shows a line put in at the line where it went in, as Python's `unified_diff`
+    //< **The lines after an inserted one are not reported as changed**, as a line-by-line walk
+    //< would report them.
+    verdict.start("[Verdict] text_diff naming only the changed lines test...")
+    twelve: = "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n"
+    inserted: = "l1\nl2\nl3\nl4\nl5\nnew\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n"
+    got: = verdict.text_diff(twelve, inserted, "want", "got", arena)
+    assert(got.equals("--- want\n+++ got\n@@ -3,6 +3,7 @@\n l3\n l4\n l5\n+new\n l6\n l7\n l8\n"),
+        "an inserted line shows at line 6, with three lines on each side")
+    ends: = "L1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nL12\n"
+    two: = verdict.text_diff(twelve, ends, "want", "got", arena)
+    hunks: =
+        "--- want\n+++ got\n@@ -1,4 +1,4 @@\n-l1\n+L1\n l2\n l3\n l4\n@@ -9,4 +9,4 @@\n l9\n l10\n \
+            l11\n-l12\n+L12\n"
+    assert(two.equals(hunks), "two changes far apart give two hunks")
+    emptied: = verdict.text_diff("x\n", "", "want", "got", arena)
+    assert(emptied.equals("--- want\n+++ got\n@@ -1 +0,0 @@\n-x\n"),
+        "a text emptied gives a count of 0")
+    newline: = verdict.text_diff("a\n", "a", "want", "got", arena)
+    assert(newline.find_str("every line is the same").is_some(),
+        "texts that differ only in the last newline say so")
+    verdict.pass("text_diff shows only the changed lines, where they are.")
+
 // ==========================================
 // Tests of the message a panic stops with (`Panic_msg` in `std/lang`)
 // **The stop itself cannot run in the tests' own process.** So these check the message builder

@@ -25,6 +25,7 @@ import "ksmd/syntax/settings" { write_settings }
 import "std/chars"
 import "std/ds" { List }
 import "std/mem" { Arena }
+import "std/seq"
 import "std/str" { Str }
 
 priv const MIN_FENCE: Sz = 3
@@ -267,16 +268,10 @@ priv fn write_filter(table: Table@, out: Str$@) //<
     out.c('"')
 
 priv fn has_width(table: Table@): Bool //< whether any column has a set width
-    for w in table.widths
-        if w > 0
-            return true
-    return false
+    return table.widths.any(fn(width; ) { return width$ > 0 })
 
 priv fn has_format(table: Table@): Bool //< whether any column has a number format
-    for f in table.formats
-        if f.kind != .none
-            return true
-    return false
+    return table.formats.any(fn(format; ) { return format.kind != .none })
 
 priv fn write_attribute(name: U8[], value: U8[], out: Str$@) //< ` name="value"`
     out.c(' ').s(name).s("=\"").escape_and_append(value).c('"')

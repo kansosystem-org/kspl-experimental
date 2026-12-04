@@ -67,7 +67,7 @@ struct Bench //< the window's parts and the panel's state, in one place
     priv keep_log: Toggle
     priv status: Label
     priv screen: Image
-    priv keys: Button[5]
+    priv keys: Button[KEY_NAMES.len]
     priv valves: Table
     priv inputs: Table
     priv close_all: Button
@@ -115,7 +115,7 @@ fn build(win: Window$@): Bench //< makes the panel's parts in the window's body
     screen: = left.image("Device screen", device.SCREEN_WIDTH, device.SCREEN_HEIGHT, .mono, 2)
     // A grid of three columns holds the five keys as a cross; an empty label fills a corner.
     pad: = left.grid(3)
-    $keys: Button[5] = ::{}
+    $keys: Button[KEY_NAMES.len] = ::{}
     $made: Sz = 0
     for cell in Range.asc(9)
         if cell % 2 == 0 && cell != 4

@@ -238,7 +238,7 @@ impl Page
         return r.title
 
     pub fn icon(r: Self@): U8[] //< the bytes of the window's icon; empty for the browser's own
-        return U8[]::{ .ptr = r.shown_icon.ptr, .len = r.shown_icon.len }
+        return r.shown_icon.view()
 
     pub fn window_asked(r: Self@): wire.Bounds //< where the window asked this page to open
         //< Its size and place; a width of 0 asks for none, and a place of 0, 0 may be none.
@@ -548,20 +548,12 @@ impl Page
     pub fn file_name(r: Self@): U8[] //< the name the file dialog offered in its name field
         return r.ask.name if r.ask.serial != 0 else ""
 
-    pub fn lists(r: Self$@, name: U8[]): Bool //<
+    pub fn lists(r: Self@, name: U8[]): Bool //<
         //< whether the file dialog lists a file, a folder or a drive
         if r.ask.serial == 0
             return false
-        for listed in r.ask.folders.slice()
-            if listed.equals(name)
-                return true
-        for listed in r.ask.drives.slice()
-            if listed.equals(name)
-                return true
-        for listed in r.ask.files.slice()
-            if listed.equals(name)
-                return true
-        return false
+        return r.ask.folders.contains(name) || r.ask.drives.contains(name) ||
+            r.ask.files.contains(name)
 
     pub fn copied_text(r: Self@): U8[] //< the text the clipboard holds; empty where it holds none
         return r.clip_text

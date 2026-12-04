@@ -445,7 +445,7 @@ impl Gguf
         return r.raw.sub(at + 8, Sz::r.raw.get_u64_le(at))
 
     pub fn tensors(r: Self@): Gguf_tensor[] //< every tensor, in the order of their infos
-        return Gguf_tensor[]::{ .ptr = r.list.ptr, .len = r.list.len }
+        return r.list.view()
 
     pub fn has_tensor(r: Self@, name: U8[]): Bool //< whether the file holds a tensor of that name
         return r.tensor_index.get(name).is_some()

@@ -5,7 +5,7 @@
 //< Caution: **A line whose layout carries meaning is never cut** (`keeps_layout`). Such a line
 //< is an aligned sub-line, a table row, a divider, a gate's marker or a list item. A line whose
 //< first word already crosses the limit is left as it is.
-import "std/chars" // `next_codepoint`, the one-character checks
+import "std/chars" // `next_codepoint`, `codepoint_at`, the one-character checks
 
 fn disp_width(text: U8[]): Sz //< one line's width in **display** columns
     //< Caution: **Do not count bytes**: `✅` and CJK take two columns and three bytes.
@@ -15,20 +15,10 @@ fn disp_width(text: U8[]): Sz //< one line's width in **display** columns
         step: = text.next_codepoint(i)
         if step <= 0
             break
-        w += cp_width(codepoint_at(text, i, step))
+        // A broken sequence counts one column, as a terminal shows one replacement mark.
+        w += cp_width(text.codepoint_at(i).unwrap_or(0xFFFD))
         i += step
     return w
-
-priv fn codepoint_at(text: U8[], at: Sz, step: Sz): I32 //<
-    //< The code point at `at`, whose encoding runs `step` bytes
-    b0: = I32::(text.ptr + at)$
-    if step == 1
-        return b0
-    lead: = (b0 & 0x1F) if step == 2 else (b0 & 0x0F) if step == 3 else (b0 & 0x07)
-    $cp: = lead
-    for k in Range.asc(step - 1)
-        cp = cp * 64 + (I32::(text.ptr + at + 1 + k)$ & 0x3F)
-    return cp
 
 priv fn cp_width(cp: I32): Sz //<
     //< How many columns a code point takes on a terminal

@@ -794,7 +794,7 @@ fn test_jsonrpc_broken_frame()
     assert(taken_or(acc@, arena).equals("(broken)"), "a length above the cap is broken")
 
     // **A head that never ends is broken too**, and dropped: kept, it grew for good.
-    acc.len = 0
+    acc.clear()
     for _i in Range.asc(jsonrpc.MAX_HEAD_BYTES / 8 + 1)
         acc.s("X: aaaa ")
     assert(taken_or(acc@, arena).equals("(broken)"), "a head past its cap without an end is broken")
@@ -805,7 +805,7 @@ fn test_jsonrpc_broken_frame()
     // it arrives whole too, as it is when its bytes arrive one by one. At the cap it is read.
     for over in Sz[]::{ 0, 1 }
         tail: U8[] = "\r\nContent-Length: 2\r\n\r\n"
-        acc.len = 0
+        acc.clear()
         acc.s("X: ")
         for _i in Range.asc(jsonrpc.MAX_HEAD_BYTES - 3 - tail.len + over)
             acc.c('a')

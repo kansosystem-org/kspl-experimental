@@ -34,8 +34,9 @@ priv fn is(got: Xml_error?, want: Xml_error): Bool //< whether a refusal came, a
         return false
     return e == want
 
-priv fn read_error(reader: xml.Reader$@): Xml_error? //< why `read_from` refused, or none
-    _root: = tree.read_from(reader) catch e
+priv fn read_error(reader: xml.Reader$@, arena: Arena$@): Xml_error? //<
+    //< why `read_from` refused, or none
+    _root: = tree.read_from(reader, arena) catch e
         return .some(e)
     return .none
 
@@ -135,7 +136,7 @@ fn test_tree_limits(arena: Arena$@)
     assert(is(three, .too_many_tree_attributes), "three in the tree do not")
     few.elements = 2
     $r: = xml.open_within("<a>\n  <b/>\n  <c/>\n</a>", few, arena)
-    failed: = read_error(r@)
+    failed: = read_error(r@, arena)
     p: = r.position()
     verdict.check("the cap's error is at the start tag that passed it",
         is(failed, .too_many_elements) && p.line == 3 && p.column == 3,
@@ -146,7 +147,7 @@ fn test_tree_errors(arena: Arena$@)
     verdict.start("[tree] a document that is not well-formed: the reader's error, and where...")
     src: = "<a>\r\n  <b>\n日本<c></b>"
     $r: = xml.open(src, arena)
-    failed: = read_error(r@)
+    failed: = read_error(r@, arena)
     p: = r.position()
     verdict.check("the reader's error, on line 3, column 6",
         is(failed, .mismatched_tag) && p.line == 3 && p.column == 6,
@@ -172,7 +173,7 @@ fn test_tree_one_element_at_a_time(arena: Arena$@)
             break
         if ev != Event.start || !r.name.is("", "row")
             continue
-        row: = tree.read_from(r@) catch
+        row: = tree.read_from(r@, arena) catch
             panic("a row should read")
         out.s(row.attr("", "r").unwrap_or("?")).s(":")
         for v in row.iter("", "v")
@@ -181,3 +182,73 @@ fn test_tree_one_element_at_a_time(arena: Arena$@)
     got: = out.take()
     verdict.check("each row's values, read as a tree", got.equals("1:1,2,2:3,"), got)
     verdict.pass("a large document can be read one part at a time.")
+
+priv fn sheet(rows: Sz, arena: Arena$@): U8[] //< a sheet of `rows` rows, three cells each
+    //< Each row holds a decoded value (`&amp;`), so the reader copies one into its arena.
+    out: = arena.text()
+    out.s("<sheet>")
+    for k in Range.asc(rows)
+        out.s("<row r=\"\{k\}\"><c t=\"s\"><v>\{k\}</v></c><c><v>a &amp; b</v></c><c><is>")
+        out.s("<t>x</t><t>y</t></is></c></row>")
+    out.s("</sheet>")
+    return out.take()
+
+fn test_tree_row_by_row(arena: Arena$@)
+    verdict.start("[tree] read_from into an arena cleared each row: memory stays bounded...")
+    rows: Sz = 2000
+    src: = sheet(rows, arena)
+    defer rows_arena: = Arena(1 << 16)
+    $r: = xml.open(src, arena)
+    $seen: Sz = 0
+    $most: Sz = 0
+    $joined: Sz = 0
+    for
+        ev: = r.next() catch
+            panic("the sheet should read")
+        if ev == Event.done
+            break
+        if ev != Event.start || !r.name.is("", "row")
+            continue
+        rows_arena.reset()
+        row: = tree.read_from(r@, rows_arena) catch
+            panic("a row should read")
+        // Joined from two runs, so it lies in the row's arena and ends at the next reset.
+        for inline in row.iter("", "is")
+            joined += inline.all_text().len
+        assert(row.find("", "c").find("", "v").text().unwrap_or("").len > 0,
+            "the first cell's value is read")
+        used: = rows_arena.get_total_used()
+        if used > most
+            most = used
+        seen += 1
+    assert(seen == rows && joined == 2 * rows, "every row is read, with its joined text")
+    verdict.check("one row's tree never takes more than 8 KiB of its arena", most < 8 * 1024,
+        arena.text().s("\{most\} bytes").take())
+    verdict.pass("a cleared arena holds one row's tree at a time, however many rows there are.")
+
+fn test_tree_cap_per_tree(arena: Arena$@)
+    verdict.start("[tree] read_from counts the caps per tree, not per reader...")
+    $few: = xml.DEFAULT_LIMITS
+    few.elements = 9
+    few.tree_attributes = 2
+    src: = sheet(10, arena)
+    $r: = xml.open_within(src, few, arena)
+    $rows: Sz = 0
+    for
+        ev: = r.next() catch
+            panic("the sheet should read")
+        if ev == Event.done
+            break
+        if ev == Event.start && r.name.is("", "row")
+            _row: = tree.read_from(r@, arena) catch
+                panic("each row's nine elements and two attributes fit the caps")
+            rows += 1
+    assert(rows == 10, "ten rows of nine elements each, past the cap of 9 together")
+    few.elements = 8
+    $big: = xml.open_within(src, few, arena)
+    _first: = big.next() catch
+        panic("the sheet starts")
+    _second: = big.next() catch
+        panic("the row starts")
+    assert(is(read_error(big@, arena), .too_many_elements), "one row of nine past a cap of 8")
+    verdict.pass("trees read one after another never add up toward a cap.")

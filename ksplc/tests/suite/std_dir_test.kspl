@@ -612,6 +612,28 @@ priv fn cli_case(name: U8[], args: U8[][], want_ok: Bool, expect: U8[], equals: 
         return
     verdict.check(name, true, "")
 
+priv fn case_lib_hidden(arena: Arena$@) //< a folder left behind names what it hides
+    //< A package that moved under `lib/` can leave its old folder here, holding only files git
+    //< ignores. The local folder wins, so the import fails; the note names the file it hides.
+    name: = "a folder left behind here says which library file it hides"
+    std: = harness.std_dir()
+    dir: = lib_case_dir(name, "unit_hidden")
+    if dir.len == 0
+        return
+    proj: = fs.join(dir, "proj", arena)
+    libs: = fs.join(dir, "libs", arena)
+    fs.write_tree(proj, U8[][]::{ "mylib/out/stale.txt" }, U8[][]::{ "left behind\n" }, arena) catch
+        verdict.check(name, false, "the folder left behind cannot be placed")
+        return
+    std_flag: = arena.text().s("--std-dir=\{std\}").take()
+    unit_flag: = arena.text().s("--pkg-src-dir=\{libs\}").take()
+    r: =
+        ksplc_env(U8[][]::{ std_flag, unit_flag, "a.kspl", "a.c" }, proj, "", "", arena)
+    verdict.check(name,
+        !r.exited_with(0) &&
+        r.out.find_str("Note: the folder 'mylib' here hides").is_some() &&
+        r.out.find_str("libs/mylib/thing.kspl").is_some(), r.out)
+
 fn main(): I32
     arena: = harness.begin(256 * 1024 * 1024)
     std: = harness.std_dir()
@@ -622,6 +644,7 @@ fn main(): I32
     case_only_std_prefix(arena)
     case_pkg_src_dir(arena)
     case_lib_here_wins(arena)
+    case_lib_hidden(arena)
     case_libs_beside_std(arena)
     case_space_in_path(arena)
     case_dot_folder_in_path(arena)

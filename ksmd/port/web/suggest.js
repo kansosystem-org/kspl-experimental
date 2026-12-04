@@ -74,6 +74,13 @@ function ksmdSuggest(ks) {
     return { from, to, prefix: text.slice(from, caret) };
   }
 
+  // Whether pointing at a cell can write its reference at the caret: after `=`, an operator, `(`
+  // or `,`, never inside quoted text. The editor decides, as for the names above.
+  function referenceAt(text, caret) {
+    const got = readAt(text, caret);
+    return !!got && got.r === true;
+  }
+
   // The functions a prefix finds: those whose names start with it first, then those with a part
   // after `_` that does, so `dec` finds `dec_to_hex` and then `hex_to_dec`.
   function matches(prefix) {
@@ -305,6 +312,7 @@ function ksmdSuggest(ks) {
     argText,
     rich,
     nameAt,
+    referenceAt,
     // Reads the open cell's box again, as after typing, so the tip shows where the caret stands.
     refresh: () => refresh(false),
   };

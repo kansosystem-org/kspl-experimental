@@ -523,7 +523,7 @@ impl Compiler
         $failed: = r.emit_c_part(staged, base_core.arena.dup_str(path.slice()), shared)!
 
         for i in Range.asc(units)
-            path.len = 0
+            path.clear()
             path.s(stem).s(".\{i\}.c")
             unit: = gen_c_ctx.Emit_split::{ .part = .unit, .unit_count = units, .unit_index = i,
                 .shared_header = header_name.slice() }

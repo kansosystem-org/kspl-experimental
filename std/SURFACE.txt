@@ -215,24 +215,24 @@ std/checked_int	U8.checked_div	pub fn checked_div(r: Self, rhs: U8): U8!Checked_
 std/checked_int	U8.checked_mul	pub fn checked_mul(r: Self, rhs: U8): U8!Checked_error
 std/checked_int	U8.checked_sub	pub fn checked_sub(r: Self, rhs: U8): U8!Checked_error
 std/checked_int	U8:Checked_arithmetic<|U8|>	impl U8: Checked_arithmetic<|U8|>
-std/difflib	Block	pub struct Block
-std/difflib	Block.a_at	pub a_at: Sz
-std/difflib	Block.b_at	pub b_at: Sz
-std/difflib	Block.len	pub len: Sz
-std/difflib	Op_kind	pub enum Op_kind
-std/difflib	Op_kind.delete	delete
-std/difflib	Op_kind.equal	equal
-std/difflib	Op_kind.insert	insert
-std/difflib	Op_kind.replace	replace
-std/difflib	Opcode	pub struct Opcode
-std/difflib	Opcode.a_end	pub a_end: Sz
-std/difflib	Opcode.a_start	pub a_start: Sz
-std/difflib	Opcode.b_end	pub b_end: Sz
-std/difflib	Opcode.b_start	pub b_start: Sz
-std/difflib	Opcode.kind	pub kind: Op_kind
-std/difflib	matching_blocks	pub fn matching_blocks<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>, arena: Arena$@): List<|Block|>
-std/difflib	opcodes	pub fn opcodes<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>, arena: Arena$@): List<|Opcode|>
-std/difflib	ratio	pub fn ratio<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>): F64
+std/diff	Block	pub struct Block
+std/diff	Block.a_at	pub a_at: Sz
+std/diff	Block.b_at	pub b_at: Sz
+std/diff	Block.len	pub len: Sz
+std/diff	Op_kind	pub enum Op_kind
+std/diff	Op_kind.delete	delete
+std/diff	Op_kind.equal	equal
+std/diff	Op_kind.insert	insert
+std/diff	Op_kind.replace	replace
+std/diff	Opcode	pub struct Opcode
+std/diff	Opcode.a_end	pub a_end: Sz
+std/diff	Opcode.a_start	pub a_start: Sz
+std/diff	Opcode.b_end	pub b_end: Sz
+std/diff	Opcode.b_start	pub b_start: Sz
+std/diff	Opcode.kind	pub kind: Op_kind
+std/diff	matching_blocks	pub fn matching_blocks<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>, arena: Arena$@): List<|Block|>
+std/diff	opcodes	pub fn opcodes<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>, arena: Arena$@): List<|Opcode|>
+std/diff	ratio	pub fn ratio<|T|>(a_items: T[], b_items: T[], cmp: Callable2<|T@, T@, I32|>): F64
 std/ds	Hashable	pub trait Hashable<|Key|>
 std/ds	Hashable.equals	fn equals(r: Self, other: Key): Bool
 std/ds	Hashable.hash	fn hash(r: Self): U32
@@ -1324,3 +1324,4 @@ std/verdict	run_children #cfg(!freestanding)	pub fn run_children(items: subproc.
 std/verdict	skip	pub fn skip(why: U8[])
 std/verdict	skip_check	pub fn skip_check(name: U8[], why: U8[])
 std/verdict	start	pub fn start(name: U8[])
+std/verdict	text_diff	pub fn text_diff(want: U8[], got: U8[], want_name: U8[], got_name: U8[], arena: Arena$@): U8[]

@@ -392,17 +392,15 @@ priv fn parse_headers(ctx: Scan_ctx$@, arena: Arena$@): Headers!Http_error //<
         line: = read_line(ctx)!
         if line.len == 0
             break
-        switch line.find_char(':')
-        case .none
+        colon: = line.find_char(':') catch
             throw .invalid_header
-        case .some(colon)
-            // Caution: **Check the name as it is, without trimming** (see is_token); the value is
-            // trimmed by convention.
-            name: = line.sub(0, colon)
-            value: = line.sub_from(colon + 1).trim_spaces()
-            if !is_token(name) || !is_field_value(value)
-                throw .invalid_header
-            b = b.add(name, value)
+        // Caution: **Check the name as it is, without trimming** (see is_token); the value is
+        // trimmed by convention.
+        name: = line.sub(0, colon)
+        value: = line.sub_from(colon + 1).trim_spaces()
+        if !is_token(name) || !is_field_value(value)
+            throw .invalid_header
+        b = b.add(name, value)
     return b.build()
 
 priv struct Request_line //< parses the request line ("METHOD SP target SP HTTP-version")
@@ -675,7 +673,7 @@ pub fn format_request( //< builds one whole request as bytes: the first line, th
     start: = out.len
     out.s(method).s(" ").s(target).c(' ').s(WRITTEN_VERSION).s("\r\n")
     write_framed_head(out, head, body.len, true) catch e
-        out.len = start // as in `write_response_head`
+        out.truncate(start)
         throw e
     out.s(body)
 
@@ -861,7 +859,7 @@ priv fn write_unframed_head(out: Str$@, status: I32, head: Headers, ending: U8[]
     start: = out.len
     write_status_line(out, status)!
     write_header_lines(out, head) catch e
-        out.len = start // as in `write_response_head`
+        out.truncate(start)
         throw e
     out.s(ending)
 

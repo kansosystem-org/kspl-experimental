@@ -15,11 +15,12 @@
 //       verdict.pass("addition works correctly.")
 // ==========================================
 import "std/chars"
+import "std/diff"
 import "std/ds" { List }
 import "std/fs"
 import "std/io"
 import "std/mem" + { Arena }
-import "std/str" { Str }
+import "std/str" { Arena_str, Str }
 import "std/strnum" // `to_i64`
 import "std/subproc"
 import "std/sys"
@@ -219,6 +220,80 @@ pub fn check_list( //< reports a walk's findings as one check, with how many thi
     line(MARK_FAIL, shown.slice(), why.slice().trim_start())
     failed.add(shown.slice())
     return false
+
+priv const DIFF_CONTEXT: Sz = 3 //< the unchanged lines `text_diff` shows around a change
+
+pub fn text_diff( //< where two texts differ, as the hunks of a unified diff
+    //< Only the changed lines show, each hunk with up to 3 unchanged lines around it, under an
+    //< `@@ -line,count +line,count @@` head. A line only in `want` starts with `-`, a line only in
+    //< `got` with `+`. Caution: **Do not print both whole texts.** A long text appears twice, and
+    //< an inserted line moves every later line, so the reader cannot find the change.
+    want: U8[], //< the expected text, or the first of two runs' outputs
+    got: U8[], //< the text that was found
+    want_name: U8[], //< the name on the `---` line
+    got_name: U8[], //< the name on the `+++` line
+    arena: Arena$@, //< where the answer goes; null means the heap, freed with `dealloc`
+): U8[]
+    // The work goes into an arena of its own; only the answer is copied out, so a null `arena`
+    // leaves one block to free.
+    defer $work: = mem.scratch(null)
+    w: = work.arena
+    a: = want.lines(w)
+    b: = got.lines(w)
+    by_text: = fn(x: U8[]@, y: U8[]@; ): I32
+        return x.compare(y$)
+    ops: = diff.opcodes(a.view(), b.view(), by_text, w)
+    out: = w.text().s("--- ").s(want_name).s("\n+++ ").s(got_name).c('\n')
+    $hunks: Sz = 0
+    $k: Sz = 0
+    for k < ops.len
+        if ops[k].kind == .equal
+            k += 1
+            continue
+        // A hunk takes in an unchanged run of up to twice the context, as Python's `difflib` does.
+        $e: = k + 1
+        for e < ops.len &&
+            (ops[e].kind != .equal ||
+            (e + 1 < ops.len && ops[e].a_end - ops[e].a_start <= 2 * DIFF_CONTEXT))
+            e += 1
+        // The step before `k` and the step at `e` are unchanged runs, where they exist.
+        lead: = 0 if k == 0 else context_of(ops[k - 1])
+        trail: = 0 if e == ops.len else context_of(ops[e])
+        a_lo: = ops[k].a_start - lead
+        b_lo: = ops[k].b_start - lead
+        a_hi: = ops[e - 1].a_end + trail
+        b_hi: = ops[e - 1].b_end + trail
+        out.s("@@ -").s(hunk_range(a_lo, a_hi, w)).s(" +").s(hunk_range(b_lo, b_hi, w)).s(" @@\n")
+        diff_lines(out, " ", a@, a_lo, ops[k].a_start)
+        for i in Range(k, e, 1)
+            op: = ops[i]
+            if op.kind == .equal
+                diff_lines(out, " ", a@, op.a_start, op.a_end)
+            else
+                diff_lines(out, "-", a@, op.a_start, op.a_end)
+                diff_lines(out, "+", b@, op.b_start, op.b_end)
+        diff_lines(out, " ", a@, ops[e - 1].a_end, a_hi)
+        hunks += 1
+        k = e
+    if hunks == 0
+        out.s("(every line is the same; the texts differ in line ends or a last newline)\n")
+    return arena.dup_str(out.take())
+
+priv fn context_of(run: diff.Opcode): Sz //< the lines of an unchanged run shown beside a change
+    n: = run.a_end - run.a_start
+    return n if n < DIFF_CONTEXT else DIFF_CONTEXT
+
+priv fn hunk_range(lo: Sz, hi: Sz, arena: Arena$@): U8[] //<
+    //< A hunk head's `line,count`, as a unified diff writes it
+    //< One line is its number alone; no line is the number of the line before it, and a count 0.
+    if hi - lo == 1
+        return arena.text().s("\{lo + 1\}").take()
+    return arena.text().s("\{lo if hi == lo else lo + 1\},\{hi - lo\}").take()
+
+priv fn diff_lines(out: Arena_str$@, mark: U8[], lines: List<|U8[]|>@, lo: Sz, hi: Sz) //<
+    //< writes the lines from `lo` up to `hi`, each after `mark`
+    for i in Range(lo, hi, 1)
+        out.s(mark).s(lines.get(i)).c('\n')
 
 pub fn skip_check( //< reports a check this environment cannot run, with the reason
     //< Caution: **Do not pass it with `check(…, true, …)`.** It would read as confirmed, and the

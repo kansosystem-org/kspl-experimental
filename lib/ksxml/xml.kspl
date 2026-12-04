@@ -110,6 +110,7 @@ priv struct Open //< one open element
 pub struct Reader //< where the reader stands in one document, and what it stopped at
     //< **What it gives stays valid while the document's bytes and the arena do.** A name and a
     //< plain value are views into the document. A value with a reference is copied to the arena.
+    //< **A copy is never reused or freed by a later `next`**, so it lasts as long as the arena.
     pub event: Event //< what `next` stopped at last
     pub name: Name //< the element's name, for `start` and `end`
     pub text: U8[] //< the characters, for `text`
@@ -122,7 +123,7 @@ pub struct Reader //< where the reader stands in one document, and what it stopp
     priv attrs: List<|Attr|> //< the attributes of the last start tag
     priv open: List<|Open|>
     priv bindings: List<|Binding|>
-    arena: Arena$@ //< holds the reader's lists and copies, and a tree built from it
+    priv arena: Arena$@ //< holds the reader's lists and copies
     priv started: Bool //< whether the declaration and the encoding have been read
     priv root_seen: Bool
     priv root_closed: Bool
@@ -670,14 +671,8 @@ priv fn is_version(version: U8[]): Bool //< whether it is `1.` and digits, as XM
     return true
 
 priv fn code_point(text: U8[], at: Sz): I32 //< the code point at `at`, which is valid UTF-8
-    lead: = I32::text[at]
-    n: = text.next_codepoint(at)
-    if n <= 1
-        return lead
-    $v: I32 = lead & (0x1F if n == 2 else 0x0F if n == 3 else 0x07)
-    for k in Range.asc(n - 1)
-        v = (v << 6) | (I32::text[at + 1 + k] & 0x3F)
-    return v
+    //< `prolog` checked every byte, so the -1 for a broken sequence is never met.
+    return text.codepoint_at(at).unwrap_or(-1)
 
 priv fn is_char(cp: I32): Bool //< whether XML allows the character anywhere in a document
     return cp == 0x9 || cp == 0xA || cp == 0xD || (cp >= 0x20 && cp <= 0xD7FF) ||

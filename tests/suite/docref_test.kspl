@@ -302,7 +302,7 @@ priv fn names_a_doc(block: U8[]): Bool //<
                 continue
             $j: = i + head.len
             for j < block.len && (htext.is_word_at(block, j) || block[j] == '-')
-                j += htext.cp_len(block[j])
+                j += block.next_codepoint(j)
             if j + 3 <= block.len && block.sub(j, 3).equals(".md")
                 return true
             i += 1

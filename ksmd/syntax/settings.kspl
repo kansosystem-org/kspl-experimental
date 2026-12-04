@@ -19,10 +19,7 @@ fn no_settings(): Settings //< the settings of a document without the clause
         .table_label = "", .figure_label = "" }
 
 fn is_paper(text: U8[]): Bool //< one of `PAPERS`
-    for p in PAPERS
-        if p.equals(text)
-            return true
-    return false
+    return PAPERS.contains(text)
 
 fn is_text(text: U8[]): Bool //<
     //< A header's, a footer's or a label's text: 1 to 200 bytes with no control character, and

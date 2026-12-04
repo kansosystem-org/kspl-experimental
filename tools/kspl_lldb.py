@@ -859,26 +859,46 @@ def check_ast_node(rep, root):
 # **LLDB gets no input.** In batch mode, a process that stops for another reason than the commands
 # expect leaves LLDB at its prompt, reading its input; with the caller's input left open it waited
 # until the timeout, and nothing said why. A timeout now shows what LLDB had printed.
+# **LLDB fetches no symbols from the network here**: a test must not wait on a server. Ubuntu's
+# login shell sets `DEBUGINFOD_URLS`, and LLDB then asks one for libc's symbols as the sample loads.
+def offline_env():
+    return {k: v for k, v in os.environ.items() if k != "DEBUGINFOD_URLS"}
+
+
 # **A timeout also shows the state of LLDB and the program it runs, taken before they are killed.**
-# Into a pipe, LLDB holds its output back, so a hang in CI showed nothing after `run`, and could not
-# be told from a launch that never ended.
-# **A timeout also shows the end of LLDB's own log.** LLDB writes it as it goes, from each thread by
-# name, so its last lines say where LLDB stopped: in the panic callback or the stop hook (`api` on
-# the thread `lldb`), or while it loaded a library (`dyld`, `break` on `intern-state`).
+# Into a pipe, LLDB holds its output back, so a hang showed nothing after `run`.
+# **A timeout also shows the end of LLDB's own log**, each line with its thread: `api` on `lldb` is
+# our callback or stop hook, and `dyld` or `break` on `intern-state` is a library loading.
 def run_lldb(rep, what, args, log=None):
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True) as proc:
+                          stderr=subprocess.PIPE, text=True, env=offline_env()) as proc:
         try:
             out, err = proc.communicate(timeout=120)
         except subprocess.TimeoutExpired:
             state = process_states()
+            stacks = thread_stacks(proc.pid)
             proc.kill()
             out, err = proc.communicate()
             rep.check(what + " ends within 120 s", False,
                       (out + err)[-1500:] + "\nthe processes then:\n" + state +
-                      "\nthe end of LLDB's log:\n" + _log_tail(log))
+                      "\nthe end of LLDB's log:\n" + _log_tail(log) +
+                      "\nLLDB's threads then:\n" + stacks)
             return None
     return out + err
+
+
+# **A timeout also shows each of LLDB's threads**, from a second LLDB attached to it. The log names
+# only the last step logged; on WSL that was the list of libraries, and the wait left no line.
+def thread_stacks(pid):
+    try:
+        got = subprocess.run(["lldb", "--batch", "--no-lldbinit", "-p", str(pid),
+                              "-o", "thread backtrace all", "-o", "process detach"],
+                             capture_output=True, text=True, timeout=60, env=offline_env())
+    except (OSError, subprocess.SubprocessError) as e:
+        return "no stacks: %s" % e
+    lines = [ln[:200] for ln in (got.stdout + got.stderr).splitlines()
+             if "thread #" in ln or "frame #" in ln or "error" in ln]
+    return "\n".join(lines[:200]) or "no stacks: LLDB printed none"
 
 
 def _log_tail(log):

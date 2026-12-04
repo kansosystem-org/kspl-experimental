@@ -219,8 +219,8 @@ fn record_tables(doc: Document@, before: List<|Table|>@, tx: Transaction$@, aren
             if !same_piece(t.pieces[i]@, b.pieces[i]@)
                 tx.pieces
                     .push(Piece_swap::{ .table = table, .index = i, .piece = b.pieces[i] })
-        if !same_ids(t.widths@, b.widths@) || !same_formats(t.formats@, b.formats@) ||
-            !same_texts(t.choices@, b.choices@) || !same_rules(t.rules@, b.rules@) ||
+        if !t.widths.equals(b.widths.view()) || !same_formats(t.formats@, b.formats@) ||
+            !t.choices.equals(b.choices.view()) || !same_rules(t.rules@, b.rules@) ||
             !same_groups(t.groups@, b.groups@) ||
             !same_groups(t.column_groups@, b.column_groups@) || t.row_colors != b.row_colors ||
             !same_heights(t.heights@, b.heights@) ||
@@ -279,14 +279,6 @@ priv fn same_rules(left: List<|Rule|>@, right: List<|Rule|>@): Bool
         return false
     for i in Range.asc(left.len)
         if !same_rule(left[i], right[i])
-            return false
-    return true
-
-priv fn same_texts(left: List<|U8[]|>@, right: List<|U8[]|>@): Bool
-    if left.len != right.len
-        return false
-    for i in Range.asc(left.len)
-        if !left[i].equals(right[i])
             return false
     return true
 
@@ -364,17 +356,10 @@ priv fn keeps_shape(table: Table@, copy: Table@): Bool //<
     //< colours its rows, and its heights of rows can differ: `Columns_swap` records them. A new
     //< caption or merged columns, which change seldom, take a copy of the whole table.
     return table.name.equals(copy.name) && table.caption.equals(copy.caption) &&
-        same_ids(table.merged@, copy.merged@) && table.next_id == copy.next_id &&
+        table.merged.equals(copy.merged.view()) && table.next_id == copy.next_id &&
         table.cells.len == copy.cells.len && table.pieces.len >= copy.pieces.len &&
-        same_ids(table.rows@, copy.rows@) && same_ids(table.columns@, copy.columns@)
-
-priv fn same_ids(left: List<|Sz|>@, right: List<|Sz|>@): Bool
-    if left.len != right.len
-        return false
-    for i in Range.asc(left.len)
-        if left[i] != right[i]
-            return false
-    return true
+        table.rows.equals(copy.rows.view()) &&
+        table.columns.equals(copy.columns.view())
 
 priv fn same_cell(left: Cell, right: Cell): Bool
     return left.kind == right.kind && left.text.equals(right.text) && left.first == right.first &&

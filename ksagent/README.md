@@ -59,3 +59,4 @@ make ksagent                                   # -> out/ksagent.exe
 | [`docs/SPEC-local-server.md`](../docs/SPEC-local-server.md) | The rules of the local server a page uses to read and write files | Whoever wants to know why ksagent does not talk to the page |
 | [std](../std/README.md) | The `net`, `http`, `json` and `fs` it is built on; `ksplc doc std` lists every file std publishes | Whoever changes ksagent |
 | [kstls](../lib/kstls/README.md) | The TLS client an `https://` model URL goes through, and the test certificates | Whoever changes ksagent |
+| [kszip](../lib/kszip/README.md) | The zip reader Word and Excel files go through, and the tests' zip writer | Whoever changes ksagent |
