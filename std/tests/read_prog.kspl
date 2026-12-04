@@ -154,7 +154,7 @@ priv fn use_match(rx: Regex$@, hit: Bool, text: U8[], arena: Arena$@) //<
         assert(hit, "regex: find found what is_match does not")
         use_groups(one, rx, text, arena)
 
-priv fn use_groups(one: Match, rx: Regex$@, text: U8[], arena: Arena$@) //<
+priv fn use_groups(one: Match, rx: Regex@, text: U8[], arena: Arena$@) //<
     //< It reads each group of the match `find` gave, and the matches `find_all` gives
     use_len(one.start)
     use_len(one.end)

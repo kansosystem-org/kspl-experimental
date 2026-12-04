@@ -205,6 +205,8 @@ impl Sema_ctx
                 .impls_by_target = base_core.arena
                     .create(Map<|U8[], List<|Ast_node$@|>$@|>(base_core.arena)),
                 .impls_indexed = 0,
+                .specific_methods = base_core.arena
+                    .create(Map<|U8[], Ast_node$@|>(base_core.arena)),
                 .method_impls = base_core.arena
                     .create(Map<|Sz, Ast_node$@|>(base_core.arena)),
                 .trait_insts = List<|Trait_inst|>.create(base_core.arena),

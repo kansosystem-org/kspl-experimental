@@ -193,6 +193,61 @@ KSPL_LINK Bool kspl_win_is_cwd_relative(const U8 *name) {
     return name[0] != '\\' && name[0] != '/' && strchr((const char *)name, ':') == NULL;
 }
 
+/* Appends base, a `\` where base ends in no separator, and then name to out at *n. */
+static Bool kspl_win_join_onto(const U8 *base, Sz base_len, const U8 *name, U8 *out, Sz cap,
+    Sz *n) {
+    Sz name_len = (Sz)strlen((const char *)name);
+    Bool sep = base[base_len - 1] == '\\' || base[base_len - 1] == '/';
+    if (base_len + 1 + name_len + 1 > cap) return false;
+    memcpy(out, base, (size_t)base_len);
+    *n = base_len;
+    if (!sep) out[(*n)++] = '\\';
+    memcpy(out + *n, name, (size_t)name_len + 1);
+    *n += name_len;
+    return true;
+}
+
+/* The program path a start on Windows hands CreateProcessW, once a bare name is found, written
+ * into out with a NUL at its end. False where it does not fit in cap.
+ * A path relative to the working directory is joined onto the child's (cwd, where cwd_len > 0),
+ * then onto the parent's own (here) where it is still relative, as POSIX's exec reads it. Then
+ * every `/` becomes `\`, and a last part with no extension takes `.exe`.
+ * Why: **Left to CreateProcessW, a relative path is read by the OS's own rules**: `out\tool.exe`
+ * started, but `out/tool.exe` failed to. A full path with `\` alone leaves the OS nothing to read
+ * or look up, so `/` or `\`, relative or absolute, with a cwd or without, start the same program.
+ * A rooted path (`\x`) and a drive's (`C:x`) stay on the OS's reading: POSIX has neither.
+ * It touches no OS, so std/tests/subproc_win_test.kspl checks it on every OS. */
+KSPL_LINK Bool kspl_win_program_path(const U8 *prog, const U8 *cwd, Sz cwd_len, const U8 *here,
+    Sz here_len, U8 *out, Sz cap) {
+    const U8 *bases[2] = {cwd, here};
+    Sz base_lens[2] = {cwd_len, here_len};
+    Sz n = (Sz)strlen((const char *)prog);
+    if (n + 1 > cap) return false;
+    memcpy(out, prog, (size_t)n + 1);
+    for (int k = 0; k < 2; k++) {
+        if (base_lens[k] == 0 || !kspl_win_is_cwd_relative(out)) continue;
+        U8 *joined = (U8 *)malloc((size_t)cap);
+        Bool fits = joined != NULL &&
+            kspl_win_join_onto(bases[k], base_lens[k], out, joined, cap, &n);
+        if (fits) memcpy(out, joined, (size_t)n + 1);
+        free(joined);
+        if (!fits) return false;
+    }
+    for (Sz i = 0; i < n; i++) {
+        if (out[i] == '/') out[i] = '\\';
+    }
+    /* A last part with no extension takes `.exe`: the OS adds it to a program read from the
+     * command line, but not to one handed beside it. MSYS2's make names itself so (`$(MAKE)` is
+     * `/usr/bin/make`). A batch file always has its extension, so it is never touched. */
+    Sz k = n;
+    while (k > 0 && out[k - 1] != '\\' && out[k - 1] != '.') k--;
+    if (k == 0 || out[k - 1] != '.') {
+        if (n + 5 > cap) return false;
+        memcpy(out + n, ".exe", 5);
+    }
+    return true;
+}
+
 #ifndef _WIN32
 #include <fcntl.h> /* open / O_*. No include after this section is leaned on */
 #include <pthread.h>

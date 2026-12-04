@@ -21,9 +21,10 @@ pub fn from_cstr(c_str: U8$@): U8$[] //<
 
 pub struct Str //< the growing string, whose owner frees it with `free()`
     //< A view of text is a `U8[]`; `Str` is the one string that owns and grows its bytes. It is
-    //< not Rust's read-only `str`.
+    //< not Rust's read-only `str`. **Its fields are `pub` to be read.** A field cannot be public
+    //< to read and private to write, so a change goes through a method (`truncate`, `clear`).
     pub ptr: U8$@ //< the memory holding the written bytes
-    pub len: Sz //< how many bytes have been written
+    pub len: Sz //< how many bytes have been written; read it, and shorten with `truncate`
     pub cap: Sz //< how many bytes fit before it has to grow
 
 impl Str
@@ -116,6 +117,23 @@ impl Str
         rest: = r.len - count
         mem.move(Void$@::r.ptr, Void$@::(r.ptr + count), rest) // the two ranges overlap
         r.len = rest
+        return r.moved()
+    #ends_views
+    pub fn truncate( //< keeps the first `count` bytes and drops the rest, keeping the memory
+        //< A `count` at or past the length leaves it as it is, as `List.truncate` does.
+        //< Caution: **Do not write `len` instead.** Under the address sanitizer, only this moves
+        //< the buffer, so a view of the dropped bytes faults where it is read. A larger `len`
+        //< reads bytes never written.
+        r: Self$@,
+        count: Sz, //< how many bytes stay; a negative count stops the program
+        file: U8[] = caller_file, //< keep the default unless this is called from a wrapper
+        line: Sz = caller_line, //< keep the default unless this is called from a wrapper
+    ): Self$@
+        if count < 0
+            bounds_panic("Str.truncate", count, r.len, file, line)
+        if count >= r.len
+            return r
+        r.len = count
         return r.moved()
     #ends_views
     pub fn reserve( //< makes room in advance, so a long write does not grow step by step
@@ -418,7 +436,7 @@ impl U8[]
             c: = (r.ptr + i)$
             if c == '\n' || c == '\r'
                 if is_empty_line
-                    res.len = line_start
+                    res.truncate(line_start)
                 res.c(c)
                 line_start = res.len
                 if c == '\n'
@@ -432,7 +450,7 @@ impl U8[]
                     res.c(c)
             i += 1
         if is_empty_line
-            res.len = line_start
+            res.truncate(line_start)
         return arena.dup_str(res.slice())
 
 impl Str: Manual_free //< it owns its buffer and frees it with `free()`

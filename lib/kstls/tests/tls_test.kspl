@@ -37,6 +37,8 @@ priv struct Tls_peer //<
     closed: Bool //< the deadline test peer saw EOF or a socket error, not its watchdog
     trickled_all: Bool //< the trickling peer sent every byte before the client closed
     sni: Bool //< the client named a server (SNI) in its handshake
+    sni_wanted: U8[] //< the name the client should send as SNI; empty checks nothing
+    sni_as_wanted: Bool //< the client sent `sni_wanted` as SNI
 
 priv const PEER_WATCH_MS: I32 = 30000 //<
     //< How long the deadline test peer waits for the client to close, which bounds a broken client
@@ -123,7 +125,10 @@ extern fn tls_test_peer(peer: Tls_peer$@): Void$@
             case .echo_then_close
                 tls.SSL_shutdown(ssl)
             default {} // `.echo_then_cut` sends no close_notify: the socket closes under it.
-        peer.sni = SSL_get_servername(ssl, 0) != null // 0 is TLSEXT_NAMETYPE_host_name
+        // 0 is TLSEXT_NAMETYPE_host_name; no name sent reads as empty.
+        sent_name: = str.from_cstr(U8$@::SSL_get_servername(ssl, 0))
+        peer.sni = sent_name.len > 0
+        peer.sni_as_wanted = peer.sni && sent_name.equals(peer.sni_wanted)
         tls.SSL_free(ssl)
     conn.free()
     return null
@@ -144,10 +149,15 @@ priv const HANDSHAKE_BUDGET_MS: I32 = 120000 //< every handshake's budget in the
     //< **No check here is about the handshake's time**, so the budget is set far past any run: on
     //< a busy runner under the sanitizer, `connect`'s default 10 s ran out first.
 
-priv fn connect_to_peer(ctx: tls.SSL_CTX$@, act: Peer_act, host: U8[], ca_file: U8[] = ""):
-    Tls_seen //<
-        //< Starts a peer answering with `ctx`, connects to it by `host`, and says how it went
-        //< `ca_file` is the client's CA file; empty trusts the default store.
+priv fn connect_to_peer(ctx: tls.SSL_CTX$@,
+    act: Peer_act,
+    host: U8[],
+    ca_file: U8[] = "",
+    server_name: U8[] = "",
+): Tls_seen //<
+    //< Starts a peer answering with `ctx`, connects to it by `host`, and says how it went
+    //< `ca_file` is the client's CA file; empty trusts the default store. `server_name` is the
+    //< name the certificate must hold; empty uses `host`.
     listener: = listen_on()
     port: = listener.port() catch panic("a bound socket knows its port")
     $peer: = Tls_peer::{ .listener = listener, .ctx = ctx, .act = act }
@@ -156,23 +166,24 @@ priv fn connect_to_peer(ctx: tls.SSL_CTX$@, act: Peer_act, host: U8[], ca_file: 
     // **A budget that cannot decide the outcome**: these tests judge which error a refusal gives.
     // Under a sanitizer on a busy runner, the default 10 s ran out first, and the timeout read as
     // the wrong error.
-    s: = tls.Tls_stream.connect(host, port, HANDSHAKE_BUDGET_MS, ca_file) catch e
-        switch e
-        case .handshake_failed
-            seen = .handshake_failed
-        case .ca_file_unreadable
-            seen = .ca_file_unreadable
-        case .cert_untrusted
-            seen = .cert_untrusted
-        case .cert_wrong_host
-            seen = .cert_wrong_host
-        case .cert_verify_failed
-            seen = .cert_verify_failed
-        case .handshake_timed_out
-            panic("the handshake passed its budget, so which error it would give is not known")
-        default
-            seen = .other
-        fallback null
+    s: =
+        tls.Tls_stream.connect(host, port, HANDSHAKE_BUDGET_MS, ca_file, "", "", server_name) catch e
+            switch e
+            case .handshake_failed
+                seen = .handshake_failed
+            case .ca_file_unreadable
+                seen = .ca_file_unreadable
+            case .cert_untrusted
+                seen = .cert_untrusted
+            case .cert_wrong_host
+                seen = .cert_wrong_host
+            case .cert_verify_failed
+                seen = .cert_verify_failed
+            case .handshake_timed_out
+                panic("the handshake passed its budget, so which error it would give is not known")
+            default
+                seen = .other
+            fallback null
     // Caution: **Wait for the peer before closing**, as the address test above says. At TLS 1.3 a
     // close before the peer's session tickets resets the connection on Windows, and fails the
     // peer's handshake.
@@ -284,6 +295,34 @@ fn test_tls_ip_address_is_checked_as_an_address()
     assert(seen_other == Tls_seen.cert_wrong_host,
         "a certificate for another address must fail as cert_wrong_host")
     verdict.pass("An address is checked against the SAN's address and sent as no SNI.")
+
+fn test_tls_server_name_is_checked_apart_from_the_address()
+    verdict.start("[Tls] a server name given apart from the address connected to test...")
+    defer arena: = Arena(4 * 1024)
+    ca: = Test_ca.trusted(arena)
+    defer ca.free()
+    // The certificate names a host, but the server is reached at the loopback's address.
+    ctx: = ca.issue_ctx("prod.test")
+    defer tls.SSL_CTX_free(ctx)
+    defer listener: = listen_on()
+    port: = listener.port() catch panic("a bound socket knows its port")
+    $peer: = Tls_peer::{ .listener = listener, .ctx = ctx, .act = .gone,
+        .sni_wanted = "prod.test" }
+    $t: = thread.Thread.spawn(tls_test_peer, peer@) catch panic("thread spawn failed")
+    s: =
+        tls.Tls_stream
+        .connect("127.0.0.1", port, HANDSHAKE_BUDGET_MS, "", "", "", "prod.test")
+        catch panic("the certificate holds the name given, so the connection should open")
+    // Caution: **Wait for the peer before closing**, as the address test above says.
+    t.free()
+    s.free()
+    verdict.check("the name given is sent as SNI, not the address", peer.sni_as_wanted, "")
+    verdict.check("without the name, the address is checked and refused",
+        connect_to_peer(ctx, .refused, "127.0.0.1") == Tls_seen.cert_wrong_host, "")
+    verdict.check("a name the certificate does not hold is refused",
+        connect_to_peer(ctx, .refused, "127.0.0.1", "", "wrong.test") == Tls_seen.cert_wrong_host,
+        "")
+    verdict.pass("The name given decides the check and the SNI; the address only connects.")
 
 fn test_tls_ca_file_is_the_only_trust()
     verdict.start("[Tls] a CA file given to connect being the only CAs the client trusts test...")

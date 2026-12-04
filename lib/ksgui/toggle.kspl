@@ -3,6 +3,7 @@
 //< stands among buttons, such as a tool bar's "Log". A program imports this file to make one:
 //< `box.toggle("Log")`.
 import "ksgui/gui" + { Box }
+import "ksgui/handle" + { Control, Handle, Texted }
 import "ksgui/part"
 
 pub struct Toggle //< a button that is pressed in or out
@@ -17,17 +18,17 @@ impl Toggle
     pub fn stretch(r: Self): Toggle //< lets it take the free room along its holder
         //< That is the free width in a row and the free height in a column; parts that stretch
         //< share the room evenly. In a grid this stops the program: see `Box.stretch_column`.
-        gui.stretch_at(r.ref)
+        handle.stretch_at(r.ref)
         return r
 
     pub fn span(r: Self, columns: Sz): Toggle //< lets it take `columns` columns of its grid
         //< Outside a grid this stops the program.
-        gui.span_at(r.ref, columns)
+        handle.span_at(r.ref, columns)
         return r
 
     pub fn named(r: Self, name: U8[]): Toggle //< gives it the name a test finds it by
         //< **Without it, the name is its text.**
-        gui.name_at(r.ref, name)
+        handle.name_at(r.ref, name)
         return r
 
     pub fn on_change<|T|>( //< sets the function called when the person presses it in or out
@@ -37,7 +38,7 @@ impl Toggle
         call: fn(state: T$@, pressed: Bool), //< the function, given the new state
     ): Toggle
         via: fn(call: Void$@, state: Void$@, key: Sz, checked: Bool) = part.via_check<|T|>
-        gui.handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Toggle.on_change")
+        handle.handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Toggle.on_change")
         return r
 
     pub fn on_change_with<|T|>( //< as `on_change`, and the function is also given `key`
@@ -49,7 +50,7 @@ impl Toggle
         call: fn(state: T$@, key: Sz, pressed: Bool), //< the function, given the new state
     ): Toggle
         via: fn(call: Void$@, state: Void$@, key: Sz, checked: Bool) = part.via_check_keyed<|T|>
-        gui.handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Toggle.on_change_with")
+        handle.handle_with(r.ref, Void$@::via, Void$@::call, Void$@::state, "Toggle.on_change_with")
         r.ref.win.parts[r.ref.id - 1].key = key
         return r
 
@@ -62,8 +63,10 @@ impl Toggle
         r.ref.win.parts[r.ref.id - 1].checked = pressed
         r.ref.win.touch(r.ref.id, part.D_VALUE)
 
-    pub fn set_text(r: Self, text: U8[]) //< changes the text it shows
-        gui.set_text_of(r.ref, text, "Toggle.set_text")
+impl Toggle: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): gui.Ref //< the part the handle points at
+        return r.ref
 
-    pub fn set_enabled(r: Self, on: Bool) //< lets the person press it, or not
-        gui.enable(r.ref, on, "Toggle.set_enabled")
+impl Toggle: Texted {} //< it shows a text the program changes (`set_text`)
+
+impl Toggle: Control {} //< the person can be kept from using it (`set_enabled`)

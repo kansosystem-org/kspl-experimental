@@ -63,10 +63,11 @@ const FMT_METHOD_CHAR: U8[] = "fmt_char" //<
     //< method" in terms of the format spec (`format_spec_item` in `../sema/body/dot.kspl`). If
     //< they drift, the user sees `fmt_prec`, a name they never wrote, for a `:.2`.
 const FMT_METHOD_HEX: U8[] = "fmt_hex"
+const FMT_METHOD_PLUS: U8[] = "fmt_plus"
 const FMT_METHOD_PREC: U8[] = "fmt_prec"
 const FMT_METHOD_SPEC: U8[] = "fmt_spec"
 const FMT_METHOD_FILE: U8[] = "std/strfmt" //<
-    //< The file that defines the four, which a file using a SPEC imports
+    //< The file that defines the five, which a file using a SPEC imports
     //< The rule is "An extension method requires the import" in
     //< `../../docs/SPEC-programming-language.md`.
 

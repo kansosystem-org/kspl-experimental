@@ -45,49 +45,55 @@ ksgui/gui	Box.span	pub fn span(r: Self, columns: Sz): Box
 ksgui/gui	Box.spin_box	pub fn spin_box(r: Self, label: U8[], low: I64, high: I64): Spin_box
 ksgui/gui	Box.stretch	pub fn stretch(r: Self): Box
 ksgui/gui	Box.stretch_column	pub fn stretch_column(r: Self, column: Sz): Box
+ksgui/gui	Box:Handle	impl Box: Handle
 ksgui/gui	Button	pub struct Button
 ksgui/gui	Button.named	pub fn named(r: Self, name: U8[]): Button
 ksgui/gui	Button.on_click	pub fn on_click<|T|>(r: Self, state: T$@, call: fn(state: T$@)): Button
 ksgui/gui	Button.on_click_with	pub fn on_click_with<|T|>(r: Self, state: T$@, key: Sz, call: fn(state: T$@, key: Sz)): Button
-ksgui/gui	Button.set_enabled	pub fn set_enabled(r: Self, on: Bool)
-ksgui/gui	Button.set_text	pub fn set_text(r: Self, text: U8[])
 ksgui/gui	Button.span	pub fn span(r: Self, columns: Sz): Button
 ksgui/gui	Button.stretch	pub fn stretch(r: Self): Button
+ksgui/gui	Button:Control	impl Button: Control
+ksgui/gui	Button:Handle	impl Button: Handle
+ksgui/gui	Button:Texted	impl Button: Texted
 ksgui/gui	Checkbox	pub struct Checkbox
 ksgui/gui	Checkbox.checked	pub fn checked(r: Self): Bool
 ksgui/gui	Checkbox.named	pub fn named(r: Self, name: U8[]): Checkbox
 ksgui/gui	Checkbox.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, checked: Bool)): Checkbox
 ksgui/gui	Checkbox.set_checked	pub fn set_checked(r: Self, checked: Bool)
-ksgui/gui	Checkbox.set_enabled	pub fn set_enabled(r: Self, on: Bool)
 ksgui/gui	Checkbox.span	pub fn span(r: Self, columns: Sz): Checkbox
 ksgui/gui	Checkbox.stretch	pub fn stretch(r: Self): Checkbox
+ksgui/gui	Checkbox:Control	impl Checkbox: Control
+ksgui/gui	Checkbox:Handle	impl Checkbox: Handle
 ksgui/gui	Dropdown	pub struct Dropdown
 ksgui/gui	Dropdown.index	pub fn index(r: Self): Sz
 ksgui/gui	Dropdown.item	pub fn item(r: Self): U8[]
 ksgui/gui	Dropdown.named	pub fn named(r: Self, name: U8[]): Dropdown
 ksgui/gui	Dropdown.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, index: Sz)): Dropdown
-ksgui/gui	Dropdown.set_enabled	pub fn set_enabled(r: Self, on: Bool)
 ksgui/gui	Dropdown.set_index	pub fn set_index(r: Self, index: Sz)
 ksgui/gui	Dropdown.set_items	pub fn set_items(r: Self, items: U8[][])
 ksgui/gui	Dropdown.span	pub fn span(r: Self, columns: Sz): Dropdown
 ksgui/gui	Dropdown.stretch	pub fn stretch(r: Self): Dropdown
+ksgui/gui	Dropdown:Control	impl Dropdown: Control
+ksgui/gui	Dropdown:Handle	impl Dropdown: Handle
 ksgui/gui	GRACE_MS	pub const GRACE_MS: I64 = 3000
 ksgui/gui	Label	pub struct Label
 ksgui/gui	Label.named	pub fn named(r: Self, name: U8[]): Label
 ksgui/gui	Label.set_number	pub fn set_number(r: Self, value: I64)
 ksgui/gui	Label.set_strong	pub fn set_strong(r: Self, strong: Bool)
-ksgui/gui	Label.set_text	pub fn set_text(r: Self, text: U8[])
 ksgui/gui	Label.span	pub fn span(r: Self, columns: Sz): Label
 ksgui/gui	Label.stretch	pub fn stretch(r: Self): Label
 ksgui/gui	Label.text	pub fn text(r: Self): U8[]
+ksgui/gui	Label:Handle	impl Label: Handle
+ksgui/gui	Label:Texted	impl Label: Texted
 ksgui/gui	Line_edit	pub struct Line_edit
 ksgui/gui	Line_edit.named	pub fn named(r: Self, name: U8[]): Line_edit
 ksgui/gui	Line_edit.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, text: U8[])): Line_edit
-ksgui/gui	Line_edit.set_enabled	pub fn set_enabled(r: Self, on: Bool)
 ksgui/gui	Line_edit.set_text	pub fn set_text(r: Self, text: U8[])
 ksgui/gui	Line_edit.span	pub fn span(r: Self, columns: Sz): Line_edit
 ksgui/gui	Line_edit.stretch	pub fn stretch(r: Self): Line_edit
 ksgui/gui	Line_edit.text	pub fn text(r: Self): U8[]
+ksgui/gui	Line_edit:Control	impl Line_edit: Control
+ksgui/gui	Line_edit:Handle	impl Line_edit: Handle
 ksgui/gui	MAX_GRID_COLUMNS	pub const MAX_GRID_COLUMNS: Sz = 32
 ksgui/gui	Run_error	pub enum Run_error
 ksgui/gui	Run_error.no_listener	no_listener
@@ -96,11 +102,12 @@ ksgui/gui	Run_error.no_token	no_token
 ksgui/gui	Spin_box	pub struct Spin_box
 ksgui/gui	Spin_box.named	pub fn named(r: Self, name: U8[]): Spin_box
 ksgui/gui	Spin_box.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, value: I64)): Spin_box
-ksgui/gui	Spin_box.set_enabled	pub fn set_enabled(r: Self, on: Bool)
 ksgui/gui	Spin_box.set_value	pub fn set_value(r: Self, value: I64)
 ksgui/gui	Spin_box.span	pub fn span(r: Self, columns: Sz): Spin_box
 ksgui/gui	Spin_box.stretch	pub fn stretch(r: Self): Spin_box
 ksgui/gui	Spin_box.value	pub fn value(r: Self): I64
+ksgui/gui	Spin_box:Control	impl Spin_box: Control
+ksgui/gui	Spin_box:Handle	impl Spin_box: Handle
 ksgui/gui	Timer	pub struct Timer
 ksgui/gui	Timer.start	pub fn start(r: Self)
 ksgui/gui	Timer.stop	pub fn stop(r: Self)
@@ -116,6 +123,17 @@ ksgui/gui	Window.set_title	pub fn set_title(r: Self$@, title: U8[])
 ksgui/gui	Window.text #gives_view	pub fn text(r: Self$@): Arena_str$@
 ksgui/gui	Window.timer	pub fn timer<|T|>(r: Self$@, every_ms: I64, state: T$@, call: fn(state: T$@)): Timer
 ksgui/gui	Window:Manual_free	impl Window: Manual_free
+ksgui/handle	Control	pub trait Control
+ksgui/handle	Control.set_enabled	pub fn set_enabled(r: Self, on: Bool)
+ksgui/handle	Fit	pub enum Fit
+ksgui/handle	Fit.window_follows	window_follows
+ksgui/handle	Fit.window_stays	window_stays
+ksgui/handle	Handle	pub trait Handle
+ksgui/handle	Handle.part_ref	priv fn part_ref(r: Self): Ref
+ksgui/handle	Handle.set_shown	pub fn set_shown(r: Self, on: Bool, fit: Fit)
+ksgui/handle	Handle.shown	pub fn shown(r: Self): Bool
+ksgui/handle	Texted	pub trait Texted
+ksgui/handle	Texted.set_text	pub fn set_text(r: Self, text: U8[])
 ksgui/hold	Button.held	pub fn held(r: Self): Bool
 ksgui/hold	Button.on_hold	pub fn on_hold<|T|>(r: Self, state: T$@, call: fn(state: T$@, held: Bool)): Button
 ksgui/hold	Button.set_held	pub fn set_held(r: Self, held: Bool)
@@ -133,6 +151,7 @@ ksgui/image	Image.set_colours	pub fn set_colours(r: Self, zero: U32, one: U32)
 ksgui/image	Image.set_pixels	pub fn set_pixels(r: Self, pixels: U8[])
 ksgui/image	Image.span	pub fn span(r: Self, columns: Sz): Image
 ksgui/image	Image.stretch	pub fn stretch(r: Self): Image
+ksgui/image	Image:Handle	impl Image: Handle
 ksgui/image	MAX_SCALE	pub const MAX_SCALE: Sz = 64
 ksgui/image	MAX_SIDE	pub const MAX_SIDE: Sz = 4096
 ksgui/log	Box.log	pub fn log(r: Self, label: U8[]): Log
@@ -152,23 +171,31 @@ ksgui/log	Log.set_filter_with	pub fn set_filter_with(r: Self, text: U8[], how: F
 ksgui/log	Log.set_kept	pub fn set_kept(r: Self, lines: Sz)
 ksgui/log	Log.span	pub fn span(r: Self, columns: Sz): Log
 ksgui/log	Log.stretch	pub fn stretch(r: Self): Log
-ksgui/menu	Box.context_menu	pub fn context_menu(r: Self): Menu
-ksgui/menu	Image.context_menu	pub fn context_menu(r: Self): Menu
+ksgui/log	Log:Handle	impl Log: Handle
+ksgui/menu	Box:Menu_owner	impl Box: Menu_owner
+ksgui/menu	Image:Menu_owner	impl Image: Menu_owner
 ksgui/menu	Item	pub struct Item
 ksgui/menu	Item.checked	pub fn checked(r: Self): Bool
 ksgui/menu	Item.set_checked	pub fn set_checked(r: Self, checked: Bool)
 ksgui/menu	Item.set_enabled	pub fn set_enabled(r: Self, on: Bool)
 ksgui/menu	Item.set_text	pub fn set_text(r: Self, text: U8[])
-ksgui/menu	Log.context_menu	pub fn context_menu(r: Self): Menu
+ksgui/menu	Log:Menu_owner	impl Log: Menu_owner
 ksgui/menu	Menu	pub struct Menu
 ksgui/menu	Menu.item	pub fn item<|T|>(r: Self, text: U8[], state: T$@, call: fn(state: T$@)): Item
 ksgui/menu	Menu.separator	pub fn separator(r: Self)
 ksgui/menu	Menu_bar	pub struct Menu_bar
 ksgui/menu	Menu_bar.menu	pub fn menu(r: Self, title: U8[]): Menu
-ksgui/menu	Table.context_menu	pub fn context_menu(r: Self): Menu
+ksgui/menu	Menu_owner	pub trait Menu_owner
+ksgui/menu	Menu_owner.context_menu	pub fn context_menu(r: Self): Menu
+ksgui/menu	Table:Menu_owner	impl Table: Menu_owner
 ksgui/menu	Window.menu_bar	pub fn menu_bar(r: Self$@): Menu_bar
+ksgui/place	Size	pub struct Size
+ksgui/place	Size.height	pub height: Sz
+ksgui/place	Size.width	pub width: Sz
 ksgui/place	Window.remember_bounds	pub fn remember_bounds(r: Self$@, path: U8[])
+ksgui/place	Window.resize	pub fn resize(r: Self$@, width: Sz, height: Sz)
 ksgui/place	Window.set_size	pub fn set_size(r: Self$@, width: Sz, height: Sz)
+ksgui/place	Window.size	pub fn size(r: Self@): Size?
 ksgui/split	Box.split	pub fn split(r: Self, label: U8[], panes: Panes, share: Sz): Split
 ksgui/split	MAX_SHARE	pub const MAX_SHARE: Sz = 95
 ksgui/split	MIN_SHARE	pub const MIN_SHARE: Sz = 5
@@ -183,6 +210,7 @@ ksgui/split	Split.set_share	pub fn set_share(r: Self, share: Sz)
 ksgui/split	Split.share	pub fn share(r: Self): Sz
 ksgui/split	Split.span	pub fn span(r: Self, columns: Sz): Split
 ksgui/split	Split.stretch	pub fn stretch(r: Self): Split
+ksgui/split	Split:Handle	impl Split: Handle
 ksgui/table	Box.table	pub fn table(r: Self, label: U8[], columns: U8[][]): Table
 ksgui/table	MAX_COLUMNS	pub const MAX_COLUMNS: Sz = 64
 ksgui/table	Table	pub struct Table
@@ -211,6 +239,7 @@ ksgui/table	Table.set_tint	pub fn set_tint(r: Self, row: Sz, column: Sz, tint: T
 ksgui/table	Table.span	pub fn span(r: Self, columns: Sz): Table
 ksgui/table	Table.stretch	pub fn stretch(r: Self): Table
 ksgui/table	Table.text	pub fn text(r: Self, row: Sz, column: Sz): U8[]
+ksgui/table	Table:Handle	impl Table: Handle
 ksgui/tabs	Box.tabs	pub fn tabs(r: Self, label: U8[]): Tabs
 ksgui/tabs	Tabs	pub struct Tabs
 ksgui/tabs	Tabs.choose	pub fn choose(r: Self, index: Sz)
@@ -220,6 +249,7 @@ ksgui/tabs	Tabs.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(st
 ksgui/tabs	Tabs.span	pub fn span(r: Self, columns: Sz): Tabs
 ksgui/tabs	Tabs.stretch	pub fn stretch(r: Self): Tabs
 ksgui/tabs	Tabs.tab	pub fn tab(r: Self, title: U8[]): Box
+ksgui/tabs	Tabs:Handle	impl Tabs: Handle
 ksgui/testing	Page	pub struct Page
 ksgui/testing	Page.advance	pub fn advance(r: Self$@, ms: I64)
 ksgui/testing	Page.advance_for_posts	pub fn advance_for_posts(r: Self$@, ms: I64)
@@ -276,6 +306,7 @@ ksgui/testing	Page.select_row	pub fn select_row(r: Self$@, name: U8[], row: Sz)
 ksgui/testing	Page.selected_row	pub fn selected_row(r: Self$@, name: U8[]): Sz?
 ksgui/testing	Page.set_number	pub fn set_number(r: Self$@, name: U8[], value: I64)
 ksgui/testing	Page.share	pub fn share(r: Self$@, name: U8[]): Sz
+ksgui/testing	Page.shown	pub fn shown(r: Self$@, name: U8[]): Bool
 ksgui/testing	Page.strong	pub fn strong(r: Self$@, name: U8[]): Bool
 ksgui/testing	Page.tab	pub fn tab(r: Self$@, name: U8[]): U8[]
 ksgui/testing	Page.text	pub fn text(r: Self$@, name: U8[]): U8[]
@@ -298,11 +329,12 @@ ksgui/toggle	Toggle.named	pub fn named(r: Self, name: U8[]): Toggle
 ksgui/toggle	Toggle.on_change	pub fn on_change<|T|>(r: Self, state: T$@, call: fn(state: T$@, pressed: Bool)): Toggle
 ksgui/toggle	Toggle.on_change_with	pub fn on_change_with<|T|>(r: Self, state: T$@, key: Sz, call: fn(state: T$@, key: Sz, pressed: Bool)): Toggle
 ksgui/toggle	Toggle.pressed	pub fn pressed(r: Self): Bool
-ksgui/toggle	Toggle.set_enabled	pub fn set_enabled(r: Self, on: Bool)
 ksgui/toggle	Toggle.set_pressed	pub fn set_pressed(r: Self, pressed: Bool)
-ksgui/toggle	Toggle.set_text	pub fn set_text(r: Self, text: U8[])
 ksgui/toggle	Toggle.span	pub fn span(r: Self, columns: Sz): Toggle
 ksgui/toggle	Toggle.stretch	pub fn stretch(r: Self): Toggle
+ksgui/toggle	Toggle:Control	impl Toggle: Control
+ksgui/toggle	Toggle:Handle	impl Toggle: Handle
+ksgui/toggle	Toggle:Texted	impl Toggle: Texted
 ksgui/wire	Bounds	pub struct Bounds
 ksgui/wire	Bounds.height	pub height: Sz
 ksgui/wire	Bounds.width	pub width: Sz

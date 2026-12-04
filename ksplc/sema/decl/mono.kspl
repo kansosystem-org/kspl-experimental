@@ -104,14 +104,14 @@ fn prepare_inst_node(ctx: Sema_ctx$@, tmpl_node: Ast_node$@, inst_name: U8[], ar
     return inst_node
 
 impl Sema_ctx
-    // Finds a cached instance or clones the AST; on none, the caller returns inst_name unchanged.
-    fn try_prepare_instance(r: Self$@, base_name: U8[], full_inst_name: U8[], inst_name: U8[],
-        args: I32[]): Ast_node$@?
+    // Finds a cached instance or clones the template tmpl_node; on none, the caller returns
+    // inst_name unchanged.
+    fn try_prepare_instance(r: Self$@, tmpl_node: Ast_node$@, full_inst_name: U8[],
+        inst_name: U8[], args: I32[]): Ast_node$@?
         // Caution: Look up the mangled-name key too. The literal text `Base<|args|>` varies with
         // qualification, and the same instance created twice fails in C with `redefinition of ...`.
         if r.env.instantiated_nodes.get(full_inst_name).is_some()
             return .none
-        tmpl_node: = r.generics.templates.get(base_name).unwrap_or(null)
         if r.env.instantiated_nodes.get(inst_name).is_some()
             // Caution: **Refuse an instance whose C name another one holds; do not reuse that
             // one.** `f<|-3|>` once took `f<|3|>`'s name and ran its body, with no diagnostic.
@@ -204,7 +204,8 @@ impl Sema_ctx
         $backup: = r.backup_mono_state()
         full_inst_name_str: = full_inst_name.slice()
         inst_name_str: = inst_name.slice()
-        prepared: = r.try_prepare_instance(base_name, full_inst_name_str, inst_name_str, args)
+        prepared: = r.try_prepare_instance(r.generics.templates.get(base_name).unwrap_or(null),
+            full_inst_name_str, inst_name_str, args)
         inst_node: Ast_node$@ = prepared catch
             return inst_name
 
@@ -396,7 +397,7 @@ impl Sema_ctx
                 // The trait's arguments are written in the impl's own type parameters.
                 saved_args: = r.generics.args.len
                 defer r.generics.args.truncate(saved_args)
-                r.bind_impl_params(generic_impl, inst.args)
+                r.bind_impl_params(generic_impl, inst)
                 inst_trait: = trait_node.clone()
                 r.set_current_file(generic_impl.loc.file())
                 inst_trait.propagate_loc_file(generic_impl.loc.file())
@@ -414,7 +415,8 @@ impl Sema_ctx
                     // template.
                     trait_tmpl: = r.env.instance_base(r.env.get_real_type(trait_id))
                     if trait_tmpl.ends_with("Index_place")
-                        r.reject_const_index_place(target_id, inst_trait)
+                        r.reject_const_index_place(target_id, inst_trait,
+                            sema_decl_mono_target.marks_read_only(r, inst))
 
     fn param_type_with(r: Self$@, fi: Fn_instance, tmpl: Ast_node$@, own_args: I32[],
         written: Ast_node$@): I32 //<
@@ -427,7 +429,7 @@ impl Sema_ctx
         r.set_current_file(tmpl.loc.file())
         if inst: = r.env.instance_of(fi.owner)
             if impl_node: = r.generics.method_impls.get(Sz::tmpl)
-                r.bind_impl_params(impl_node, inst.args)
+                r.bind_impl_params(impl_node, inst)
             r.fn_ctx.impl_name = r.env.get_str(fi.owner)
         r.bind_generic_args(tmpl.find_child(.k_type_gen_params), own_args, false)
         copy: = written.clone()
@@ -436,11 +438,28 @@ impl Sema_ctx
         r.restore_mono_state(backup@)
         return id
 
-    priv fn bind_impl_params(r: Self$@, impl_node: Ast_node$@, type_args: I32[]) //<
+    priv fn bind_impl_params(r: Self$@, impl_node: Ast_node$@, inst: sema_type_env.Instance) //<
         //< Binds an impl's own type parameters to the arguments of the instance it attaches to
         //< The caller removes the bindings (restore_mono_state, or a truncate of generics.args).
         r.bind_generic_args(impl_node.find_child(.k_type_gen_params),
-            sema_decl_mono_target.impl_param_args(impl_node, type_args), false)
+            r.impl_args_of(impl_node, inst.template, inst.args), false)
+
+    priv fn impl_args_of(r: Self$@, impl_node: Ast_node$@, template: U8[], type_args: I32[]):
+        I32[] //<
+            //< An impl's own type parameters' arguments, for an instance of template (impl_param_args)
+            //< The variances are kept under the generic base's name.
+        return sema_decl_mono_target.impl_param_args(r, impl_node, type_args,
+            r.env.variance_masks.get(template).unwrap_or(0))
+
+    priv fn method_template_for(r: Self$@, key: U8[], inst: sema_type_env.Instance): Ast_node$@ //<
+        //< The method template that key names for inst: the specific one where its impl names inst
+        //< **The specific one wins** ("A specific method beside a generic one" in
+        //< `../../../docs/DESIGN-programming-language.md`); otherwise the template table's.
+        if specific: = r.generics.specific_methods.get(key)
+            if impl_node: = r.generics.method_impls.get(Sz::specific)
+                if r.generic_impl_applies(impl_node, inst)
+                    return specific
+        return r.generics.templates.get(key).unwrap_or(null)
 
     priv fn generic_impl_applies(r: Self$@, generic_impl: Ast_node$@,
         inst: sema_type_env.Instance): Bool //<
@@ -498,7 +517,7 @@ impl Sema_ctx
             // was resolved under (instantiate_fn).
             saved_args: = r.generics.args.len
             defer r.generics.args.truncate(saved_args)
-            r.bind_impl_params(generic_impl, inst.args)
+            r.bind_impl_params(generic_impl, inst)
             for m_node in generic_impl.children
                 if m_node.kind_id != .k_decl_fn
                     continue
@@ -510,10 +529,13 @@ impl Sema_ctx
                 // nothing to bind to is rejected" in docs/DESIGN-programming-language.md).
                 if sema_decl_mono_name.introduces_own_generic_param(m_node, impl_gen_params)
                     continue
+                m_key: = join_dotted_name(inst.template, m_name)
+                // A specific method beside this generic one takes its place for its instance.
+                if r.method_template_for(m_key, inst) != m_node
+                    continue
                 // skip_infer=true: the loop below queues the bodies on pending.
-                defer $inst_m_name: = r.instantiate_fn(Fn_instance::{ .template =
-                    join_dotted_name(inst.template, m_name), .owner = type_id,
-                    .args = I32[]::{} }, true)!
+                defer $inst_m_name: = r.instantiate_fn(Fn_instance::{ .template = m_key,
+                    .owner = type_id, .args = I32[]::{} }, true)!
                 arena_inst_m_name: = base_core.arena.dup_str(inst_m_name.slice())
 
                 m_id: = base_core.pools.intern_name(arena_inst_m_name)
@@ -598,12 +620,14 @@ impl Sema_ctx
         // The type arguments the template's own parameters bind: a table's method binds its
         // type's.
         $bound_args: I32[] = fi.args
-        m_tmpl_node: = r.generics.templates.get(fi.template).unwrap_or(null)
+        $m_tmpl_node: = r.generics.templates.get(fi.template).unwrap_or(null)
         switch owner
-        case .type_args(_n, _t, type_args)
+        case .type_args(_n, type_template, type_args)
+            m_tmpl_node = r.method_template_for(fi.template,
+                sema_type_env.Instance::{ .template = type_template, .args = type_args })
             bound_args = type_args
             if impl_node: = r.generics.method_impls.get(Sz::m_tmpl_node)
-                bound_args = sema_decl_mono_target.impl_param_args(impl_node, type_args)
+                bound_args = r.impl_args_of(impl_node, type_template, type_args)
         default {}
         $is_method: = false
         $struct_inst_name_str: U8[] = ""
@@ -630,12 +654,13 @@ impl Sema_ctx
             // Bind the impl's own parameters from the instance's record, for this call only. The
             // struct's instantiation left generics.args long ago. restore_mono_state undoes it.
             if inst: = r.env.instance_of(fi.owner)
+                m_tmpl_node = r.method_template_for(fi.template, inst)
                 if impl_node: = r.generics.method_impls.get(Sz::m_tmpl_node)
-                    r.bind_impl_params(impl_node, inst.args)
+                    r.bind_impl_params(impl_node, inst)
         default {}
         fin_s: = full_inst_name.slice()
         in_s: = inst_name.slice()
-        prepared: = r.try_prepare_instance(fi.template, fin_s, in_s, bound_args)
+        prepared: = r.try_prepare_instance(m_tmpl_node, fin_s, in_s, bound_args)
         inst_node: Ast_node$@ = prepared catch
             return inst_name
         // The depth of the instantiation chain. The call depth (mono_depth) cannot catch this (the

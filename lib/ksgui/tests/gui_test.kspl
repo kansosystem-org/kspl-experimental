@@ -3,7 +3,7 @@
 //< Some read the frames as text, as a page's stream would get them; the others hold the page of
 //< `ksgui/testing`, which shows what those frames say.
 import "ksgui/gui" + { Label, Window }
-import "ksgui/place" as _place
+import "ksgui/place" { Size }
 import "ksgui/testing" { Page }
 import "ksgui/tint" as _tint
 import "ksgui/toggle" as _toggle
@@ -359,6 +359,38 @@ fn test_a_window_opens_where_it_was_left(arena: Arena$@) //<
     fs.remove_path(path) catch {}
     fs.remove_path(dir) catch {}
     verdict.pass("a window opens at its size, and where the person left it.")
+
+fn test_a_window_is_resized_and_knows_its_size() //<
+    //< `resize` goes to the page once, and `size` is the size the page reported last
+    verdict.start("[ksgui/place] a window is resized, and knows its size...")
+    defer win: = Window("w")
+    none: = Size::{ .width = 0, .height = 0 }
+    assert(win.size().is_none(), "before a size is given or reported, the window knows none")
+    win.set_size(480, 360)
+    assert(win.size().unwrap_or(none).width == 480,
+        "before a report, the size is the one the window opens at")
+    defer $out: = Str()
+    page: = win.hub_of().open_page()
+    assert(sent(win, page, 0I64, out@).find_str("\"bounds\":{\"width\":480,\"height\":360}")
+        .is_some(), "the page is asked to open at that size")
+    win.resize(800, 600)
+    assert(sent(win, page, 1I64, out@)
+        .equals("data: {\"n\":2,\"resize\":{\"width\":800,\"height\":600},\"set\":[]}\n\n"),
+        "a resize travels in the next frame, though no part changed")
+    assert(sent(win, page, 2I64, out@).len == 0 &&
+        win.size().unwrap_or(none).width == 800,
+        "it travels once; with no report yet, the size is the one asked last")
+    defer $shown: = Page(win)
+    assert(shown.window_asked().width == 800, "a page that opens later opens at the new size")
+    shown
+        .move_window(wire.Bounds::{ .x = 10I64, .y = 20I64, .width = 790, .height = 590 })
+    assert(win.size().unwrap_or(none).width == 790 &&
+        win.size().unwrap_or(none).height == 590,
+        "the size is the one the page reported, which the desktop may have changed")
+    win.resize(900, 700)
+    assert(win.size().unwrap_or(none).width == 790,
+        "after a report, the size waits for the next one: a resize shows up a moment later")
+    verdict.pass("a window is resized while it shows, and knows the size its page reported.")
 
 fn test_an_event_no_part_can_take_is_dropped() //<
     //< An event from an old page, for another kind of part, for a part switched off, or out of range

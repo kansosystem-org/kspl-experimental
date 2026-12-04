@@ -140,6 +140,10 @@ struct Generic_state //< the generics' state
         //< The generic impls again, by the FQN of the type each is for, in the order of `impls`
         //< `impls_indexed` of `impls` are in it (`generic_impls_for` in `../decl/mono.kspl`).
     impls_indexed: Sz
+    specific_methods: Map<|U8[], Ast_node$@|>$@ //<
+        //< The specific methods that stand beside a generic one of the same key in `templates`
+        //< (key -> the specific one's node). It wins for the instance its impl names
+        //< (`place_beside_template` in `../decl/collect.kspl`).
     method_impls: Map<|Sz, Ast_node$@|>$@ //<
         //< The impl block each method template was written in (the template's node -> the impl)
         //< A method's instance binds that impl's own type parameters, which the impl names and

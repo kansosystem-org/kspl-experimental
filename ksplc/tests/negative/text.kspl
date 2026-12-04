@@ -149,6 +149,44 @@ fn main(): I32
   n: I32 = 3
   io.out().s("\{n:.2\}\n")
   return 0
+// ==== case format_spec_plus_on_unsigned
+//< A `+` is refused on an unsigned integer, and on an integer with `.N`
+//< An unsigned value is never negative, so the `+` would stand on every value. A difference that
+//< went below zero wraps to a large `+` number instead. So `fmt_plus` does not resolve.
+// EXPECT: type 'U32' does not take '+'
+// EXPECT: type 'U64' does not take '+'
+// EXPECT: type 'U8' does not take '+'
+// EXPECT: type 'I32' does not take '.N'
+// EXPECT-NOT: type 'I64' does not take
+// EXPECT-NOT: type 'F64' does not take
+import "std/io"
+import "std/strfmt"
+
+fn main(): I32
+  u: U32 = 5
+  w: U64 = 5
+  b: U8 = 65
+  n: I32 = 5
+  i: I64 = -5
+  f: F64 = 2.5
+  io.out().s("[\{u:+\}][\{w:+\}][\{b:+\}][\{n:+.2\}][\{i:+05\}][\{f:+.1\}]\n")
+  return 0
+// ==== case format_spec_plus_misplaced
+//< A `+` comes first, and does not go with hex or `c`
+//< Hex writes the type's bits, and `c` one byte, so neither has a sign for the `+` to stand by.
+// EXPECT: format spec ':+x' combines '+' with 'x'
+// EXPECT: format spec ':+c' combines '+' with 'c'
+// EXPECT: unrecognized format spec ':05+'; could not read '+'. The order is fixed: '+', zero-pad
+// EXPECT: format spec ':+0' has a zero-pad '0' and no width to pad to
+// EXPECT-NOT: ':+05'
+import "std/io"
+import "std/strfmt"
+
+fn main(): I32
+  n: I32 = 5
+  b: U8 = 65
+  io.out().s("[\{n:+x\}][\{b:+c\}][\{n:05+\}][\{n:+0\}][\{n:+05\}]\n")
+  return 0
 // ==== case literal_bad_code_point_escape
 //< A `\uXXXX` is written with exactly four hexadecimal digits
 //< The digits, the value and the place are all three refused.

@@ -205,7 +205,7 @@ priv fn refusal(verify_result: I32): Tls_error //<
     return .cert_verify_failed
 
 fn client_ssl(ctx: SSL_CTX$@, host: U8[]): SSL$@!Tls_error //<
-    //< One connection's SSL, verifying against `host`, and sending it as SNI where it is a name
+    //< One connection's SSL, checking the certificate holds `host`, sent as SNI where it is a name
     //< **An IP address is checked as an address**, against the certificate's IP entries, and is
     //< not sent as SNI: TLS takes only a host name there (RFC 6066). OpenSSL before 3.0 checks
     //< `SSL_set1_host` as a DNS name only, so an address would fail against its own certificate.
@@ -317,7 +317,7 @@ priv fn close_ssl(tcp: net.Tcp_stream$@, ssl: SSL$@) //<
 
 impl Tls_stream
     pub fn connect( //< connects, then does the TLS handshake, verifying the certificate
-        host: U8[], //< the host name to connect to; SNI and the certificate check also use it
+        host: U8[], //< the host name or address to connect to
         port: I32, //< the port on that host
         handshake_ms: I32 = 10000, //< positive budget; non-positive expires immediately
         ca_file: U8[] = "", //< a PEM file of the only CAs to trust; empty trusts the default store
@@ -325,6 +325,10 @@ impl Tls_stream
             //< a PEM file of the client's own certificate, then each that issued the one before,
             //< for a server that asks for one; empty sends none
         own_key_file: U8[] = "", //< the PEM file of that certificate's key, unencrypted
+        server_name: U8[] = "", //<
+            //< the name the certificate must hold, sent as SNI too; empty uses `host`
+            //< It is for a server reached at another address than its certificate names, such
+            //< as a test server on 127.0.0.1 that holds the certificate for 192.168.0.10.
     ): Tls_stream$@!Tls_error
         tcp: = net.Tcp_stream.connect(host, port) catch
             throw .connect_failed
@@ -336,7 +340,7 @@ impl Tls_stream
             SSL_CTX_free(ctx)
             tcp.free()
             throw .own_cert_unusable
-        ssl: = client_ssl(ctx, host) catch e
+        ssl: = client_ssl(ctx, host if server_name.len == 0 else server_name) catch e
             SSL_CTX_free(ctx)
             tcp.free()
             throw e

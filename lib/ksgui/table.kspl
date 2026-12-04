@@ -5,6 +5,7 @@
 //< A program imports this file to make one: `box.table("Valves", headers)`.
 //< The reasons are "A table is the page's own table" in `lib/ksgui/docs/DESIGN-gui.md`.
 import "ksgui/gui" + { Box }
+import "ksgui/handle" + { Handle }
 import "ksgui/hub"
 import "ksgui/part"
 import "ksgui/tint" { Tint }
@@ -321,17 +322,17 @@ impl Table
     pub fn stretch(r: Self): Table //< lets it take the free room along its holder
         //< A table that is taller than its room scrolls, and its headers stay in sight. In a
         //< grid this stops the program: see `Box.stretch_column`.
-        gui.stretch_at(r.ref)
+        handle.stretch_at(r.ref)
         return r
 
     pub fn span(r: Self, columns: Sz): Table //< lets it take `columns` columns of its grid
         //< Outside a grid this stops the program.
-        gui.span_at(r.ref, columns)
+        handle.span_at(r.ref, columns)
         return r
 
     pub fn named(r: Self, name: U8[]): Table //< gives it the name a test finds it by
         //< **Without it, the name is its label.**
-        gui.name_at(r.ref, name)
+        handle.name_at(r.ref, name)
         return r
 
     pub fn on_press<|T|>( //< sets the function called when the person presses a cell's button
@@ -581,3 +582,7 @@ impl Table
             return
         at.off = !on
         r.marked(at)
+
+impl Table: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): gui.Ref //< the part the handle points at
+        return r.ref

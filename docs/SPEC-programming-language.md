@@ -609,7 +609,7 @@ Under `\{x\}`, a type with no hand-written `fmt` comes out as follows.
 | `I8` `I16` `I32` `I64` `Sz` | Decimal, with a leading `-` when negative |
 | `U8` `U16` `U32` `U64` | Decimal; `U8` too is **a number** ([3.1](#31-primitive-types)), written as a character by `\{b:c\}` |
 | `Bool` | `true` / `false` |
-| `F32` `F64` | **The shortest round trip**: the fewest digits that read back as the same value, with `.0` even for an integral value (`1.5` / `0.1` / `100.0` / `0.30000000000000004`). An `F32` is shortest at `F32`'s width (`0.1F32` gives `0.1`). Exponential below 10^-6 and at or above 10^21 (`1.5e-7` / `1e+21`; JSON's boundaries). `.N` fixes the digit count |
+| `F32` `F64` | **The shortest round trip**: the fewest digits that read back as the same value, with `.0` even for an integral value (`1.5` / `0.1` / `100.0` / `0.30000000000000004`). An `F32` is shortest at `F32`'s width (`0.1F32` gives `0.1`). Exponential below 10^-6 and at or above 10^21 (`1.5e-7` / `1e+21`; JSON's boundaries). `.N` fixes the digit count. NaN and infinity are `nan`, `inf` and `-inf`; a NaN's sign bit is not written |
 | `U8[]` (a string) | The contents as-is |
 | `enum` | The variant's name (a hand-written `fmt` wins; a variant built with its payload in place is refused, [3.4](#34-enums-enum)) |
 | `T!E` / `T?` | A compile error: take the value out first, with `x!`, `x catch <value>`, `if v: = x` or `x.unwrap_or(<value>)` ([8.3](#83-error-handling)). Its variant's name alone would hide the value and the error |
@@ -620,10 +620,11 @@ Under `\{x\}`, a type with no hand-written `fmt` comes out as follows.
 
 #### 3.6.2 Format specifiers
 
-A format specifier controls how one value is written: its width, padding and base. It follows a `:` after the interpolated expression. Its shape is `[0]?[width]?[,]?[.precision]?[xX]?`, or `c` on its own: each item is optional, and the items written keep this order.
+A format specifier controls how one value is written: its sign, width, padding and base. It follows a `:` after the interpolated expression. Its shape is `[+]?[0]?[width]?[,]?[.precision]?[xX]?`, or `c` on its own: each item is optional, and the items written keep this order.
 
 | Specifier | Effect | Applies to |
 |---|---|---|
+| A leading `+` | The sign is always written: `+` where the value is not negative (`+2.5` / `-3.9` / `+0`) | Signed integers, floating point |
 | A leading `0` | Zero padding (space padding without it), placed **inside** the sign (`-0042` / `-0003.50`) | Integers, floating point |
 | A digit (for example `5`) | The minimum width; a value that does not fit is written whole | Integers, floating point |
 | `,` | A comma every three digits (in the integer part only, for floating point) | Integers, floating point |
@@ -632,6 +633,7 @@ A format specifier controls how one value is written: its width, padding and bas
 | `c` (on its own) | That one byte **as a character** | `U8` only |
 
 ```text
+"\{d:+.1\}"     always the sign            2.5 -> "+2.5"
 "\{n:05\}"      zero-padded width 5        7 -> "00007"
 "\{big:,\}"     comma separated            1234567 -> "1,234,567"
 "\{pi:08.2\}"   zero-padded, 2 decimals    3.14159 -> "00003.14"
@@ -643,13 +645,18 @@ A specifier that breaks one of these rules is a compile error, reporting the fir
 
 | Rule | Refused, for example |
 | :-- | :-- |
-| **The items go in the order above** (zero padding → width → comma → precision → `x`/`X`), so no item is silently discarded | `\{n:.2,05\}`, reported as `could not read ',05'` |
-| **Hexadecimal combines only with zero padding and width** | `,` or `.N` beside `x` |
+| **The items go in the order above** (`+` → zero padding → width → comma → precision → `x`/`X`), so no item is silently discarded | `\{n:.2,05\}`, reported as `could not read ',05'` |
+| **Hexadecimal combines only with zero padding and width** | `+`, `,` or `.N` beside `x` |
 | **A `0` pads to a width**, so it needs a width after it | `\{n:0\}`, `\{n:0.2\}` |
 | A `:` needs a specifier after it | `\{n:\}` |
 | A character the shape does not read is named | `\{n:q\}`: "could not read 'q'" |
-| **`c` stands on its own** | A width, zero padding, `,` or `.N` beside `c` |
+| **`c` stands on its own** | A `+`, a width, zero padding, `,` or `.N` beside `c` |
 | `c` is written only on a `U8`; pass a multi-byte character as text (`U8[]`) | `\{n:c\}` on an `I32`: `format spec: type 'I32' does not take 'c'` |
+| **`+` is written only on a signed integer or floating point** | `\{u:+\}` on a `U32`: `format spec: type 'U32' does not take '+'` |
+
+**An unsigned value takes no `+`**: it is never negative, so the `+` would stand on every value. A difference computed in an unsigned type wraps below zero, and `+4294967295` would hide that. Use a signed type, or write the `+` in the text.
+
+**Under `+`, the sign is the one the value writes without it, and only a non-negative value gains a `+`.** Zero is `+0` and `+0.0`. A floating-point value's sign bit decides: `-0.0` stays `-0.0`, and so does `-0.04` at `.1`. Infinity is `+inf`. **A NaN takes no sign**: it is neither above nor below zero, and `nan` is written without one already ([3.6.1](#361-the-default-notation-for-primitives)).
 
 **In hexadecimal too the width is a minimum** (as in C's `%x`): `\{v:2x\}` on `0xDEADBEEF` writes eight digits.
 
@@ -663,12 +670,13 @@ Note: **For a `0x`, or a digit count fixed regardless of the type, use `strfmt.h
 
 **A file writing a specifier imports `std/strfmt`**, since a specifier desugars to a method `std/strfmt` adds to the number types ("An extension method requires the import" in [9.3](#93-adding-a-method-to-another-files-type)). Without the import, the error names the item as written: `format spec: writing 'x' / 'X' calls 'fmt_hex' in 'std/strfmt'. This file does not import 'std/strfmt'`. Its note gives the `import` line to add. A plain `\{x\}` calls `put` in `std/lang` and needs no import.
 
-The expansion runs before types are fixed, so an interpolation with a specifier becomes **a method call that does not look at the type**. Ordinary method resolution then picks the implementation, in four ways by what was written:
+The expansion runs before types are fixed, so an interpolation with a specifier becomes **a method call that does not look at the type**. Ordinary method resolution then picks the implementation, in five ways by what was written:
 
 | What was written | Expands to | Implementing types |
 |---|---|---|
 | Width / `0` / `,` only | `value.fmt_spec(width, zero, comma)` | Integers, floating point |
-| Contains `.N` | `value.fmt_prec(width, zero, comma, precision)` | Floating point only |
+| Contains `+`, and no `.N` | `value.fmt_plus(width, zero, comma)` | Signed integers, floating point |
+| Contains `.N` | `value.fmt_prec(width, zero, comma, precision, plus)` | Floating point only |
 | Contains `x` / `X` | `value.fmt_hex(width, zero, upper)` | Integers only |
 | `c` | `value.fmt_char()` | `U8` only |
 
@@ -1933,7 +1941,7 @@ fn process_item<|T: Drawable + Serializable|>(item: T)
   * a generic type's arguments, or those of the generic trait the argument conforms to (as a closure conforms to `Callable1<|T, U|>`);
   * a function type's parameters and result.
 
-  A type parameter takes the type found where it stands bare, its immutability included. For example, an immutable `v` passed as `v@` to `a: T$@` makes `T` immutable, so the instance cannot write through `a`. A read-only mark the parameter writes itself is the parameter's, not the type parameter's: an `I32[]` passed to `xs: T[]`, or an immutable `v@` to `p: T@`, makes `T` the plain `I32`. The first argument to reach a type parameter decides it, and a later one can only add the immutability.
+  A type parameter takes the type found where it stands bare, its immutability included. For example, an immutable `v` passed as `v@` to `a: T$@` makes `T` immutable, so the instance cannot write through `a`. A read-only mark the parameter writes itself is the parameter's, not the type parameter's: an `I32[]` passed to `xs: T[]`, or an immutable `v@` to `p: T@`, makes `T` the plain `I32`. An `impl`'s own type parameter is bound the same way from its target: inside `impl<|T|> T[]`, an `I32[]` makes `T` the plain `I32`. The first argument to reach a type parameter decides it, and a later one can only add the immutability.
 
   A `const` parameter takes the value found where it stands as an array's length or as a generic's value argument. `sum(s)` with `s: I32[3]` for `fn sum<|const N: Sz|>(v: I32[N])` makes `N` 3, and `cap(b@)` with `b: Buf<|8|>` for `fn cap<|const N: Sz|>(b: Buf<|N|>@)` makes it 8. This holds inside a nested array (`I32[C][R]`, `Buf<|N|>[K]`) or another generic's type argument (`Hold<|I32[N]|>@`) alike. Two arguments fixing it to different values are a compile error naming both.
 
@@ -2435,14 +2443,14 @@ Caution: **No row of this table stops a program at run time.** Keeping each view
 
 | The view | What ends it | Why |
 | :-- | :-- | :-- |
-| `List.slice`, `List.sub`, `List.sub_from`, or `xs[i]@` of a `List<\|T\|>` | `push`, `push_all` or `insert` that grows the list | The elements move to a new block, and the old block is freed |
+| `List.slice`, `List.view`, `List.sub`, `List.sub_from`, or `xs[i]@` of a `List<\|T\|>` | `push`, `push_all` or `insert` that grows the list | The elements move to a new block, and the old block is freed |
 | The same | `insert` or `remove_at` | The elements after the index shift, so the view shows other elements |
 | The same | `pop`, `clear`, `truncate` or `remove_at` | The element is released, while the view still covers its slot |
 | The same | `List.free` | The block is freed |
 | An entry of a `Map<\|K, V\|>`, such as each `e` that `for e in m.items()` gives | Any `set` (`m[k] = v`) | A set can rebuild the table first, and that moves every pair |
 | The same | Removing its key (`m.remove(k)`), or freeing the map (`m.free()`) | The pair is released |
 | `Str.slice` | A write (`s`, `c`, `escape_and_append`, interpolation into it) that grows the builder, or `reserve` | The bytes move to a new block |
-| The same | `drop_prefix` or `clear` | The bytes move to the start, or the next write overwrites them |
+| The same | `drop_prefix`, `clear` or `truncate` | The bytes move to the start, or the next write overwrites them |
 | The same | `Str.free` | The block is freed |
 | Memory an `Arena` gave out (`alloc`, `create`, `dup_str`, `arena.text()…take()`) | `Arena.restore` to a mark saved before it, or `Arena.reset` | The arena gives the memory out again, so the view reads another value's bytes |
 | The same | `Arena.free` | The chunks are freed |
@@ -2703,7 +2711,13 @@ fn main()
 
 * Where a type's immutability rides on a type argument (`struct Slice<|$T|>`), the target's `$` decides the instantiation ("The mutable mark (`$`) on a type argument" in [3.3](#33-structs-struct)).
 * Write `$` on the target for a method that **writes** to the elements (`impl U8$[]`). An unmarked target (`impl U8[]`) attaches to the immutable version, which a mutable slice reaches by the implicit conversion of [6.4](#64-type-conversion--and-implicit-casts).
-* **Two `impl`s placing the same method name are a compile error** (`method 'm' is already defined for this type`).
+* **Two `impl`s placing the same method name are a compile error** (`method 'm' is already defined for this type`), with one exception below.
+* **A specific method may stand beside a generic one of the same name, and wins for its instance.** A *specific* `impl` has no type parameters of its own, so it names one instantiation (`impl U8[]`, `impl Box<|I32|>`). A *generic* `impl` has some (`impl<|T|> T[]`, `impl<|K|> Map<|K, I32|>`).
+  * One specific and one generic `impl` may each define the name. Two generic ones, or two specific ones (even for two instantiations), are still the compile error above.
+  * Both must take their own type arguments alike: declaring them on one side only is a compile error.
+  * **Which one runs is decided per instance, when it is made.** The instance the specific `impl` attaches to (by the rules above, a writable `U8$[]` reaching `impl U8[]` included) takes the specific method. Every other instance takes the generic one.
+  * **So the choice is the same wherever the call is written.** A direct call, a trait value's method table and a call in generic code once its `T` is known all reach one method. For example, a `Map<|U8[], V|>` compares its keys with `U8[]`'s own `equals`.
+  * Caution: **The two must mean the same thing.** The compiler does not check that the specific method gives the generic one's answer; it only picks it. Write the specific one for speed or for a type the generic body cannot take, never for another meaning.
 
 Caution: The blanket impl and type arguments on a non-generic type are refused where the `impl` is defined. **If they could be written, the `impl` block would be silently discarded**, and only a far-away use would report the method missing.
 

@@ -104,7 +104,7 @@ fn xlsx_of(sheet: U8[], strings: U8[], styles: U8[], arena: Arena$@, name: U8[] 
     rels: =
         "<Relationships><Relationship Id=\"rId1\" Type=\"x/officeDocument\" \
             Target=\"xl/workbook.xml\"/></Relationships>"
-    book: = arena.text().s("<workbook><sheets><sheet name=\"").s(name)
+    book: = arena.text().s("<workbook xmlns:r=\"x/r\"><sheets><sheet name=\"").s(name)
         .s("\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>").take()
     book_rels: = arena.text()
         .s("<Relationships><Relationship Id=\"rId1\" Type=\"x/worksheet\" Target=\"sheet.xml\"/>")

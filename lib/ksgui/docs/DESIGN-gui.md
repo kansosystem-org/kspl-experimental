@@ -329,7 +329,7 @@ Caution: **A tint must not carry a meaning alone.** Some people cannot tell red 
 
 **The divider is a `separator` that says its share**, as the accessible pattern for a window splitter sets. Its label is the splitter's, which the page does not show.
 
-**What it gives up**: two panes only, and no pane that folds away. Three panes are a splitter inside a pane. No function is called when the divider moves, since no program here needs one.
+**What it gives up**: two panes only. Three panes are a splitter inside a pane. A pane folds away by `set_shown` ("A part that hides takes no room" below). No function is called when the divider moves, since no program here needs one.
 
 ## Menus are lists of commands
 
@@ -467,7 +467,7 @@ Caution: **A tint must not carry a meaning alone.** Some people cannot tell red 
 **`set_size` and `remember_bounds` give the window a size and a place, which the browser takes as it starts, and the pages set again.** kssrv holds the page's script, the file and the system's folder for state; the reasons are "A window opens where it was left" in [`lib/kssrv/docs/DESIGN-local.md`](../../kssrv/docs/DESIGN-local.md).
 
 * **The file is the program's.** The program decides where its settings live; kssrv's `state_dir` names the system's usual folder.
-* **The page reports the place as an event on its stream**, which `remember_bounds` writes to the file.
+* **The page reports the place as an event on its stream**: as it loads, and each time the window settles. `remember_bounds` writes it to the file, and `Window.size` reads its size.
 
 **The page reports with HTTP requests, and the program answers with one stream that never ends.** Both are in `std/http`. The page reads the stream with `fetch`.
 
@@ -517,6 +517,33 @@ Caution: **A tint must not carry a meaning alone.** Some people cannot tell red 
 
 **The page puts a program's text into the page as text only.** A label, a table's cell or a log's line can hold a device's answer, which the program does not control. A folder's names in a file dialog are text of that kind too.
 
+## A part that hides takes no room
+
+**`set_shown(false, fit)` hides any part, which then takes no room; `set_shown(true, fit)` shows it again.** A tab that does not show is another thing: it keeps its room ("Tabs keep every tab's parts in the window" above).
+
+| Decision | Why |
+| :-- | :-- |
+| The page hides the part with `display: none` | A part that only went out of sight would leave a hole. A log folded away is to give its room to the rest |
+| A hidden part keeps its values, and takes every call | As on a tab that does not show: the program's state does not depend on what the person sees |
+| A hidden pane of a splitter takes the divider with it, and the share stays | A divider with nothing beyond it moves nothing. Shown again, the pane comes back where the person left it |
+| The focus inside moves on to the next control | A key would else go to a part the person cannot see |
+| The window drops an event for a hidden part | A press that left the page as the part hid must not act unseen |
+| Each call says what the window does: `.window_stays` or `.window_follows` | A window that changes its size on its own surprises the person, so it is never the default. A default value would need a literal, and an enum's value is none |
+| The page measures the part's room, as it hides | The program does not know the room the page gave the part. A number from the program would be stale once the person resized anything |
+| The page grows the window by the room it took away | Measured again, a part that stretches would find no room in a window that has not grown |
+| A part already as asked sends nothing | A second hide would shrink the window a second time |
+| A tab's box stops the program | Its title would stay over an empty box. Hide the tabs, or the parts on the tab |
+
+**The two methods are written once, in a trait with default bodies** (`Handle` in `lib/ksgui/handle.kspl`). Each kind of part only says where its handle points, and gets both methods. A program calls them with no import of that file.
+
+**Other methods that several kinds share are written the same way**: `set_enabled` (`Control`), `set_text` (`Texted`) and `context_menu` (`Menu_owner` in `lib/ksgui/menu.kspl`). A kind conforms with an empty block, and the body reaches the part through `Handle`. So a fix to one of them reaches every kind.
+
+**`stretch`, `span`, `named` and each `on_change` stay written per kind.** The first three return the handle's own type for a chain, which a default body cannot. Each `on_change` takes a type parameter, which a trait's method cannot.
+
+**`Window.resize` and `Window.size` serve a program that sets the size while the window shows.** The page takes the size in its next frame, and reports the size it got. A desktop may refuse or change a size; Wayland can. So `size` is what the page reported last, never what was asked.
+
+**What it gives up**: in a grid, a hidden part moves the cells after it into its place. A tab cannot change the browser's size, so there `.window_follows` acts as `.window_stays`. **Shown again, the window goes back to the size it had, not up by the room.** Grown by the room, a shrink the system cut short, or a point lost to rounding, stayed behind. The window then grew lower with each fold. A change the person made meanwhile is kept.
+
 ## What is left out
 
 Each row is absent by decision. ksgui has no plan left; a row comes back as a plan once a program needs it.
@@ -525,14 +552,13 @@ Each row is absent by decision. ksgui has no plan left; a row comes back as a pl
 | :-- | :-- | :-- |
 | A second window | Tabs in the one window | One page shows one window ("The newest page shows the window") |
 | A menu inside a menu, and a key written beside an item | A line between sets of items | A tool of a few screens has few commands |
-| A tab that closes, and a pane that folds away | `Tabs.choose` and `Split.set_share` | No screen of the first program needs them |
+| A tab that closes | `Tabs.choose` | No screen of the first program needs it |
 | A dialog with a field, and the system's file dialog | A line edit in the window; the window's own file dialog | "The file dialog is drawn by the page" above |
 | Reading the clipboard | The person pastes into a line edit | "The page writes the clipboard" above |
 | A press on an image, and a cell the person writes in | Buttons beside the image; a line edit beside the table | Each needs a keyboard form first |
 | A background colour, and a colour for one line of a log | A tint on the text; a word at the line's start | "A tint, not a colour" above |
 | A handler for Enter in a line edit | `on_change`, which Enter calls at once | One event per field covers a form |
 | A field with no label shown | Give it a label | A hidden label needs its own rule for what a screen reader says |
-| Showing and hiding a part | `set_enabled(false)` | No screen of the first program needs it |
 | The page's own notices in another language | They are English | Three notices only. The file dialog's words are the program's (`Dialog.set_words`) |
 
 ## A long press holds a button

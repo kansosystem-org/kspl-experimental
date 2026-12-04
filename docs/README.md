@@ -8,6 +8,7 @@
 | [`TUTORIAL-kspl-for-c-programmers.md`](TUTORIAL-kspl-for-c-programmers.md) | The language by what C already does: each step shows the C, then the KSPL, then what differs. | Whoever knows C well and is learning to write KSPL |
 | [`SPEC-programming-language.md`](SPEC-programming-language.md) | The language specification: syntax, type system, semantics. | Whoever writes KSPL |
 | [`HOWTO-set-up-a-project.md`](HOWTO-set-up-a-project.md) | Running programs, other folders, executables, several files, VS Code, and opening a `.ksmd` document on a double-click. | Whoever writes KSPL and has `ksplc`; the last section needs a clone that builds |
+| [`HOWTO-port-a-python-tool.md`](HOWTO-port-a-python-tool.md) | The KSPL form of each Python habit a small tool uses: strings, lists, dictionaries, files, processes, regular expressions and JSON. | Whoever knows Python and turns a Python tool into KSPL |
 | [`SPEC-local-server.md`](SPEC-local-server.md) | The protocol a page opened in a browser uses to ask the local machine for files. | Whoever writes such a page or client, in any language |
 | [`SECURITY.md`](SECURITY.md) | Where to report a vulnerability, and what counts as one. | Whoever finds input that causes unauthorized execution or writing |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Where to start changing Kanso: the first commands, your git identity, how a change gets in, AI-written work. | Whoever is about to change Kanso for the first time |

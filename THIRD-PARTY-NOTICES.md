@@ -186,42 +186,6 @@ authorization of the copyright holder.
 | `lib/ksai/tests/qwen_data/template35_cases.json` | conversations, each with the text the template renders for it |
 | `lib/ksai/examples/chat_server/template35.kspl` | the template's fixed text, and the order of its branches |
 
-## puff, in zlib's `contrib/` (zlib License)
-
-* Origin: `https://github.com/madler/zlib`, the files `contrib/puff/puff.c` and `contrib/puff/puff.h`, version 2.3
-* Copyright holder: Mark Adler
-* License: the zlib License (puff's notice in full is below)
-
-**No source is copied.** The DEFLATE decoder is written anew in KSPL from RFC 1951. It holds a canonical Huffman code as puff does: the count of each code length, and the symbols in code order. It reads the code one bit at a time, as puff does too. The notice is here for the reason the pico-sdk section gives.
-
-| File | What it originates from |
-| :-- | :-- |
-| `ksagent/office/inflate.kspl` | how puff's `construct` and `decode` hold and read a canonical Huffman code |
-
-```text
-puff.h
-  Copyright (C) 2002-2013 Mark Adler, all rights reserved
-  version 2.3, 21 Jan 2013
-
-  This software is provided 'as-is', without any express or implied
-  warranty.  In no event will the author be held liable for any damages
-  arising from the use of this software.
-
-  Permission is granted to anyone to use this software for any purpose,
-  including commercial applications, and to alter it and redistribute it
-  freely, subject to the following restrictions:
-
-  1. The origin of this software must not be misrepresented; you must not
-     claim that you wrote the original software. If you use this software
-     in a product, an acknowledgment in the product documentation would be
-     appreciated but is not required.
-  2. Altered source versions must be plainly marked as such, and must not be
-     misrepresented as being the original software.
-  3. This notice may not be removed or altered from any source distribution.
-
-  Mark Adler    madler@alumni.caltech.edu
-```
-
 ## python-docx and openpyxl (MIT)
 
 * Origin: the `python-docx` package 1.2.0 and the `openpyxl` package 3.1.5, from PyPI
@@ -390,6 +354,7 @@ PERFORMANCE OF THIS SOFTWARE.
 | Llama | `lib/ksai/examples/llama_engine/` | Meta's weights. The bundled `mini_llama.safetensors` is made here, with a vocabulary of 12 and two layers; only the shape is borrowed |
 | NumPy / gguf / llama-cpp-python | `lib/ksai/tools/*.py` | The packages themselves. The tools assume you install them on your own machine |
 | OpenSSL | `lib/kstls/tls.kspl`, `lib/kstls/tls_server.kspl` | The library itself. Only the caller's declarations are present |
+| zlib | `lib/ksimage/png.kspl`, `lib/kszip/zip.kspl`, `lib/kszip/tests/make_zip.kspl` | The library itself. Only the caller's declarations are present |
 
 ## Binary files
 
@@ -400,7 +365,6 @@ PERFORMANCE OF THIS SOFTWARE.
 | `.vscode/extensions/kspl/kspl-file.ico` | Made here: the `.kspl` file icon, rendered at 16 to 256 pixels from [`.vscode/extensions/kspl/kspl-file.svg`](.vscode/extensions/kspl/kspl-file.svg), which reuses the brush strokes of [`docs/kspl-icon.svg`](docs/kspl-icon.svg) | This repository's |
 | `.vscode/extensions/kspl/icon.png` | Made here: the VS Code extension's icon, rendered from [`docs/kspl-icon.svg`](docs/kspl-icon.svg). Its K was generated with OpenAI's image-generation tool and selected by Kanso System, then traced here into an outline that uses no font. The `.kspl` and `.ksmd` file icons reuse the same K | This repository's ([`LICENSE.md`](LICENSE.md)), to the extent copyright applies |
 | `ksmd/port/desktop/ksmd.ico` | Made here: the file icon of `.ksmd` documents, rendered at 16 to 256 pixels from [`ksmd/port/desktop/ksmd.svg`](ksmd/port/desktop/ksmd.svg). That drawing reuses the brush-written K of [`docs/kspl-icon.svg`](docs/kspl-icon.svg) | This repository's |
-| `ksagent/tests/office_data/deflate_cases.bin` | Made here: text and seeded random bytes, packed by Python's own `zlib` at each of its strategies, written by [`ksagent/tests/make_office_fixtures.py`](ksagent/tests/make_office_fixtures.py) | This repository's |
 | `ksagent/tests/office_data/leave.xlsx` | Made here: a workbook written by openpyxl, with shared strings, a formula's cached value and furigana added by [`ksagent/tests/make_office_fixtures.py`](ksagent/tests/make_office_fixtures.py). Its theme part is the one openpyxl writes into every workbook | This repository's; the theme is openpyxl's (MIT, "python-docx and openpyxl" above) |
 | `ksagent/tests/office_data/rules.docx` | Made here: a document written by python-docx, with list numbering, tracked changes, a text box and a footnote added by [`ksagent/tests/make_office_fixtures.py`](ksagent/tests/make_office_fixtures.py). Its styles, theme and settings come from python-docx's default template | This repository's; those parts are python-docx's (MIT, "python-docx and openpyxl" above) |
 | `lib/ksai/examples/llama_engine/mini_llama.safetensors` | Made here: tiny weights of Llama's shape (a vocabulary of 12, two layers), trained by this repository's own code | This repository's ([`LICENSE.md`](LICENSE.md)) |

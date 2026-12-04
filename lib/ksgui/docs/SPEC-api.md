@@ -70,6 +70,34 @@ Caution: **Nothing checks these four.** A state that ends early is read after it
 
 **A part of `tint`, `toggle`, `image`, `table`, `log`, `tabs`, `split`, `menu`, `dialog` or `clipboard` needs that file imported**, as `import "ksgui/table" { Table }`. `lib/ksgui/gui.kspl` holds the window, the boxes and the other controls.
 
+**The methods that several kinds share come from traits**, and a program names none of them. `ksplc doc` lists such a method under its trait, and the trait under each kind that conforms:
+
+| Trait | Its methods | The kinds |
+| :-- | :-- | :-- |
+| `Handle` of `ksgui/handle` | `set_shown`, `shown` | Every part in a box |
+| `Control` of `ksgui/handle` | `set_enabled` | `Button`, `Checkbox`, `Dropdown`, `Line_edit`, `Spin_box`, `Toggle` |
+| `Texted` of `ksgui/handle` | `set_text` | `Label`, `Button`, `Toggle` |
+| `Menu_owner` of `ksgui/menu` | `context_menu` | `Box`, `Image`, `Log`, `Table` |
+
+### A part that hides
+
+**`set_shown(on, fit)` shows a part, or hides it so that it takes no room.** Every handle of a part in a box has it, and `shown()`, with no import beyond the part's own. Both come from the trait `Handle` of `ksgui/handle`, which a program does not need to name.
+
+| `fit` | What the window does as the part hides, and as it shows again |
+| :-- | :-- |
+| `.window_stays` | It keeps its size. The parts around take the room, as their boxes lay them out |
+| `.window_follows` | It shrinks by the part's room as the part hides, and goes back to the size it had as the part shows. A change the person made meanwhile is kept. The room is its height, or its width in a row or a splitter whose panes stand side by side |
+
+* **A hidden part keeps its values and takes every call.** The person can neither see nor use it, nor the parts it holds. The window drops an event from the page that would use such a part.
+* **`fit` has no default.** A parameter's default must be a literal, and an enum's value is none. So each call says what the window does.
+* **A field hides with its label.**
+* **A hidden pane of a splitter hides the divider too**, and the other pane fills the splitter. Shown again, the pane takes its share back.
+* **The focus inside a part that hides moves on** to the next control in sight, or else to the one before.
+* **`shown()` is the part's own setting.** A part inside a hidden box says true.
+* **A part already as asked sends nothing**, so the window does not change its size twice.
+* **Only a window of the browser's own changes its size.** A tab keeps the browser's, and a desktop can refuse a size.
+* Caution: **In a grid, the cells after a hidden part move up into its place.** Hide a whole field, or every part of a grid's row together.
+
 ## Values and handlers
 
 | Control | The value the window keeps | Read | Set | `on_change` gets |
@@ -343,6 +371,13 @@ fn main(): Void!gui.Run_error
 * **The browser keeps the window on a screen.** A place left on a screen since unplugged lands on one that stands.
 * **A tab takes neither**: only a window of the browser's own changes its size.
 
+**`resize(width, height)` changes the size of a window that shows, and `size()` reads it.** Both need `ksgui/place` too.
+
+* **`resize` takes the whole window's size**, from 100 to 10,000 points, as `set_size` does. The page takes it in the next frame, and a page that opens later opens at it.
+* **`size()` is the size the page reported last**, as a `Size` of `width` and `height`. The page reports as it loads, and within a second of each change. So right after `resize`, it is still the size reported before.
+* **Before the first report, `size()` is the size asked last**, by `set_size`, `resize` or `remember_bounds`. It is none where nothing asked one.
+* **With `remember_bounds`, the size the window takes is written to the file**, as a person's own resizing is.
+
 ## The loop
 
 **`Window.run` shows the window and returns when the window has ended.** A window runs once: a second `run` returns at once.
@@ -402,7 +437,8 @@ Each of these is a mistake in the program's own text, so the program stops with 
 | `Clipboard.copy_image` | The image is another window's |
 | `Clipboard.copy_image_at` | The image is another window's, or the scale is below 1 or above 64 |
 | `Window.set_icon` | The bytes are neither a PNG's nor an SVG's |
-| `Window.set_size` | A side is below 100 or above 10,000 points |
+| `Window.set_size`, `Window.resize` | A side is below 100 or above 10,000 points |
+| `set_shown` | The part is a tab's box |
 | `timer` | The interval is below 1 ms |
 | `post`, from the window's thread | The queue is full |
 
@@ -415,7 +451,7 @@ Each of these is a mistake in the program's own text, so the program stops with 
 | `click(name)`, `type(name, text)`, `check(name, on)`, `choose(name, item)`, `set_number(name, value)` | What a person does to the part of that name. `type` replaces the field's text. `click` on a toggle button presses it in or out |
 | `press_for(name, ms)` | Presses a button that holds for `ms` milliseconds, then lets it go. `click` on such a button is a press of 0 ms |
 | `press_cell(table, row, column)`, `choose_cell(table, row, column, item)`, `select_row(table, row)` | What a person does to a table: a press on a cell's button, a choice in its drop-down, a row chosen |
-| `text(name)`, `checked(name)`, `number(name)`, `enabled(name)`, `has(name)`, `title()` | What the page shows. `text` gives a line edit's content, and a drop-down's chosen item |
+| `text(name)`, `checked(name)`, `number(name)`, `enabled(name)`, `shown(name)`, `has(name)`, `title()` | What the page shows. `text` gives a line edit's content, and a drop-down's chosen item. `shown` is false for a part the program hid |
 | `pressed(name)`, `held(name)`, `tint(name)`, `strong(name)` | Whether a toggle button is pressed in; whether a button is held; the tint of a label's text; whether a label is bold |
 | `icon()`, `icon_type()` | The bytes of the window's icon, and its media type; empty for the browser's own |
 | `window_asked()`, `move_window(at)` | Where the window asked the page to open, a width of 0 for none. What a person does by moving or resizing the window |
@@ -442,6 +478,6 @@ Each of these is a mistake in the program's own text, so the program stops with 
 * **This page asks for a log's next piece by itself**, as the real page does. So `lines` holds every line the window sent.
 * **`run` is not called in such a test.** The page drives the window's turns itself.
 * **This page has no focus.** A text the program sets shows at once, where a browser's page waits until the person leaves the field.
-* **This page refuses what a person could not do.** It stops a test that uses a part on a tab that does not show, or any part while a dialog stands.
+* **This page refuses what a person could not do.** It stops a test that uses a part on a tab that does not show, or any part while a dialog stands. It also stops one that uses a hidden part, or a part in a hidden box.
 * **`choose_file` takes a name as the dialog's name field does.** A folder's name shows that folder, `..` the folder above, and a path from the root is taken as it is.
 * **This page takes each copy, until `refuse_copies` makes it refuse as a browser can.**

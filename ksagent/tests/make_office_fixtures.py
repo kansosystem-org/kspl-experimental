@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the Office files and DEFLATE cases that ksagent's tests read (`ksagent/tests/office_test.kspl`).
+"""Writes the Office files that ksagent's tests read (`ksagent/tests/office_test.kspl`).
 
 The Word file comes from python-docx and the Excel file from openpyxl, so both look like what other
 programs write. Neither library writes everything a company's file holds, so this script adds the
@@ -9,121 +9,26 @@ rest to the XML by hand, each piece named where it is added:
 * Excel: shared strings (openpyxl writes every string inline), the cached value of a formula,
   and furigana on a shared string.
 
-The DEFLATE cases come from Python's own `zlib`, at every strategy it offers, so ksagent's decoder
-is checked against zlib byte for byte. The files are committed, so the tests need no Python. Run
-this again only when a case changes:
+The files are committed, so the tests need no Python. Run this again only when a file changes:
 
   python3 -m venv .venv && . .venv/bin/activate && pip install python-docx openpyxl
   python3 ksagent/tests/make_office_fixtures.py --out-dir ksagent/tests/office_data
 
-Run with no argument, it self-tests the parts that need the standard library alone: the DEFLATE
-cases' file layout and the rewriting of a zip.
-
-The DEFLATE file is `deflate_cases.bin`: the 4 bytes `KSDF` and a little-endian U32 count. Each
-case follows as a U32 name length, a U32 plain length and a U32 packed length, then the name, the
-SHA-256 of the plain bytes (32 bytes) and the packed bytes. The packed bytes are raw DEFLATE, with
-no zlib header. The plain bytes are left out to keep the file small; their digest names them.
+Run with no argument, it self-tests the part that needs the standard library alone: the rewriting
+of a zip.
 """
 import argparse
-import hashlib
 import html
 import io
 import os
-import random
 import re
-import struct
 import sys
 import zipfile
-import zlib
 from xml.sax import saxutils
 
 FIXED_TIME = (2026, 4, 1, 9, 0, 0)  # every zip entry's time, so a run writes the same bytes
-SEED = 20261028
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-
-
-# ---------------------------------------------------------------------------------------------
-# DEFLATE cases
-# ---------------------------------------------------------------------------------------------
-
-def deflate_raw(data, level=6, strategy=zlib.Z_DEFAULT_STRATEGY, mem_level=8):
-    """Raw DEFLATE, with no zlib header or trailer."""
-    c = zlib.compressobj(level, zlib.DEFLATED, -15, mem_level, strategy)
-    return c.compress(data) + c.flush()
-
-
-def far_matches(rng):
-    """Random bytes, then a copy from each range of far distance codes (26 to 29).
-
-    The random bytes hold no shorter match, so zlib can use only the distance each copy names. The
-    largest is 30,000: zlib matches no farther than 32,768 less 262.
-    """
-    window = bytes(rng.getrandbits(8) for _ in range(30000))
-    out = bytearray(window)
-    for distance in (10000, 14000, 20000, 30000):  # codes 26, 27, 28 and 29
-        start = len(out) - distance
-        out += out[start:start + 1000]
-    return bytes(out)
-
-
-def deflate_cases():
-    """The cases: each block type, long matches, far distances, and the empty input."""
-    rng = random.Random(SEED)
-    text = ("第3条 年次有給休暇は、入社6か月後に10日を付与する。"
-            "Overtime work requires prior approval. ").encode("utf-8")
-    noise = bytes(rng.getrandbits(8) for _ in range(4000))
-    far = far_matches(rng)
-    mixed = b"".join(text[: rng.randint(1, len(text))] + bytes([rng.getrandbits(8)])
-                     for _ in range(250))
-    runs = b"".join(text[: rng.randint(1, len(text))] + bytes([rng.getrandbits(8)])
-                    * rng.randint(3, 40) for _ in range(250))
-    return [
-        ("empty", b"", deflate_raw(b"")),
-        ("empty_stored", b"", deflate_raw(b"", level=0)),
-        ("short_fixed", b"hello, hello, hello", deflate_raw(b"hello, hello, hello",
-                                                            strategy=zlib.Z_FIXED)),
-        ("text_fixed", text * 40, deflate_raw(text * 40, strategy=zlib.Z_FIXED)),
-        ("text_dynamic", text * 200, deflate_raw(text * 200, level=9)),
-        ("noise", noise, deflate_raw(noise)),
-        # A small memory level gives a small block, so the input still fills two stored blocks.
-        ("stored_blocks", text * 100, deflate_raw(text * 100, level=0, mem_level=1)),
-        ("long_run", b"a" * 100000, deflate_raw(b"a" * 100000, level=9)),
-        ("far_distance", far, deflate_raw(far, level=9)),
-        ("huffman_only", mixed, deflate_raw(mixed, strategy=zlib.Z_HUFFMAN_ONLY)),
-        ("rle", runs, deflate_raw(runs, strategy=zlib.Z_RLE)),
-        ("mixed_small_window", mixed, deflate_raw(mixed, level=1, mem_level=1)),
-        ("one_byte", b"\x00", deflate_raw(b"\x00")),
-    ]
-
-
-def pack_cases(cases):
-    """The cases in the layout the module docstring gives."""
-    out = [b"KSDF", struct.pack("<I", len(cases))]
-    for name, plain, packed in cases:
-        raw_name = name.encode("ascii")
-        out.append(struct.pack("<III", len(raw_name), len(plain), len(packed)))
-        out += [raw_name, hashlib.sha256(plain).digest(), packed]
-    return b"".join(out)
-
-
-def unpack_cases(blob):
-    """The reverse of `pack_cases`, for the self-test."""
-    assert blob[:4] == b"KSDF"
-    (count,) = struct.unpack_from("<I", blob, 4)
-    at, cases = 8, []
-    for _ in range(count):
-        n, p, k = struct.unpack_from("<III", blob, at)
-        at += 12
-        name = blob[at:at + n].decode("ascii")
-        at += n
-        digest = blob[at:at + 32]
-        at += 32
-        packed = blob[at:at + k]
-        at += k
-        cases.append((name, p, digest, packed))
-    assert at == len(blob)
-    return cases
 
 
 # ---------------------------------------------------------------------------------------------
@@ -409,8 +314,7 @@ def finish_xlsx(blob):
 def write_all(out_dir):
     """Writes every fixture into `out_dir`."""
     os.makedirs(out_dir, exist_ok=True)
-    files = {"rules.docx": finish_docx(make_docx()), "leave.xlsx": finish_xlsx(make_xlsx()),
-             "deflate_cases.bin": pack_cases(deflate_cases())}
+    files = {"rules.docx": finish_docx(make_docx()), "leave.xlsx": finish_xlsx(make_xlsx())}
     for name, blob in files.items():
         with open(os.path.join(out_dir, name), "wb") as f:
             f.write(blob)
@@ -418,11 +322,7 @@ def write_all(out_dir):
 
 
 def self_test():
-    """Checks the case layout and the zip rewriting, with the standard library alone."""
-    cases = deflate_cases()
-    for name, size, digest, packed in unpack_cases(pack_cases(cases)):
-        plain = zlib.decompress(packed, -15)
-        assert len(plain) == size and hashlib.sha256(plain).digest() == digest, name
+    """Checks the zip rewriting, with the standard library alone."""
     blob = io.BytesIO()
     with zipfile.ZipFile(blob, "w") as z:
         z.writestr("a.xml", "<a>OLD</a>")
@@ -431,7 +331,7 @@ def self_test():
     z = zipfile.ZipFile(io.BytesIO(again))
     assert z.read("a.xml") == b"<a>NEW</a>" and z.read("b.bin") == b"\x01"
     assert z.getinfo("a.xml").date_time == FIXED_TIME
-    print(f"[self-test] {len(cases)} DEFLATE cases unpack as packed, and a zip is rewritten.")
+    print("[self-test] a zip is rewritten.")
 
 
 def main():

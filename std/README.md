@@ -46,7 +46,7 @@ Caution: **Do not add line counts to this table**: every edit changes them, and 
 | `buf` `refcount` `base64` `rand`, `ds` (`List` / `Map`), `net` | 4 |
 | `strfmt` `strnum` `sha256` | 5 (6 on a freestanding build, through `chars`) |
 | `url` `channel`, `seq` `reactor` | 5 |
-| `regex_node` | 6 |
+| `regex_node`, `difflib` | 6 |
 | `str` `regex` | 8 |
 | `io` | 9 |
 | `sys` `json` `fs` `subproc` `http` `http_body` `jsonrpc` `argparse` `verdict` `fuzz`, which use those above | 9+ |

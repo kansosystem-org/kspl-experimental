@@ -364,18 +364,17 @@ export function tables({ page, media, js, settle, press, type, select, click, me
     },
 
     // A table's filter is kept in the file, as Excel keeps it, so the document opens as it was left.
-    // The line above the table says how many rows show; the column's Clear filter takes it away.
+    // The column's Clear filter takes it away.
     async keptFilter() {
       const table = (attrs) => `${H}:::table name="t"${attrs}\n| "a" | "n" |\n| "pear" | 3 |\n| "fig" | 1 |\n| "Apple" | 2 |\n:::\n`;
       const shown = () => rowsShown(js);
-      const note = () => js("(document.querySelector('#doc .filter-note') || {}).textContent || ''");
       await load(table(""));
       await click('#doc td[data-r="1"][data-c="0"]');
       await menu("filter-value");
       await saves("Show only rows with this value saves the filter in the file", table(' filter="in:fig,"'));
       await load(table(' filter="in:fig,"'));
       check(await shown() === "010", "a document opened again shows only those rows", await shown());
-      check((await note()).startsWith("Showing 1 of 3 rows"), "and the line above the table says so", await note());
+      check(await js("!document.querySelector('#doc .filter-note')"), "and no line above the table counts the rows");
       await click('#doc th.name[data-c="1"] .filter-arrow');
       await click(".filter-panel summary");
       await js(`(() => { document.querySelector(".filter-panel select").value = "above";
@@ -396,7 +395,7 @@ export function tables({ page, media, js, settle, press, type, select, click, me
       await click('#doc th.name[data-c="0"] .filter-arrow');
       await click(".filter-panel .filter-clear-column");
       await saves("the column's Clear filter takes the filter out of the file", table(""));
-      check(await shown() === "111" && await note() === "", "and every row shows again, with no line above");
+      check(await shown() === "111", "and every row shows again");
       await menu("undo");
       await menu("read-only");
       await click('#doc th.name[data-c="0"] .filter-arrow');
