@@ -18,7 +18,8 @@ RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
 #   BLAS=1: libopenblas-dev · test-ksos-qemu: qemu-system-arm · bare metal: gcc-arm-none-eabi
 #   kstls's own test (test-extract), and kssrv's tests and ksagent, which link OpenSSL for HTTPS
 #   (make serve-folder, make ksagent, test-ksagent-chat): libssl-dev
-#   ksimage's own test (test-extract), which links zlib for PNG's compression: zlib1g-dev
+#   ksimage's and kszip's own tests (test-extract), and ksagent, which link zlib for deflate
+#   (make ksagent, test-ksagent-chat): zlib1g-dev
 #   test-ksmd-browser: nodejs
 #   test-pytools: python3-numpy (without it, the Linux round fails)
 #   test-ksmd-desktop: desktop-file-utils, shared-mime-info, libglib2.0-bin (gio)

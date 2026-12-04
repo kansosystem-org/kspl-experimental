@@ -814,7 +814,7 @@ priv fn write_response_head(out: Str$@, status: I32, head: Headers, length: Sz):
     start: = out.len
     write_status_line(out, status)! // refuses before it writes
     write_framed_head(out, head, length, names_length) catch e
-        out.len = start
+        out.truncate(start)
         throw e
 
 priv fn write_status_line(out: Str$@, status: I32): Void!Http_error //<

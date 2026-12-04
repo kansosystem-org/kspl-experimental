@@ -441,11 +441,15 @@ Caution: **Register it at Pass 2a** (`impl_needs_early_collect`). At 2b, resolvi
 | :-- | :-- | :-- | :-- |
 | **An impl covering a type argument itself** (a blanket impl), detected with `is_own_param` | `impl<\|T: Trait\|> T: Other { ... }` | monomorphization makes a body per concrete type, so with a type argument as the target, where to make the body is undecided | the case `impl_blanket_over_type_param` in `tests/negative/trait.kspl` |
 | **A type argument written on a non-generic type** | | queued onto the templates' row, a misspelling would pass too, and the impl would attach nowhere | the case `impl_inst_not_generic` in `tests/negative/trait.kspl` |
-| **Two impls defining the same method name** | | the templates' table overwrites by name, so only the one collected later would survive | the case `impl_inst_duplicate_method` in `tests/negative/trait.kspl` |
+| **Two impls defining the same method name**, but for one specific impl beside one generic impl | | the templates' table overwrites by name, so only the one collected later would survive | the cases `impl_inst_duplicate_method` and `impl_two_specific_methods` in `tests/negative/trait.kspl` |
 
 **Blanket impls are not adopted.** They would cut only a small fraction of std/'s one-line impls (`checked_int`'s operators, `strnum`'s `Formattable`). The cost is reversing monomorphization's starting point: each new concrete type would have to find the constrained impls it satisfies. A body instantiated for every type is limited to the operations valid for every type. That complexity goes against subtraction (Principle 1), so **the duplication stays**.
 
 **A generic's impl covering a slice type (`T[]`) is accepted.** Desugaring turns `impl<|T|> T$[] { ... }` into `impl<|T|> Slice<|$T|>`, which is handled as a generic's impl for `List<|T|>` is (the regression test: `ksplc/tests/slice_test.kspl`).
+
+**An impl's own type parameter drops the read-only mark its target writes** (`impl_param_args` in `sema/decl/mono_target.kspl`), as `own_read_only` in `sema/body/generic_infer.kspl` does for a free function. So `impl<|T|> T[]` on an `I32[]` binds `T` to `I32`.
+
+**A specific impl's method may stand beside a generic impl's of the same name** ("A specific method beside a generic one" in [`../../docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md)). `place_beside_template` in `sema/decl/collect.kspl` keeps the generic one in `templates` and the specific one in `specific_methods`. `method_template_for` in `sema/decl/mono.kspl` picks between them for each instance, and the method table and `instantiate_fn` both ask it. So a call through the table, through the type and from generic code all reach one body. The regression test is `ksplc/tests/specific_method_test.kspl`.
 
 Caution: **Do not add a test rejecting it.** Monomorphization has one starting point, `instantiate_struct`, so there is nothing to reject. The reason is "A slice is a std struct, under generics' rules" in [`../../docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md).
 

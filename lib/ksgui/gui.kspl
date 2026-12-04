@@ -5,6 +5,8 @@
 //< A handler is a function and a pointer to the program's own state; the caller keeps that
 //< state alive as long as the window. The contract is `lib/ksgui/docs/SPEC-api.md`.
 //< What the window keeps of each part is `ksgui/part`.
+import "ksgui/handle" { Control, Handle, Texted, handle_with, hidden_within, name_at, set_text_of,
+    span_at, stretch_at }
 import "ksgui/hub" + { Hub, Msg }
 import "ksgui/part" + { Handler, Part }
 import "ksgui/serve"
@@ -61,7 +63,7 @@ pub struct Window //< one window: its parts, its timers, and the loop that runs 
     priv icon: Str //< the window's icon in base64; empty for the browser's own
     priv icon_type: U8[] //< its media type: `image/png` or `image/svg+xml`
     priv icon_dirty: Bool
-    place: part.Place //< its size and place at opening (`ksgui/place`)
+    place: part.Place //< its size and place: at opening, asked for, and reported (`ksgui/place`)
     priv ended: Bool
     priv refused: Sz //< how many events of a page were not taken
     priv posts_run: Sz //< how many posted calls have run
@@ -95,6 +97,14 @@ fn require_ui(win: Window@, call: U8[]) //< stops the program on a call from ano
         return
     $m: = Panic_msg()
     panic(m.s("ksgui: ").s(call).s(WRONG_THREAD).slice())
+
+fn require_ui_on(at: Ref, method: U8[]) //< `require_ui` for a handle's method
+    //< The message names the call by the handle's type, as `Button.set_enabled`.
+    if thread.current_id() == at.win.owner
+        return
+    $m: = Panic_msg()
+    panic(m.s("ksgui: ").s(at.win.parts[at.id - 1].kind.handle_name()).s(".").s(method)
+        .s(WRONG_THREAD).slice())
 
 fn stop(call: U8[], why: U8[]) //< stops the program on a call that can have no effect
     $m: = Panic_msg()
@@ -334,6 +344,9 @@ impl Window
         // A dialog that stands holds back what the person does to any other part.
         if r.modal != 0 && id != r.modal && change.is_persons()
             return false
+        // Nor can a person reach a hidden part: an event from one left the page before it hid.
+        if change.is_persons() && hidden_within(r, id)
+            return false
         p: = r.parts[id - 1]@
         if p.extra.state != null
             return p.extra.take(p.extra.state, change)
@@ -402,7 +415,7 @@ impl Window
     priv fn flush(r: Self$@) //< sends what changed to the page that shows the window
         //< **With no page, nothing is sent and nothing is lost**: the next page starts from the
         //< whole screen. Frames are numbered one by one, so a page can tell a missing one.
-        if r.page == 0 || !(r.whole || r.changed)
+        if r.page == 0 || !(r.whole || r.changed || r.place.resize)
             return
         r.sent += 1
         r.frame.clear()
@@ -414,8 +427,7 @@ impl Window
             wire.json_text(r.frame@, "title", r.title.slice())
         if r.icon_dirty || (r.whole && r.icon.len > 0)
             r.write_icon()
-        if r.whole
-            r.place.write(r.frame@)
+        r.place.write(r.frame@, r.whole)
         // **A part made since the last frame travels alone**, as a new part: the parts the page
         // has stay as they are, with the person's place in each.
         if r.whole
@@ -462,6 +474,7 @@ impl Window
                 p.extra.write(p.extra.state, r.frame@, whole)
             r.frame.c('}')
             p.dirty = 0U8
+            p.follows = false
 
     // ---- making and changing parts ----
 
@@ -505,66 +518,6 @@ impl Window: Manual_free //< it owns its parts, its queue and itself
         r.scratch.free()
         r.hub.free()
         mem.dealloc(Void$@::r)
-
-// ==========================================
-// What every part can do
-// ==========================================
-
-// **Every handle has the same three calls to place and name its part**: `stretch`, `span` and
-// `named`. Each returns the handle, so they follow the call that made the part.
-fn held_in(at: Ref, kind: Kind): Bool //< whether the box that holds the part is of `kind`
-    parent: = at.win.parts[at.id - 1].parent
-    return parent != 0 && at.win.parts[parent - 1].kind == kind
-
-fn stretch_at(at: Ref) //< lets a part take the free room along its holder
-    //< A grid's cell does not stretch: `Box.stretch_column` sets which column takes the free
-    //< width. The body already fills the window, a tab fills its tabs, and a splitter
-    //< sizes its two panes. So each of these stops the program here.
-    require_ui(at.win, "stretch")
-    parent: = at.win.parts[at.id - 1].parent
-    if parent == 0 ||
-        !(at.win.parts[parent - 1].kind.stacks() || held_in(at, .row))
-        stop("stretch",
-            "only a part of a column, a row, a group or a tab stretches; a grid gives a column the \
-                free width with Box.stretch_column")
-    at.win.parts[at.id - 1].stretch = true
-    at.win.reshaped(at.id)
-
-fn span_at(at: Ref, columns: Sz) //< lets a part take several columns of its grid
-    //< Outside a grid a span means nothing, so this stops the program there.
-    require_ui(at.win, "span")
-    if !held_in(at, .grid) || columns < 1 ||
-        columns > at.win.parts[at.win.parts[at.id - 1].parent - 1].columns
-        stop("span", "a span is 1 or more columns of the grid that holds the part")
-    at.win.parts[at.id - 1].span = columns
-    at.win.reshaped(at.id)
-
-fn name_at(at: Ref, name: U8[]) //< gives a part the name a test finds it by
-    require_ui(at.win, "named")
-    p: = at.win.parts[at.id - 1]@
-    p.name.clear()
-    p.name.s(name)
-    at.win.reshaped(at.id)
-
-fn enable(at: Ref, on: Bool, call: U8[]) //< switches a control on or off for the person
-    require_ui(at.win, call)
-    at.win.parts[at.id - 1].off = !on
-    at.win.touch(at.id, part.D_OFF)
-
-fn set_text_of(at: Ref, text: U8[], call: U8[]) //< changes the text a part shows
-    //< A text equal to the part's own sends nothing, so a selection in it on the page stays.
-    require_ui(at.win, call)
-    p: = at.win.parts[at.id - 1]@
-    if p.text.view().equals(text)
-        return
-    p.text.clear()
-    p.text.s(text)
-    at.win.touch(at.id, part.D_TEXT)
-
-fn handle_with(at: Ref, via: Void$@, call: Void$@, state: Void$@, name: U8[]) //<
-    //< sets a part's handler
-    require_ui(at.win, name)
-    at.win.parts[at.id - 1].on = Handler::{ .via = via, .call = call, .state = state }
 
 // ==========================================
 // A holder: a column, a row or a grid
@@ -668,6 +621,10 @@ impl Box
         p.number = low
         return Spin_box::{ .ref = made }
 
+impl Box: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): Ref //< the part the handle points at
+        return r.ref
+
 // ==========================================
 // The controls
 // ==========================================
@@ -694,14 +651,11 @@ impl Label
         name_at(r.ref, name)
         return r
 
-    pub fn set_text(r: Self, text: U8[]) //< changes the text
-        set_text_of(r.ref, text, "Label.set_text")
-
     pub fn set_number(r: Self, value: I64) //< shows a whole number as the text, in decimal
         //< As with `set_text`, an equal text sends nothing. A fraction or a text around the
         //< number goes through `Window.text`.
         require_ui(r.ref.win, "Label.set_number")
-        set_text_of(r.ref, r.ref.win.scratch.text().s("\{value\}").take(), "Label.set_number")
+        set_text_of(r.ref, r.ref.win.scratch.text().s("\{value\}").take(), "set_number")
 
     pub fn set_strong(r: Self, strong: Bool) //< makes the text bold, or plain again
         //< **For a heading beside its value**, such as `Ver.:` before `1.2`: give the heading a
@@ -715,6 +669,12 @@ impl Label
     pub fn text(r: Self): U8[] //< the text it shows, as a view that the next `set_text` ends
         require_ui(r.ref.win, "Label.text")
         return r.ref.win.parts[r.ref.id - 1].text.view()
+
+impl Label: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): Ref //< the part the handle points at
+        return r.ref
+
+impl Label: Texted {} //< it shows a text the program changes (`set_text`)
 
 pub struct Button //< a button the person presses
     ref: Ref
@@ -761,11 +721,13 @@ impl Button
         r.ref.win.parts[r.ref.id - 1].key = key
         return r
 
-    pub fn set_text(r: Self, text: U8[]) //< changes the text the button shows
-        set_text_of(r.ref, text, "Button.set_text")
+impl Button: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): Ref //< the part the handle points at
+        return r.ref
 
-    pub fn set_enabled(r: Self, on: Bool) //< lets the person press it, or not
-        enable(r.ref, on, "Button.set_enabled")
+impl Button: Texted {} //< it shows a text the program changes (`set_text`)
+
+impl Button: Control {} //< the person can be kept from using it (`set_enabled`)
 
 pub struct Checkbox //< a mark the person sets or clears
     priv ref: Ref
@@ -808,8 +770,11 @@ impl Checkbox
         r.ref.win.parts[r.ref.id - 1].checked = checked
         r.ref.win.touch(r.ref.id, part.D_VALUE)
 
-    pub fn set_enabled(r: Self, on: Bool) //< lets the person change it, or not
-        enable(r.ref, on, "Checkbox.set_enabled")
+impl Checkbox: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): Ref //< the part the handle points at
+        return r.ref
+
+impl Checkbox: Control {} //< the person can be kept from using it (`set_enabled`)
 
 pub struct Dropdown //< one item chosen from several
     priv ref: Ref
@@ -870,8 +835,11 @@ impl Dropdown
         p.index = 0
         r.ref.win.touch(r.ref.id, part.D_ITEMS | part.D_VALUE)
 
-    pub fn set_enabled(r: Self, on: Bool) //< lets the person choose, or not
-        enable(r.ref, on, "Dropdown.set_enabled")
+impl Dropdown: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): Ref //< the part the handle points at
+        return r.ref
+
+impl Dropdown: Control {} //< the person can be kept from using it (`set_enabled`)
 
 pub struct Line_edit //< one line of text the person writes
     //< **The page owns the text while the person writes in it.** It sends the text after a
@@ -924,8 +892,11 @@ impl Line_edit
         p.value.s(text)
         r.ref.win.touch(r.ref.id, part.D_VALUE)
 
-    pub fn set_enabled(r: Self, on: Bool) //< lets the person write in it, or not
-        enable(r.ref, on, "Line_edit.set_enabled")
+impl Line_edit: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): Ref //< the part the handle points at
+        return r.ref
+
+impl Line_edit: Control {} //< the person can be kept from using it (`set_enabled`)
 
 pub struct Spin_box //< a whole number the person sets, between two bounds
     //< The page owns the number while the person writes it, as a `Line_edit` owns its text.
@@ -973,8 +944,11 @@ impl Spin_box
         p.number = value
         r.ref.win.touch(r.ref.id, part.D_VALUE)
 
-    pub fn set_enabled(r: Self, on: Bool) //< lets the person change it, or not
-        enable(r.ref, on, "Spin_box.set_enabled")
+impl Spin_box: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): Ref //< the part the handle points at
+        return r.ref
+
+impl Spin_box: Control {} //< the person can be kept from using it (`set_enabled`)
 
 // ==========================================
 // A timer

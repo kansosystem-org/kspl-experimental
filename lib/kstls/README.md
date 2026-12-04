@@ -26,6 +26,8 @@ Run `ksplc doc lib/kstls/<file>` to list a file's published API.
 
 **The client trusts the system's CAs, or only those in `ca_file`.** `Tls_stream.connect` takes a PEM file of CAs for a server the system's CAs do not vouch for. An example is a server a person set up on their own network. Given, the file replaces the system's CAs.
 
+**The certificate's name can differ from the address connected to.** `Tls_stream.connect` checks the certificate against `host`, unless `server_name` names another. Use it for a server reached at an address its certificate does not hold, such as a test server on `127.0.0.1` that holds the certificate for `192.168.0.10`. The name is also sent as SNI. No parameter turns the check off.
+
 **The server half never waits, so its caller keeps every deadline.** Each call on a `Tls_session` returns `would_block` where the socket is not ready. The caller waits for the socket, and closes a connection whose handshake takes too long.
 
 **A server can ask clients for their certificates, and be held to TLS 1.2.** `require_client_cert` takes the CAs a client's certificate must come from. `limit_to_tls12` and `use_tls12_ciphers` meet a device that speaks one version and one suite. The client sends its own certificate through `own_cert_file` and `own_key_file` of `Tls_stream.connect`.

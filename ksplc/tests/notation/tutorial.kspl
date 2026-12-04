@@ -129,6 +129,28 @@ priv fn step_twice(value: I32): I32!Step_error //< Passing a failure on with `!`
     once: = step(value)!
     return step(once)!
 
+priv fn even_score(firsts: I32[], seconds: I32[]): I32 //< A value that may be missing
+    //< **`I32?` reads "an `I32`, or nothing"**: `first_even` returns `.some(v)` or `.none`.
+    //< Nothing is an answer, not a failure, so `!` does not take it. The value comes out in one of
+    //< three ways. **`catch` with a block takes the value or leaves.** The block runs on nothing
+    //< and must leave, with `return`, `throw`, `break` or `continue`. So `first` below is an `I32`.
+    //< **An `if` that binds a name uses the value inside its block**, and `else` runs on nothing.
+    //< **`unwrap_or(v)` gives `v` in place of nothing.**
+    first: = first_even(firsts) catch
+        return -1
+    $score: = first
+    if second: = first_even(seconds)
+        score += second
+    else
+        score += 100
+    return score + first_even(I32[]::{ 1, 3 }).unwrap_or(1000)
+
+priv fn first_even(values: I32[]): I32?
+    for v in values
+        if v % 2 == 0
+            return .some(v)
+    return .none
+
 priv fn joined_len(words: U8[][]): Sz //< `defer`, in front of what it frees
     //< **`defer` in front of a declaration frees the value when the block ends**, however it ends.
     //< That is its last line, or a `return` or a `!` that leaves early. Nothing frees itself, so
@@ -231,4 +253,7 @@ fn main(): I32 //< Putting it together
     io.out().s("count=\{count_up(6)\} words=\{words.len\} seen=\{seen\} b=\{b.slice()\}\n")
     io.out().s("tallied=\{tallied\} joined=\{joined_len(U8[][]::{ "ab", "c" })\}\n")
     io.out().s("twice=\{step_twice(1) catch -1\}/\{step_twice(999) catch -1\}\n")
+    io.out().s("evens=\{even_score(I32[]::{ 3, 4 }, I32[]::{ 6 })\}")
+    io.out()
+        .s("/\{even_score(I32[]::{ 4 }, I32[]::{ 5 })\}/\{even_score(I32[]::{ 1 }, I32[]::{ 2 })\}\n")
     return 0

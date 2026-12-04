@@ -10,7 +10,8 @@ install-lsp: $(EXT_BIN_DIR)/$(PLATFORM)-$(ARCH)/$(LSP_EXE)
 $(EXT_BIN_DIR)/$(PLATFORM)-$(ARCH)/$(LSP_EXE): $(SHIP_EXE)
 	@echo "# INSTALLING LSP SERVER FOR $(PLATFORM)-$(ARCH)..."
 	@mkdir -p $(EXT_BIN_DIR)/$(PLATFORM)-$(ARCH)
-	@cmp -s $< $@ || (cp $< $@ && echo "LSP Server installed to $@")
+	@cmp -s $< $@ || { $(call move_aside,$@); cp $< $@ && \
+	  echo "LSP Server installed to $@. A VS Code running the old one: Kanso: Restart the language server"; }
 
 # --- Putting ksplc on PATH (make install) ---
 # Caution: **Place `$(SHIP_EXE)`**: not the seed (bootstrap only) nor `-O0` `$(STAGE2_EXE)`.

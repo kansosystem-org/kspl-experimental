@@ -72,7 +72,7 @@
 | `answer` | Pressed a button of a message; gave a file dialog up | The button's place, from 0; for a file dialog, 0 |
 | `name` | Asked a file dialog for a name: a file's, a folder's, or `..` | A string |
 | `done` | Nothing: the page says how a copy went | `true` once the clipboard holds it, `false` where the browser refused |
-| `bounds` | Moved or resized the window, which the program remembers. `id` is 1, the body | `x`, `y`, `width` and `height`: its place and its whole size, in points |
+| `bounds` | Where the window stands: once as the page loads, then each time it settles after a move or a resize. `id` is 1, the body | `x`, `y`, `width` and `height`: its place and its whole size, in points |
 
 ```
 {"page":1,"id":6,"kind":"click"}
@@ -125,7 +125,8 @@ data: {"n":1,"page":1,"title":"Pump panel","parts":[{"id":1,"kind":"column","in"
 | `page` | The number given to this stream. A later stream's is larger |
 | `title` | The window's title |
 | `icon` | Where the program set one: `type`, `image/png` or `image/svg+xml`, and `data`, its bytes in base64. The page shows it as its icon |
-| `bounds` | Where the program asked for a size or remembers one: `remember`, then `width` and `height` where a size is asked, and `x` and `y` where a place is. The page sets them once as it loads, and reports each place the window settles at where `remember` is `true` |
+| `bounds` | Where the program asked for a size or remembers one: `width` and `height`, then `x` and `y` where a place is asked too. The page sets them once as it loads |
+| `resize` | Where the program resized the window: `width` and `height`. It travels in a frame of changes too, once |
 | `parts` | Every part, in the order the program made them. A part's holder stands before it |
 
 | Member of a part | On | Value |
@@ -142,6 +143,7 @@ data: {"n":1,"page":1,"title":"Pump panel","parts":[{"id":1,"kind":"column","in"
 | `off` | controls | `true`: the person cannot use it |
 | `tint` | label, where not plain | `muted`, `red`, `yellow`, `green` or `blue`: the colour of its text |
 | `strong` | label, where bold | `true`: its text is bold |
+| `shown` | any part in a box, where hidden | `false`: the part and its label take no room. A hidden pane of a splitter hides the divider too |
 | `holds`, `held` | button that holds | `holds` is `true`: the page sends `down` for each press, and no `click`. `held` is whether it is held, which the page shows pressed in |
 | `items`, `index` | drop-down | The items' texts, and the chosen one's place |
 | `value` | line edit | Its text |
@@ -263,7 +265,7 @@ data: {"n":5,"add":[{"id":8,"kind":"button","in":1,"name":"Late","text":"Late","
 data: {"n":2,"set":[{"id":3,"value":"pump-2"},{"id":6,"off":true}]}
 ```
 
-**`set` holds one object per changed part**: its `id`, and those of `text`, `off`, `tint`, `strong`, `items`, `index`, `value`, `checked` and `number` that changed. A tint that went back to plain travels as an empty string, and a text no longer bold as `false`. A new title travels as `title` beside `set`, and a new icon as `icon`. `icon` is `null` where the program gave the browser's own back.
+**`set` holds one object per changed part**: its `id`, and those of `text`, `off`, `tint`, `strong`, `shown`, `items`, `index`, `value`, `checked` and `number` that changed. `follow` is `true` beside a changed `shown` where the window follows the part's room. A tint that went back to plain travels as an empty string, and a text no longer bold as `false`. A new title travels as `title` beside `set`, and a new icon as `icon`. `icon` is `null` where the program gave the browser's own back.
 
 | Part | What a change holds |
 | :-- | :-- |
@@ -313,6 +315,8 @@ data: {"n":7,"set":[{"id":9,"cells":[{"row":4,"column":2,"text":"●","tint":"gr
 * **A new part changes no part the page has.** A frame that holds the whole window makes every part anew. It keeps the focus where it was, and the text being written. A table then stands at its top, and a log at its newest line.
 * **It keeps every tab's box in the page, and hides those that do not show.** The row of titles is one stop for the Tab key. The arrow keys, Home and End choose a tab, and its box shows at once.
 * **It shows a splitter's divider as a `separator` that takes the focus.** It sends the divider's place when a drag ends, and at each arrow key, Home or End.
+* **It hides a part with `display: none`**, so the part takes no room. The focus inside it moves first to the next control in sight, or else to the one before.
+* **With `follow`, it changes the window's size by the part's room.** That is the part's width in a row or a splitter whose panes stand side by side, and else its height. The room is the part's own length, its label's and the divider's, with the gap before each. The page measures it as the part hides, and grows the window by the same room as it shows again.
 * **It puts the menu bar above the window's parts.** A menu opens on a press or a key, not under a passing pointer. Escape closes it, and gives the focus back.
 * **It opens a part's own menu on that part's `contextmenu` event**, unless Shift is held with the right button.
 * **It shows a question in the browser's own modal dialog.** A message's first button has the focus first. Escape sends the answer that gives the question up, the last button's. The dialog stays until a frame takes it away.

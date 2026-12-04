@@ -82,7 +82,10 @@ fn main(): I32
 //< Immutability carried by a type argument (6.1 of `docs/SPEC-programming-language.md`) is invisible in the
 //< declaration. Unchecked per substance, it passes, and the C **holds a write** with a "discards
 //< const" warning (Principle 2). Put `$` on the target (`ksplc/tests/slice_test.kspl`).
+//< The impl's `T` is bound without the read-only mark, as a free function's is, so `at`'s body is
+//< refused too: its `T$@` is writable, and the field it returns is not.
 // EXPECT: cannot implement 'Index_place'
+// EXPECT: expected 'I32$@', but got 'I32@'
 // EXPECT-NOT: discards qualifiers
 import "std/io"
 

@@ -6,6 +6,7 @@
 //< The reasons are "A splitter keeps its position in the program" in
 //< `lib/ksgui/docs/DESIGN-gui.md`.
 import "ksgui/gui" + { Box }
+import "ksgui/handle" + { Handle }
 import "ksgui/part"
 import "ksgui/wire"
 import "std/mem"
@@ -73,17 +74,17 @@ impl Split
 
     pub fn stretch(r: Self): Split //< lets it take the free room along its holder
         //< In a grid this stops the program: see `Box.stretch_column`.
-        gui.stretch_at(r.ref)
+        handle.stretch_at(r.ref)
         return r
 
     pub fn span(r: Self, columns: Sz): Split //< lets it take `columns` columns of its grid
         //< Outside a grid this stops the program.
-        gui.span_at(r.ref, columns)
+        handle.span_at(r.ref, columns)
         return r
 
     pub fn named(r: Self, name: U8[]): Split //< gives it the name a test finds it by
         //< **Without it, the name is its label.**
-        gui.name_at(r.ref, name)
+        handle.name_at(r.ref, name)
         return r
 
     pub fn first(r: Self): Box //< the first pane: the left one, or the upper one
@@ -106,3 +107,7 @@ impl Split
             gui.stop("Split.set_share", "the first pane takes 5 to 95 percent of the length")
         state.share = share
         r.ref.win.touch(r.ref.id, part.D_VALUE)
+
+impl Split: Handle //< it hides and shows its part (`set_shown`, `shown`)
+    fn part_ref(r: Self): gui.Ref //< the part the handle points at
+        return r.ref

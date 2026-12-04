@@ -107,9 +107,15 @@ split_files = $(if $(split_on),$(foreach i,$(split_ids),$(basename $(1)).$(i).c)
 # $(call translate_cmd,<compiler>,<to>,<runtime or empty>)
 translate_cmd = cd "$(RUN_FROM)" && "$(1)" $(FLAGS) $(if $(split_on),--split=$(SPLIT)) \
   "$(ENTRY_FILE)" "$(2)" $(if $(3),&& "$(1)" emit-runtime "$(3)")
+# $(call move_aside,<exe>): moves an executable out of the way before it is written again
+# **Windows refuses to overwrite an executable a process runs**, but lets it be renamed. VS Code's
+# language server holds `ksplc_server.exe` so. The running process keeps the `.old` copy, and the
+# next write removes it once it is free. A move that fails is passed over: the write then says why.
+# The root Makefile holds the same, since this file also runs alone, in a copy of ksplc.
+move_aside = { rm -f "$(1).old" 2>/dev/null; mv -f "$(1)" "$(1).old" 2>/dev/null; true; }
 # $(call build_cmd,<compiler that made the code>,<from>,<runtime or empty>,<exe>)
-build_cmd = cd "$(RUN_FROM)" && $(if $(split_on),$(call split_build,$(1),$(2),$(4)),"$(CC)" \
-  $(CFLAGS) $$("$(1)" info exe-flags) "$(2)" $(3) $$("$(1)" info link-libs) -o "$(4)")
+build_cmd = cd "$(RUN_FROM)" && $(call move_aside,$(4)) && \
+  $(if $(split_on),$(call split_build,$(1),$(2),$(4)),"$(CC)" $(CFLAGS) $$("$(1)" info exe-flags) "$(2)" $(3) $$("$(1)" info link-libs) -o "$(4)")
 # Each unit compiles at once, without the linker's flags (`-Wl,…` warns there); then one link.
 # Caution: **Wait for every unit, then fail on any**: a bare `wait` passes a unit that failed.
 split_build = flags=$$("$(1)" info exe-flags) && cflags= && for f in $$flags; do \

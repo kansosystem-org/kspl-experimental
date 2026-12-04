@@ -141,6 +141,8 @@ A package is a folder built and shipped as one unit, and its row links to its `R
 | **`lib/ksdb/`** | Kanso DataBase, a device database with no dependencies: an append-only record on flash that survives power loss ([introduction](lib/ksdb/README.md) / [design](lib/ksdb/docs/DESIGN-storage.md)). |
 | **`lib/kstls/`** | TLS over OpenSSL, a binding to an external C library, kept outside `std` so that `std` needs no other installation ([introduction](lib/kstls/README.md) / [design](lib/kstls/docs/DESIGN-bindings.md)). |
 | **`lib/ksimage/`** | Image files written from a program's pixels: PNG today, compressed with zlib, kept outside `std` as kstls is ([introduction](lib/ksimage/README.md) / [design](lib/ksimage/docs/DESIGN-png.md)). |
+| **`lib/kszip/`** | Zip files read from memory: the list of entries, and one entry's bytes unpacked by zlib, as Word and Excel files need. Every cap a zip bomb meets is set ([introduction](lib/kszip/README.md) / [design](lib/kszip/docs/DESIGN-zip.md)). |
+| **`lib/ksxml/`** | XML read from memory one event at a time, with namespaces resolved, as Word's and Excel's parts need. It reads no DTD, so no entity can grow a document ([introduction](lib/ksxml/README.md) / [design](lib/ksxml/docs/DESIGN-xml.md)). |
 | **`lib/kssrv/`** | Kanso Server, a server library on `std/net` and `std/http`. A program serves a folder, or its own page on this machine, through it. HTTPS stands in one file, so only a program that asks for it links OpenSSL ([introduction](lib/kssrv/README.md) / [design](lib/kssrv/docs/DESIGN-server.md)). |
 | **`lib/ksgui/`** | A window for a native program, shown as a page in a browser that the program starts. It holds labels, buttons, fields, an image, a table, a log, tabs, menus and dialogs, and a test drives it with no browser ([introduction](lib/ksgui/README.md) / [design](lib/ksgui/docs/DESIGN-gui.md)). |
 | **`lib/ksos/`** | Kanso OS, a lightweight real-time OS: one kernel on bare-metal microcontrollers and on Linux hosts ([introduction](lib/ksos/README.md) / [design](lib/ksos/docs/DESIGN-rtos.md)). |
@@ -158,7 +160,7 @@ A package is a folder built and shipped as one unit, and its row links to its `R
 
 Kanso is published under the [MIT License](LICENSE.md).
 
-Note: **Some files under `lib/ksos/`, `lib/ksai/` and `ksagent/` owe a notice to the work they follow.** Among them are the Raspberry Pi pico-sdk (BSD-3-Clause), llama.cpp (MIT) and zlib's puff (zlib License). [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each file with its notice. It also covers third-party artifacts that are not bundled, including Qwen weights and vendor materials.
+Note: **Some files under `lib/ksos/`, `lib/ksai/` and `ksagent/` owe a notice to the work they follow.** Among them are the Raspberry Pi pico-sdk (BSD-3-Clause) and llama.cpp (MIT). [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists each file with its notice. It also covers third-party artifacts that are not bundled, including Qwen weights and vendor materials.
 
 ## 📖 Further reading
 

@@ -13,7 +13,7 @@ kstls/tls	Tls_error.handshake_timed_out	handshake_timed_out
 kstls/tls	Tls_error.io_failed	io_failed
 kstls/tls	Tls_error.own_cert_unusable	own_cert_unusable
 kstls/tls	Tls_stream	pub struct Tls_stream
-kstls/tls	Tls_stream.connect	pub fn connect(host: U8[], port: I32, handshake_ms: I32 = 10000, ca_file: U8[] = "", own_cert_file: U8[] = "", own_key_file: U8[] = ""): Tls_stream$@!Tls_error
+kstls/tls	Tls_stream.connect	pub fn connect(host: U8[], port: I32, handshake_ms: I32 = 10000, ca_file: U8[] = "", own_cert_file: U8[] = "", own_key_file: U8[] = "", server_name: U8[] = ""): Tls_stream$@!Tls_error
 kstls/tls	Tls_stream.free	pub fn free(r: Self$@)
 kstls/tls	Tls_stream.read	pub fn read(r: Self$@, buf: U8$[]): Sz!Tls_error
 kstls/tls	Tls_stream.read_for	pub fn read_for(r: Self$@, buf: U8$[], timeout_ms: I32): Sz!net.Net_error

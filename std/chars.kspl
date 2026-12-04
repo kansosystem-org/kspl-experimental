@@ -85,6 +85,24 @@ impl U8[]
             i += width
         return true
 
+    pub fn codepoint_at( //< the code point whose UTF-8 sequence starts at offset, or none
+        //< **It is as strict as `utf8_seq_len`**: a broken, overlong, surrogate, past-10FFFF or
+        //< cut-off sequence gives none. So does an offset inside a sequence, or out of range.
+        //< To walk every code point, step by `next_codepoint`; a none there is a broken byte.
+        r: U8[],
+        offset: Sz, //< where the sequence must begin
+    ): I32?
+        n: = r.utf8_seq_len(offset) catch
+            return .none
+        lead: = I32::(r.ptr + offset)$
+        if n == 1
+            return .some(lead)
+        // The lead keeps 5, 4 or 3 bits; each continuation byte adds its low 6.
+        $cp: I32 = lead & (0x1F if n == 2 else 0x0F if n == 3 else 0x07)
+        for $k: Sz = 1; k < n; k += 1
+            cp = (cp << 6) | (I32::(r.ptr + offset + k)$ & 0x3F)
+        return .some(cp)
+
     pub fn hex4( //< four hex digits as a number, or none when there are not four
         //< Four, because every `\uXXXX` that uses it (JSON, KSPL, KSPEG) has four.
         r: U8[],
@@ -296,6 +314,16 @@ impl U8
         for (r + len)$ != 0U8
             len += 1
         return U8$[]::{ .ptr = r, .len = len }
+
+impl I32
+    pub fn is_unicode_space(r: Self): Bool //< whether the code point is whitespace to Python
+        //< **The same 29 code points as Python's `str.isspace`**: category Zs, or bidirectional
+        //< class WS, B or S. Beside C's `isspace`, that adds 1C-1F, NEL (85), NBSP (A0) and the
+        //< Unicode spaces. The set is the same from Unicode 6.3 on, when U+180E left it.
+        if r < 0x80
+            return (r >= 0x09 && r <= 0x0D) || (r >= 0x1C && r <= 0x20)
+        return r == 0x85 || r == 0xA0 || r == 0x1680 || (r >= 0x2000 && r <= 0x200A) || r == 0x2028
+            || r == 0x2029 || r == 0x202F || r == 0x205F || r == 0x3000
 
 pub fn codepoint_len( //< how many bytes a code point takes in UTF-8, 1 to 4
     //< **The count has its own function**, to get a `\uXXXX`'s length with no buffer to write to.

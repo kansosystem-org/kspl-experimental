@@ -44,8 +44,10 @@ enum Rx_kind //< what one node of a compiled pattern stands for
     class //< a `[...]` set
     group //< a `(...)`; its alternatives hang off it
     repeat //< one atom repeated; `*`, `+`, `?` and `{m,n}` are all this
-    start_anchor //< `^`
-    end_anchor //< `$`
+    start_anchor //< `^`: the text's start
+    end_anchor //< `$`: the text's end
+    line_start //< `^` under `multi_line`: the text's start, or right after a `\n`
+    line_end //< `$` under `multi_line`: the text's end, or right before a `\n` or a `\r\n`
     word_boundary //< `\b`
     not_word_boundary //< `\B`
     group_repeat //< a whole group repeated
@@ -172,7 +174,7 @@ fn free_rx_node( //< frees one node and everything under it
 // ==================== The program (written from the tree) ====================
 enum Op //< what one step of the program does
     byte //< one byte against `node` (a literal, `.` or a class), then the next step
-    check //< a zero-width test, `node`'s kind: `^`, `$`, `\b` or `\B`
+    check //< a zero-width test, `node`'s kind: an anchor (`^` or `$`), `\b` or `\B`
     split //< go on at `x`, and at `y` with lower priority
     jump //< go on at `x`
     save //< record the position in slot `a`
@@ -241,7 +243,7 @@ impl Emitter
         switch node.kind
         case .lit, .any, .class
             r.step(.byte, node, 0)
-        case .start_anchor, .end_anchor, .word_boundary, .not_word_boundary
+        case .start_anchor, .end_anchor, .line_start, .line_end, .word_boundary, .not_word_boundary
             r.step(.check, node, 0)
         case .group
             r.group(node)

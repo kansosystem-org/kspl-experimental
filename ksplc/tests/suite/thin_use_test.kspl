@@ -230,13 +230,13 @@ priv const HEAVIEST: U8[] = "std/str" //< the heaviest unit
     //< **`std/io` is not in here.** Writer / Formattable are in std/lang, so string handling pays
     //< for no file I/O (io still brings str along).
 
-priv const CORE_MAX_LINES: Sz = 4200 //<
+priv const CORE_MAX_LINES: Sz = 4650 //<
     //< The cap on the line count of the chunk the heaviest unit reaches
     //< **An added line costs every program that uses strings**, such as a format's field padding
     //< that even programs not using it pay for.
-    //< **Both caps leave about a tenth of room** over the count when set (3777 here), so a change
-    //< of some tens of lines needs no edit. Only growth past a cap fails; the pass line shows the
-    //< count.
+    //< **Both caps leave about a tenth of room** over the count when set (4220 here, as the
+    //< Unicode spaces and the format's `+` came in). So a change of some tens of lines needs no
+    //< edit. Only growth past a cap fails; the pass line shows the count.
 
 priv struct Std_file
     name: U8[]
@@ -458,7 +458,8 @@ priv fn check_no_unused_stage_types(gen: U8[], arena: Arena$@) //<
     //< Checks that a program with no chain has no stage type of `std/seq` left in it
     //< **It is needed besides the line-count cap.** A test may match text; the compiler need not.
     name: = "a program writing no chain has no stage type left"
-    stage_names: U8[][3] = ::{ "std_seq_List_seq", "std_seq_Keep", "std_seq_Conv" }
+    stage_names: U8[][4] = ::{ "std_seq_List_seq", "std_seq_Slice_seq", "std_seq_Keep",
+        "std_seq_Conv" }
     for stage in stage_names
         if gen.find_str(stage).is_some()
             verdict.check(name, false,

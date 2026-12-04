@@ -87,8 +87,8 @@ static HANDLE kspl_win_std_copy(DWORD which, HANDLE *dup) {
  * the process. A start on another thread holds its child's pipe ends inheritable until its own
  * CreateProcessW returns. Our child would take them. That reader would then see EOF only when ours
  * ends. */
-static BOOL kspl_win_create_listed(wchar_t *wcmd, DWORD flags, const wchar_t *cwd, HANDLE *std3,
-    PROCESS_INFORMATION *pi) {
+static BOOL kspl_win_create_listed(const wchar_t *app, wchar_t *wcmd, DWORD flags,
+    const wchar_t *cwd, HANDLE *std3, PROCESS_INFORMATION *pi) {
     HANDLE list[3];
     DWORD n = 0;
     SIZE_T size = 0;
@@ -106,7 +106,7 @@ static BOOL kspl_win_create_listed(wchar_t *wcmd, DWORD flags, const wchar_t *cw
         if (std3[k] != NULL && j == n) list[n++] = std3[k];
     }
     if (n == 0) {
-        return CreateProcessW(NULL, wcmd, NULL, NULL, FALSE, flags, NULL, cwd, &si.StartupInfo, pi);
+        return CreateProcessW(app, wcmd, NULL, NULL, FALSE, flags, NULL, cwd, &si.StartupInfo, pi);
     }
     InitializeProcThreadAttributeList(NULL, 1, 0, &size);
     si.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)malloc(size);
@@ -119,7 +119,7 @@ static BOOL kspl_win_create_listed(wchar_t *wcmd, DWORD flags, const wchar_t *cw
     if (ok) {
         ok = UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, list,
             n * sizeof(HANDLE), NULL, NULL) &&
-            CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, flags | EXTENDED_STARTUPINFO_PRESENT, NULL,
+            CreateProcessW(app, wcmd, NULL, NULL, TRUE, flags | EXTENDED_STARTUPINFO_PRESENT, NULL,
             cwd, &si.StartupInfo, pi);
         if (!ok) why = GetLastError();
         DeleteProcThreadAttributeList(si.lpAttributeList);
@@ -131,17 +131,20 @@ static BOOL kspl_win_create_listed(wchar_t *wcmd, DWORD flags, const wchar_t *cw
 }
 
 /* The command line for argv, on the heap (the caller frees it); NULL where it cannot be built.
- * A bare argv[0] is looked up here, and the line names the full path. So neither CreateProcess
- * nor cmd.exe (for a batch file) searches again. A relative one with a directory part is joined
- * onto cwd (where cwd_len > 0). POSIX's exec reads it after the chdir, and CreateProcessW would
- * read it from this process's own directory.
+ * A bare argv[0] is looked up here. The program then goes to the OS as kspl_win_program_path
+ * (hosted_spawn.c) writes it: full where it was relative, with `\` alone. So CreateProcess does
+ * not search again. A program goes in `app`, and the line keeps argv[0] as the caller wrote it.
+ * A batch file instead gets an empty `app`, and the line names its full path: cmd.exe runs the
+ * line, so it reads the program from there.
+ * Caution: **Do not put the full path in a program's argv[0].** The child reads argv[0] as the
+ * caller wrote it, as on POSIX: `sys.script_path` compares it, and `sys.program_name` shows it.
  * Caution: **Measure it in UTF-16 units, after the conversion.** The OS's limit counts those.
  * Counted as UTF-8 bytes, a line of kana (three bytes a unit) would be refused at a third of it.
  * **That limit (KSPL_WCMD_MAX) is the only cap**, on the count of arguments as on their length.
  * Caution: **Every NULL sets *why**, the Windows error that names the cause, which becomes
  * kspl_start_error. Without it, a tool can say only that the start failed. */
 static wchar_t *kspl_win_command_line(const U8 *argv_buf, Sz argv_buf_len, I32 argc,
-    const U8 *cwd_ptr, Sz cwd_len, DWORD *why) {
+    const U8 *cwd_ptr, Sz cwd_len, wchar_t *app, DWORD *why) {
     char prog[KSPL_WPATH_CAP * 3];
     U8 *found_buf = NULL;
     char *cmd = NULL;
@@ -162,19 +165,31 @@ static wchar_t *kspl_win_command_line(const U8 *argv_buf, Sz argv_buf_len, I32 a
         if (!kspl_win_find_program(wname, wfound, KSPL_WPATH_CAP)) return NULL;
         *why = ERROR_INVALID_NAME;
         if (kspl_win_from_wide(wfound, prog, (Sz)sizeof(prog)) < 0) return NULL;
-    } else if (cwd_len > 0 && kspl_win_is_cwd_relative((const U8 *)prog)) {
-        Bool sep = cwd_ptr[cwd_len - 1] == '\\' || cwd_ptr[cwd_len - 1] == '/';
-        Sz head = cwd_len + (sep ? 0 : 1);
-        *why = ERROR_FILENAME_EXCED_RANGE;
-        if (head + arg0_len >= (Sz)sizeof(prog)) return NULL;
-        memmove(prog + head, prog, (size_t)arg0_len + 1);
-        memcpy(prog, cwd_ptr, (size_t)cwd_len);
-        if (!sep) prog[cwd_len] = '\\';
     }
-    /* argv[0] changed: the run is built again with the new one in front. */
+    /* A path found in PATH is already full, so only its `/` change. */
+    {
+        /* the parent's own directory, for a path the child's leaves relative */
+        wchar_t where[KSPL_WPATH_CAP];
+        char here[KSPL_WPATH_CAP * 3];
+        char named[KSPL_WPATH_CAP * 3];
+        DWORD wn = GetCurrentDirectoryW(KSPL_WPATH_CAP, where);
+        Sz here_len = wn > 0 && wn < KSPL_WPATH_CAP ?
+            kspl_win_from_wide(where, here, (Sz)sizeof(here)) : -1;
+        *why = ERROR_FILENAME_EXCED_RANGE;
+        if (here_len < 0 || !kspl_win_program_path((const U8 *)prog, cwd_ptr, cwd_len,
+                (const U8 *)here, here_len, (U8 *)named, (Sz)sizeof(named))) {
+            return NULL;
+        }
+        memcpy(prog, named, strlen(named) + 1);
+    }
+    app[0] = L'\0';
+    Bool batch = kspl_win_is_batch(prog);
+    *why = ERROR_INVALID_NAME;
+    if (!batch && !kspl_win_cstr_to_wide(prog, app, KSPL_WPATH_CAP)) return NULL;
+    /* A batch file's argv[0] changed: the run is built again with the new one in front. */
     Sz prog_len = (Sz)strlen(prog);
     *why = ERROR_NOT_ENOUGH_MEMORY;
-    if (prog_len != arg0_len || memcmp(prog, argv_buf, (size_t)arg0_len) != 0) {
+    if (batch && (prog_len != arg0_len || memcmp(prog, argv_buf, (size_t)arg0_len) != 0)) {
         Sz rest = argv_buf_len - arg0_len;
         found_buf = (U8 *)malloc((size_t)(prog_len + rest));
         if (found_buf == NULL) return NULL;
@@ -229,7 +244,8 @@ KSPL_LINK I64 kspl_proc_start(const U8 *argv_buf, Sz argv_buf_len, I32 argc, con
         return 0;
     }
     DWORD why = 0;
-    wchar_t *wcmd = kspl_win_command_line(argv_buf, argv_buf_len, argc, cwd_ptr, cwd_len, &why);
+    wchar_t app[KSPL_WPATH_CAP];
+    wchar_t *wcmd = kspl_win_command_line(argv_buf, argv_buf_len, argc, cwd_ptr, cwd_len, app, &why);
     if (wcmd == NULL) {
         kspl_start_error = (I32)why;
         return 0;
@@ -299,7 +315,8 @@ KSPL_LINK I64 kspl_proc_start(const U8 *argv_buf, Sz argv_buf_len, I32 argc, con
     ZeroMemory(&pi, sizeof(pi));
     fflush(stdout);
     fflush(stderr);
-    BOOL ok = kspl_win_create_listed(wcmd, flags, cwd_len > 0 ? cwd_path : NULL, std3, &pi);
+    BOOL ok = kspl_win_create_listed(app[0] != L'\0' ? app : NULL, wcmd, flags,
+        cwd_len > 0 ? cwd_path : NULL, std3, &pi);
     /* Caution: **Keep the error right after the failed call.** CloseHandle and free below can set
      * it again, and the start would then name another cause, or none. */
     why = ok ? 0 : GetLastError();

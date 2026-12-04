@@ -1,4 +1,4 @@
-//< Filtering and transforming a `List<|T|>` without building intermediate lists
+//< Filtering and transforming a `List<|T|>` or a slice without building intermediate lists
 //< **`where` and `select` are lazy.** They touch no element until `for x in` (it declares `Iter`),
 //< `to_list` or `count` drives the chain. **A chain can be driven any number of times**, and must
 //< be built and consumed in the same frame. `std/docs/DESIGN-core.md` explains four choices: why
@@ -32,6 +32,19 @@ impl<|T|> List_seq<|T|>: Iter<|T|> //< so a `for` can drive it
 pub struct Keep<|S, T|> //< the adapter that lets through only elements meeting a condition
     priv src: S
     priv pred: Callable1<|T@, Bool|>
+
+pub struct Slice_seq<|T|> //< the start of a chain over a slice; reads it and advances a position
+    //< A copy copies the position too, as `List_seq`'s does.
+    priv xs: T[]
+    priv i: Sz
+
+impl<|T|> Slice_seq<|T|>: Iter<|T|> //< so a `for` can drive it
+    pub fn next(r: Self$@): T? //< the next element, or nothing at the end
+        if r.i >= r.xs.len
+            return .none
+        v: = r.xs[r.i]
+        r.i += 1
+        return .some(v)
 
 impl<|S: Iter<|T|>, T|> Keep<|S, T|>: Iter<|T|> //< so a `for` can drive it
     pub fn next(r: Self$@): T? //< the next element that meets the condition, or nothing
@@ -132,17 +145,11 @@ impl<|T|> List<|T|>
 
     pub fn any(r: Self@, pred: Callable1<|T@, Bool|>): Bool //<
         //< whether at least one element meets it
-        for i in Range.asc(r.len)
-            if pred.call(r.ptr + i)
-                return true
-        return false
+        return r.view().any(pred)
 
     pub fn all(r: Self@, pred: Callable1<|T@, Bool|>): Bool //< whether every element meets it
         //< An empty list gives true.
-        for i in Range.asc(r.len)
-            if !pred.call(r.ptr + i)
-                return false
-        return true
+        return r.view().all(pred)
 
     pub fn distinct( //< a new list keeping the first of each group of equal elements, in order
         //< O(n^2); for large data with a hashable type, use a `Map`.
@@ -211,3 +218,37 @@ impl<|T|> List<|T|>
         // ARC counts, and on the heap (`arena` null) its memory as well.
         to.free()
         return from
+
+// The chain and `any` / `all` for a slice: a literal, a `const` table or a view. `List` hands its
+// view to `any` and `all`, but keeps its own start for a chain (`List_seq`): a chain reads the list
+// as it stands when each element is asked for, so a `push` that moves the elements leaves it valid
+// ("A slice takes the chain, `any` and `all`" in `std/docs/DESIGN-core.md`).
+impl<|T|> T[]
+    pub fn where( //< a chain of the elements that meet the condition
+        //< **It touches no element here.**
+        r: T[],
+        pred: Callable1<|T@, Bool|>, //< the condition an element must meet to pass
+    ): Keep<|Slice_seq<|T|>, T|>
+        return Keep<|Slice_seq<|T|>, T|>::{ .src = Slice_seq<|T|>::{ .xs = r, .i = 0 },
+            .pred = pred }
+
+    pub fn select<|U|>( //< a chain of each element passed through a function (`map` elsewhere)
+        r: T[],
+        convert: Callable1<|T, U|>, //< what each element becomes
+    ): Conversion<|Slice_seq<|T|>, T, U|>
+        return Conversion<|Slice_seq<|T|>, T, U|>::{ .src = Slice_seq<|T|>::{ .xs = r, .i = 0 },
+            .f = convert }
+
+    pub fn any(r: T[], pred: Callable1<|T@, Bool|>): Bool //<
+        //< whether at least one element meets it
+        for i in Range.asc(r.len)
+            if pred.call(r.ptr + i)
+                return true
+        return false
+
+    pub fn all(r: T[], pred: Callable1<|T@, Bool|>): Bool //< whether every element meets it
+        //< An empty slice gives true.
+        for i in Range.asc(r.len)
+            if !pred.call(r.ptr + i)
+                return false
+        return true

@@ -285,6 +285,8 @@ fn format_spec_item(method_name: U8[]): U8[] //<
         return "'.N'"
     if method_name.equals(base_core.FMT_METHOD_HEX)
         return "'x' / 'X'"
+    if method_name.equals(base_core.FMT_METHOD_PLUS)
+        return "'+'"
     if method_name.equals(base_core.FMT_METHOD_CHAR)
         return "'c'"
     if method_name.equals(base_core.FMT_METHOD_SPEC)
@@ -573,8 +575,9 @@ priv fn report_missing_member(ctx: Sema_ctx$@, member_node: Ast_node$@, recv_id:
             return
         ctx.clear_scratch()
             .s("format spec: type '\{base_type_str\}' does not take \{spec_item\}\n  Note: the \
-                width, '0' and ',' items apply to integers and floating point. '.N' applies only to \
-                floating point. 'x' / 'X' apply only to integers. 'c' applies only to 'U8'.")
+                width, '0' and ',' items apply to integers and floating point. '+' applies to \
+                signed integers and floating point. '.N' applies only to floating point. 'x' / 'X' \
+                apply only to integers. 'c' applies only to 'U8'.")
         ctx.err(member_node, ctx.scratch.slice())
         return
 

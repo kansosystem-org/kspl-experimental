@@ -287,6 +287,13 @@ impl<|T|> List<|T|>
         return T$[]::{ .ptr = r.ptr, .len = r.len }
 
     #gives_view
+    pub fn view(r: Self@): T[] //< a read-only view of every element, as `slice` gives
+        //< For a holder that can only read the list: a method whose receiver is `Self@` cannot
+        //< call `slice`, `sub` or `sub_from`, which need one they can write through. A part of it
+        //< is `xs.view().sub(start, len)`.
+        return T[]::{ .ptr = r.ptr, .len = r.len }
+
+    #gives_view
     pub fn sub( //< a view of part of it; out of range gives an empty view instead of stopping
         //< **Out of range it returns empty; it does not panic** (unlike `xs[i]`, see `Index`
         //< below).
@@ -338,7 +345,13 @@ impl<|T|> List<|T|>
     // Membership by the element's own `equals`, the method a `Map` key provides. A test of any
     // other kind is `any` in `std/seq`, which takes a closure.
     pub fn contains(r: Self@, want: T): Bool //< whether an element equals `want`; O(n)
-        return T[]::{ .ptr = r.ptr, .len = r.len }.contains(want)
+        return r.view().contains(want)
+
+    pub fn equals(r: Self@, other: T[]): Bool //<
+        //< whether both hold equal elements in the same order, by each element's `equals`; O(n)
+        //< Another list passes `ys.view()`, and a literal passes as it stands. It is the slice's
+        //< `equals`, so a list of bytes compares as a text does.
+        return r.view().equals(other)
 
 impl<|T|> List<|T|>: Index_place<|Sz, T|> //< so `xs[i] += v` and `xs[i]@` can be written
     //< It makes `l[i]` an lvalue, as with a built-in slice; with only get/set a compound assignment
@@ -368,6 +381,18 @@ impl<|T|> T[]
             if (r.ptr + i).equals(want)
                 return true
         return false
+
+    pub fn equals(r: T[], other: T[]): Bool //<
+        //< whether both hold equal elements in the same order, by each element's `equals`; O(n)
+        //< **A text keeps its own**: `U8[]`'s `equals` above compares the bytes at once, and wins
+        //< over this one for `U8[]` ("A specific method beside a generic one" in
+        //< `../docs/DESIGN-programming-language.md`).
+        if r.len != other.len
+            return false
+        for i in Range.asc(r.len)
+            if !(r.ptr + i).equals((other.ptr + i)$)
+                return false
+        return true
 // ==========================================
 // Map<|K, V|> (the unified general-purpose hash map)
 // ==========================================

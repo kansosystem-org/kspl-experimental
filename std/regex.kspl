@@ -3,9 +3,9 @@
 //< takes time linear in the text, whatever the pattern.** Every way through the pattern runs side
 //< by side, so no pattern or text can make a search hang. **Going past any limit is refused,
 //< never silently truncated.** The group count, the counted repetition `{m,n}`, the nesting depth
-//< and the compiled program's size each have their own error. **`.`, a class and `\w` match one
-//< byte**, so a character outside ASCII matches only as a whole literal run (`café`). Where one
-//< byte would split it (`[é]`, `é+`), the pattern is refused.
+//< and the compiled program's size each have their own error. **`.`, `\w` and `\b` read one
+//< byte**. A class takes a character outside ASCII whole (`[(（]`); where one byte would split
+//< it (`é+`, `[^é]`, `[а-я]`), the pattern is refused.
 
 // ==========================================
 // Caution: **Every notation must be either "carried" or "refused".** A notation in neither is
@@ -30,8 +30,9 @@ pub enum Regex_error //< why a pattern could not be compiled
     too_large //< the compiled program would hold more than `MAX_PROGRAM_SIZE` states
     too_many_groups //< there are more capturing groups than `MAX_GROUPS`
     unsupported_backreference //< `\1`…`\9`, which refer to a captured string inside the pattern
-    unsupported_non_ascii //< a character outside ASCII inside `[...]`, or right before a quantifier
-        //< Each tests one byte: `[é]` would match any byte of `é`, and `é+` repeat only its last.
+    unsupported_non_ascii //< a character outside ASCII that one byte's test would split
+        //< Right before a quantifier, in a negated class, or at a range's end: `é+` would repeat
+        //< only its last byte. Also a byte in a class that starts no whole UTF-8 character.
 
 priv const MAX_NESTING_DEPTH: Sz = 500 //<
     //< The deepest group nesting compile() accepts
@@ -93,6 +94,7 @@ priv struct Compiler //<
     depth: Sz
     stack: Stack_limit //< where the group nesting stops short of the stack's end, beside `depth`
     err: Regex_error?
+    multi_line: Bool //< whether `^` and `$` also match at each line's start and end
     groups: Sz //<
         //< The number of capturing groups assigned so far
         //< Caution: **Number groups in the order their opening parentheses are read**, as other
@@ -123,6 +125,32 @@ priv fn quantify_group(group: Rx_node$@, min_count: I32, max_count: I32, lazy: B
     n.min_count = min_count
     n.max_count = max_count
     return n
+
+priv fn class_with(class: Rx_node$@, wide: List<|U8[]|>@): Rx_node$@ //<
+    //< A class that holds characters outside ASCII, as `(?:[the ASCII ones]|α|β)`
+    //< Each character is a run of literal bytes, so the search still reads one byte a step and
+    //< stays linear. A class with no such character comes back as it is.
+    if wide.len == 0
+        return class
+    $alts: = List<|List<|Rx_node$@|>|>(null)
+    $any: = false
+    for i in Range.asc(BYTE_COUNT)
+        any = any || class.set[i]
+    if any
+        $one: = List<|Rx_node$@|>(null)
+        one.push(class)
+        alts.push(one)
+    else
+        free_rx_node(class)
+    for k in Range.asc(wide.len)
+        ch: = wide.get(k)
+        $run: = List<|Rx_node$@|>(null)
+        for i in Range.asc(ch.len)
+            lit: = Rx_kind.lit.new_node()
+            lit.ch = (ch.ptr + i)$
+            run.push(lit)
+        alts.push(run)
+    return new_group_node(alts, -1)
 
 impl Compiler
     fn fail(r: Self$@, error: Regex_error) //< remembers only the first error found
@@ -162,11 +190,14 @@ impl Compiler
         return e
 
     fn parse_class(r: Self$@): Rx_node$@ //<
-        //< Parses the contents of `[...]` and returns one character-class node
+        //< Parses the contents of `[...]` into one character-class node
+        //< A class that holds a character outside ASCII becomes a group instead: the class's
+        //< bytes as one alternative, and each such character as a literal run (`class_with`).
         n: = new_class_node()
         if r.peek() == '^'
             n.neg = true
             r.advance()
+        defer $wide: = List<|U8[]|>(null)
         $first: = true
         for r.peek() != ']' || first
             if r.pos >= r.pat.len
@@ -187,11 +218,22 @@ impl Compiler
                         return n
                     continue
                 lo = r.escaped_char()
-            // Caution: **Refuse a byte outside ASCII**, escaped or not. The class tests one byte,
-            // so `[é]` would match any byte of `é`, and also the first byte of `è`.
             if lo >= 0x80U8
-                r.fail(.unsupported_non_ascii)
-                return n
+                // Caution: **Take a character outside ASCII whole, or refuse it.** One byte of
+                // `é` in the table would match the first byte of `è` too. A negated class and a
+                // range would need a test of whole characters, which the search does not make.
+                at: = r.pos - 1
+                size: = r.pat.utf8_seq_len(at).unwrap_or(0)
+                past: = at + size
+                range: =
+                    past + 1 < r.pat.len && (r.pat.ptr + past)$ == '-' &&
+                    (r.pat.ptr + past + 1)$ != ']'
+                if size == 0 || n.neg || range
+                    r.fail(.unsupported_non_ascii)
+                    return n
+                wide.push(r.pat.sub(at, size))
+                r.pos = past
+                continue
             if r.peek() == '-' && r.pos + 1 < r.pat.len && (r.pat.ptr + r.pos + 1)$ != ']'
                 r.advance() // consume the '-'
                 $hi: = r.advance()
@@ -215,7 +257,7 @@ impl Compiler
             else
                 n.set[lo] = true
         r.advance() // consume the ']'
-        return n
+        return class_with(n, wide@)
 
     fn parse_atom(r: Self$@): Rx_node$@ //<
         //< Parses one atom, without its quantifier
@@ -230,9 +272,9 @@ impl Compiler
         if c == '.'
             return Rx_kind.any.new_node()
         if c == '^'
-            return Rx_kind.start_anchor.new_node()
+            return (Rx_kind.line_start if r.multi_line else Rx_kind.start_anchor).new_node()
         if c == '$'
-            return Rx_kind.end_anchor.new_node()
+            return (Rx_kind.line_end if r.multi_line else Rx_kind.end_anchor).new_node()
         if c == '['
             return r.parse_class()
         if c == '\\'
@@ -409,10 +451,24 @@ priv fn holds(kind: Rx_kind, text: U8[], ti: Sz): Bool //< whether a zero-width 
         return ti == 0
     case .end_anchor
         return ti == text.len
+    case .line_start
+        return ti == 0 || (text.ptr + ti - 1)$ == '\n'
+    case .line_end
+        return is_line_end(text, ti)
     case .word_boundary
         return is_word_edge(text, ti)
     default
         return !is_word_edge(text, ti)
+
+priv fn is_line_end(text: U8[], ti: Sz): Bool //< whether a line ends at ti, for `$` in lines
+    //< **`\r\n` is one line end**: `$` holds before its `\r`, not between the two. A `\r` alone
+    //< ends no line.
+    if ti == text.len
+        return true
+    at: = (text.ptr + ti)$
+    if at == '\n'
+        return ti == 0 || (text.ptr + ti - 1)$ != '\r'
+    return at == '\r' && ti + 1 < text.len && (text.ptr + ti + 1)$ == '\n'
 
 priv struct Threads //< the ways alive at one byte, in priority order, each with its slots
     //< A sparse set: `has` and `put` cost one look each, and emptying it is `len = 0`.
@@ -482,7 +538,7 @@ impl Vm
         (r.walk + r.walk_len)$ = frame
         r.walk_len += 1
 
-    fn add(r: Self$@, prog: List<|Inst|>$@, to: Threads$@, pc0: Sz, text: U8[], at: Sz) //<
+    fn add(r: Self$@, prog: List<|Inst|>@, to: Threads$@, pc0: Sz, text: U8[], at: Sz) //<
         //< Adds the way at step pc0, with the slots in `r.slots`, and every way it reaches at `at`
         //< Through the steps that read no byte, by a list rather than recursion. A state already
         //< there is passed by: one of higher priority reached it first.
@@ -497,7 +553,7 @@ impl Vm
             r.walk_len -= 1
             f = (r.walk + r.walk_len)$
 
-    fn follow(r: Self$@, prog: List<|Inst|>$@, to: Threads$@, pc0: Sz, k0: Sz, text: U8[], at: Sz) //<
+    fn follow(r: Self$@, prog: List<|Inst|>@, to: Threads$@, pc0: Sz, k0: Sz, text: U8[], at: Sz) //<
         //< Follows one way from step pc0 to a byte step, the end, or a state already put
         //< Each other way a split offers, and each slot to put back, goes on the walk for `add`.
         $pc: = pc0
@@ -631,26 +687,31 @@ priv fn alts_all_anchored(alts: List<|List<|Rx_node$@|>|>@): Bool //<
             return false
     return true
 
+pub struct Regex_options //< how `compile_with` reads a pattern; a field left out is `false`
+    pub ignore_case: Bool //<
+        //< ASCII letters match in either case: `[a-z]` takes `Q`, and `[^a]` takes neither `a`
+        //< nor `A`. A byte past ASCII matches itself alone.
+    pub multi_line: Bool //<
+        //< `^` also matches right after each `\n`, and `$` right before each `\n` or `\r\n`
+        //< Without it, `^` and `$` match only at the text's start and end.
+
 impl Regex
     pub fn compile( //< reads a pattern once, so it can be matched many times
+        //< The same as `compile_with` with every option left out.
         pattern: U8[], //< the pattern's text
     ): Regex$@!Regex_error
-        return Regex.compiled(pattern, false)!
+        return Regex.compile_with(pattern, ::{})!
 
-    pub fn compile_ignoring_case( //< `compile`, with ASCII letters matching in either case
-        //< `[a-z]` then takes `Q`, and `[^a]` takes neither `a` nor `A`. A byte past ASCII matches
-        //< itself alone, as `compile` reads it.
+    pub fn compile_with( //< `compile`, with the options asked for
+        //< Write only the options wanted: `compile_with(p, ::{ .multi_line = true })`.
         pattern: U8[], //< the pattern's text
+        options: Regex_options, //< how to read it
     ): Regex$@!Regex_error
-        return Regex.compiled(pattern, true)!
-
-    priv fn compiled(pattern: U8[], fold_case: Bool): Regex$@!Regex_error //<
-        //< `compile`, folding the letters' case where asked
-        //< Caution: **On failure, free the tree before throwing.** The parse returns the whole
-        //< tree even on an error (Compiler's description says why); this is the only place it is
-        //< freed.
+        // Caution: **On failure, free the tree before throwing.** The parse returns the whole tree
+        // even on an error (Compiler's description says why); this is the only place it is freed.
         $c: = Compiler::{ .pat = pattern, .pos = 0, .depth = 0,
-            .stack = Stack_limit.later(STACK_MARGIN), .err = .none, .groups = 0 }
+            .stack = Stack_limit.later(STACK_MARGIN), .err = .none,
+            .multi_line = options.multi_line, .groups = 0 }
         $alts: = c.parse_alts()
         if c.pos < c.pat.len
             // a ')' is left over == there was no matching '('
@@ -658,7 +719,7 @@ impl Regex
         if e: = c.err
             free_rx_alts(alts@)
             throw e
-        if fold_case
+        if options.ignore_case
             fold_case_alts(alts@)
         $e: = Emitter::{ .prog = List<|Inst|>(null), .depth = 0, .states = 0 }
         e.alts(alts@)
@@ -687,7 +748,7 @@ impl Regex
         //< the slots a way holds: the match's start and end, then the groups'
         return 2 + 2 * r.groups
 
-    priv fn search(r: Self$@, text: U8[], from: Sz, vm: Vm$@): Bool //<
+    priv fn search(r: Self@, text: U8[], from: Sz, vm: Vm$@): Bool //<
         //< Searches text from `from`, leaving the match in `vm.best` and `vm.end`
         //< **Every start runs in the same pass**, a later start with lower priority than the ways
         //< already alive. The match found is the leftmost. Among those it is the one the pattern's
@@ -747,7 +808,7 @@ impl Regex
     fn visits( //< how many states one search through the text visits: its work
         //< It is at most `states` for each byte, plus one. It is package-wide, so `std/tests` can
         //< hold a search to that bound and check that the work grows linearly with the text.
-        r: Self$@,
+        r: Self@,
         text: U8[], //< the text to search
     ): Sz
         defer $vm: = new_vm(r.states, r.width())
@@ -755,7 +816,7 @@ impl Regex
         return vm.visits
 
     pub fn find( //< the first matched span, or none when nothing matches
-        r: Self$@,
+        r: Self@,
         text: U8[], //< the text to search
     ): Match?
         defer $vm: = new_vm(r.states, r.width())
@@ -770,7 +831,7 @@ impl Regex
         //< Caution: **Over a text built for the pattern, it takes time quadratic in the text.** Do
         //< not run it with both the pattern and the text from outside; cap the text, or call
         //< `find`.
-        r: Self$@,
+        r: Self@,
         text: U8[], //< the text to search
         arena: Arena$@, //< where the list goes; null means the heap and a `free()`
     ): List<|Match|>
@@ -780,18 +841,55 @@ impl Regex
         for from <= text.len && r.search(text, from, vm@)
             m: = r.found(vm@)
             out.push(m)
-            // A step of one byte would put the next start inside a character.
-            from =
-                (m.end if m.end > m.start
-                else m.start + text.utf8_seq_len(m.start).unwrap_or(1))
+            from = next_start(m, text)
         return out
 
+    pub fn replace( //< a new string with every match replaced by a fixed text
+        //< **`new` is copied as it is**: `$1` and `\1` are plain characters there. To put a group
+        //< in the result, use `replace_by`. The matches and the time are those of `find_all`.
+        r: Self@,
+        text: U8[], //< the text to search
+        new: U8[], //< the text to put in place of each match
+        arena: Arena$@, //< where the new string goes; null uses the global heap, freed with `dealloc`
+    ): U8[]
+        return r.replace_by(text,
+            fn(_found: Match, _text: U8[]; new: U8[]): U8[] { return new }, arena)
+
+    pub fn replace_by( //< a new string with each match replaced by what `make` returns for it
+        //< `make` takes the match and the whole text, so `m.group(1, text)` reads a group. Its
+        //< answer is copied at once, so a scratch arena can hold it. The matches are those
+        //< `find_all` gives, empty ones included.
+        //< Caution: **Its time is `find_all`'s**, quadratic over a text built for the pattern.
+        r: Self@,
+        text: U8[], //< the text to search
+        make: Callable2<|Match, U8[], U8[]|>, //< the replacement for one match
+        arena: Arena$@, //< where the new string goes; null uses the global heap, freed with `dealloc`
+    ): U8[]
+        defer $out: = List<|U8|>(null)
+        defer $vm: = new_vm(r.states, r.width())
+        $from: Sz = 0
+        $kept: Sz = 0
+        for from <= text.len && r.search(text, from, vm@)
+            m: = r.found(vm@)
+            out.push_all(text.sub(kept, m.start - kept))
+            out.push_all(make.call(m, text))
+            kept = m.end
+            from = next_start(m, text)
+        out.push_all(text.sub_from(kept))
+        return arena.dup_str(out.slice())
+
     pub fn is_match( //< whether anything in the text matches
-        r: Self$@,
+        r: Self@,
         text: U8[], //< the text to search
     ): Bool
         defer $vm: = new_vm(r.states, 0)
         return r.search(text, 0, vm@)
+
+priv fn next_start(found: Match, text: U8[]): Sz //< where the search after a match starts
+    //< **An empty match steps one whole character**: a step of one byte would put the next start
+    //< inside a character. Where the bytes form no character, the step is one byte.
+    return (found.end if found.end > found.start
+        else found.start + text.utf8_seq_len(found.start).unwrap_or(1))
 
 impl Regex: Manual_free //< it owns its resources and frees them in `free()`
     pub fn free(r: Self$@) //< frees the compiled tree and its program

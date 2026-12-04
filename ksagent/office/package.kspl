@@ -24,7 +24,7 @@ struct Rel //< one relationship of a part
     kind: U8[] //< the last segment of its type: `officeDocument`, `styles`, `worksheet` …
     target: U8[] //< the part it names, as a name inside the zip
 
-fn rels_of(zip: Zip$@, part: U8[], arena: Arena$@): List<|Rel|>!U8[] //<
+fn rels_of(zip: Zip@, part: U8[], arena: Arena$@): List<|Rel|>!U8[] //<
     //< The relationships of a part (`""` for the package itself); none when it has no rels part
     //< A relationship to something outside the file (`TargetMode="External"`) is left out.
     slash: = part.rfind_char('/')
@@ -34,20 +34,20 @@ fn rels_of(zip: Zip$@, part: U8[], arena: Arena$@): List<|Rel|>!U8[] //<
     $out: = List<|Rel|>(arena)
     if !zip.has(rels_name, arena)
         return out
-    $x: = xml.reader(zip.part(rels_name, arena)!, arena)!
+    $x: = xml.reader(zip.part(rels_name, arena)!, arena)
     for
         ev: = x.next()!
         if ev == xml.Event.done
             break
         if !x.is(.start, "Relationship")
             continue
-        mode: = x.attr_or("TargetMode", "", arena)!
+        mode: = x.attr_or("TargetMode", "")
         if mode.equals("External")
             continue
-        kind: = x.attr_or("Type", "", arena)!
-        target: = x.attr_or("Target", "", arena)!
+        kind: = x.attr_or("Type", "")
+        target: = x.attr_or("Target", "")
         out
-            .push(Rel::{ .id = x.attr_or("Id", "", arena)!,
+            .push(Rel::{ .id = x.attr_or("Id", ""),
             .kind = kind.sub_from(kind.rfind_char('/').unwrap_or(-1) + 1),
             .target = resolve(dir, target, arena)! })
     return out
@@ -58,7 +58,7 @@ fn find(rels: List<|Rel|>@, kind: U8[]): U8[] //< the target of the first relati
             return rels.get(i).target
     return ""
 
-fn main_part(zip: Zip$@, arena: Arena$@): U8[]!U8[] //< the part the package's own rels name first
+fn main_part(zip: Zip@, arena: Arena$@): U8[]!U8[] //< the part the package's own rels name first
     rels: = rels_of(zip, "", arena)!
     main: = find(rels@, "officeDocument")
     if main.len == 0
