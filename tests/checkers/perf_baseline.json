@@ -1,20 +1,20 @@
 {
   "cold": {
-    "compile_ms": 11561,
-    "peak_bytes": 418862733
+    "compile_ms": 9416,
+    "peak_bytes": 489881560
   },
   "warm": {
-    "compile_ms": 6337,
-    "peak_bytes": 348656757
+    "compile_ms": 5287,
+    "peak_bytes": 351600040
   },
   "work": {
-    "compile_instructions": 3698710403,
-    "run_instructions": 631204269
+    "compile_instructions": 4075613056,
+    "run_instructions": 634520312
   },
   "serve": {
-    "server_instructions": 79572981
+    "server_instructions": 80080321
   },
   "lsp": {
-    "worker_instructions": 10088954634
+    "worker_instructions": 10326317030
   }
 }

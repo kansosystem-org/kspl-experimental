@@ -470,6 +470,7 @@ The columns are separated by tabs, and the lines are sorted by key:
 
 * **The key is a declaration's identity**: `<the enclosing type>.<the name>`, or the name alone where nothing encloses it. An `impl`'s enclosing type is its target type as spelled (a `Box<|T|>` and a `Box<|I32|>` are different APIs), and a conformance to a trait is `<the target>:<the trait>`.
 * **The attributes are part of the key**: `#cfg` is the only way to write one name twice.
+* **A member the compiler adds to an enum is a row too** (`variant_name()` and the others, [§7.4](#74-ksplc-doc-what-a-file-publishes-as-a-reference)). A payload added to a variant takes `variants()` away, and the record shows it.
 * **A `pub extern` declaration is a row like any other.** An item of a `#cfg` group carries the group's attributes in its key too, as a method's carries its `impl`'s.
 * **The spelling is the source with its whitespace folded**: each run of whitespace becomes one, and line comments are dropped. **The inside of a string is not folded** (a default argument's literal is part of the spelling).
 * **The documentation holds the declaration's `//<` run**, its summary and the detail below it, joined by spaces. A parameter's `//<`, and the one on the return's line, each get a row of their own.
@@ -1180,4 +1181,5 @@ It prints, as Markdown on standard output, each declaration a file publishes as 
 * **It reads what the record reads** ([§2.9.4](#294-writing-out-the-published-api---emit-surface)): the source alone, with no analysis. So it answers in a fraction of a second and cannot disagree with `SURFACE.txt`. `--surface-scope=all` shows what is not `pub` as well.
 * **A name that resolves to nothing is an error** (exit 1), naming what was looked for, and so is an entry the file does not publish. A file in a folder that cannot be read is named in the listing, not dropped.
 * **What is declared without `pub` names `--surface-scope=all`**: a file that publishes nothing, an entry declared without `pub`, and a folder where no file publishes. An application's files publish nothing, so an empty answer would leave its reader nowhere to go. An entry declared nowhere does not name it.
+* **An enum lists the members the compiler adds to it**, each with a one-line description ending `(made by the compiler)`. Every enum has `variant_name()`. One with no type parameters and no payload also has `variants()`, `from_variant_name()` and `from_tag()`. A member the file writes itself is shown as written. The record holds the same rows.
 * **A link in a description resolves from the source's folder**, as it does in the source. A dotted name of an entry of the same file becomes a link to it; another file's stays text, and `ksplc doc` on that file shows it.

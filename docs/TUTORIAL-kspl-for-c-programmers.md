@@ -247,7 +247,7 @@ priv struct Item
     count: I32
 ```
 
-**A struct's name is its type, so no `typedef struct` is needed.** Its fields are laid out as C lays them out. `Item::{ .name = "bolt", .count = 3 }` builds one, as C99's designated initializers do, and a field left out is 0.
+**A struct's name is its type, so no `typedef struct` is needed.** Its fields are laid out as C lays them out. `Item::{ .name = "bolt", .count = 3 }` builds one, as C99's designated initializers do, and a field left out is 0. An optional field (`T?`) left out is `.none`.
 
 **What you gain:** Less to write than C, with the same layout, so a struct passes to C code unchanged.
 

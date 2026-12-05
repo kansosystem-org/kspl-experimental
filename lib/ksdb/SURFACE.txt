@@ -10,10 +10,14 @@ ksdb/log	Cursor.payload_at	pub fn payload_at(r: Self@): Sz
 ksdb/log	Cursor.read	pub fn read(r: Self@, dst: U8$[]): Sz!Ksdb_error
 ksdb/log	HEADER_SIZE	pub const HEADER_SIZE: Sz = 8
 ksdb/log	Ksdb_error	pub enum Ksdb_error
+ksdb/log	Ksdb_error.from_tag	pub fn from_tag(tag: I64): Ksdb_error?
+ksdb/log	Ksdb_error.from_variant_name	pub fn from_variant_name(name: U8[]): Ksdb_error?
 ksdb/log	Ksdb_error.full	full
 ksdb/log	Ksdb_error.not_found	not_found
 ksdb/log	Ksdb_error.too_large	too_large
 ksdb/log	Ksdb_error.too_small	too_small
+ksdb/log	Ksdb_error.variant_name	pub fn variant_name(r: Ksdb_error): U8[]
+ksdb/log	Ksdb_error.variants	pub fn variants(): Ksdb_error[]
 ksdb/log	Ksdb_error.write_failed	write_failed
 ksdb/log	Log	pub struct Log
 ksdb/log	Log.append	pub fn append(r: Self$@, kind: U16, payload: U8[]): Void!Ksdb_error

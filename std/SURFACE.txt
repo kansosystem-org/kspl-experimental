@@ -15,6 +15,7 @@ std/argparse	Argument_error.unexpected_arg	unexpected_arg(name: U8[])
 std/argparse	Argument_error.unexpected_value	unexpected_value(name: U8[])
 std/argparse	Argument_error.unknown_command	unknown_command(name: U8[])
 std/argparse	Argument_error.unknown_option	unknown_option(name: U8[])
+std/argparse	Argument_error.variant_name	pub fn variant_name(r: Argument_error): U8[]
 std/argparse	Argument_error:Formattable	impl Argument_error: Formattable
 std/argparse	Parser	pub struct Parser
 std/argparse	Parser.about	pub about: U8[]
@@ -112,10 +113,15 @@ std/channel	Channel<|T|>.send_for	pub fn send_for(r: Self@, value: T, timeout_ms
 std/channel	Channel<|T|>:Manual_free	impl<|T|> Channel<|T|>: Manual_free
 std/channel	Receive_end	pub enum Receive_end
 std/channel	Receive_end.closed	closed
+std/channel	Receive_end.from_tag	pub fn from_tag(tag: I64): Receive_end?
+std/channel	Receive_end.from_variant_name	pub fn from_variant_name(name: U8[]): Receive_end?
 std/channel	Receive_end.timed_out	timed_out
+std/channel	Receive_end.variant_name	pub fn variant_name(r: Receive_end): U8[]
+std/channel	Receive_end.variants	pub fn variants(): Receive_end[]
 std/channel	Send_refused	pub enum Send_refused<|T|>
 std/channel	Send_refused.closed	closed(value: T)
 std/channel	Send_refused.timed_out	timed_out(value: T)
+std/channel	Send_refused<|T|>.variant_name	pub fn variant_name(r: Send_refused<|T|>): U8[]
 std/chars	I32.is_unicode_space	pub fn is_unicode_space(r: Self): Bool
 std/chars	U8.hex_val	pub fn hex_val(r: Self): I32?
 std/chars	U8.is_alnum	pub fn is_alnum(r: Self): Bool
@@ -157,7 +163,11 @@ std/checked_int	Checked_arithmetic.checked_mul	fn checked_mul(r: Self, rhs: T): 
 std/checked_int	Checked_arithmetic.checked_sub	fn checked_sub(r: Self, rhs: T): T!Checked_error
 std/checked_int	Checked_error	pub enum Checked_error
 std/checked_int	Checked_error.div_by_zero	div_by_zero
+std/checked_int	Checked_error.from_tag	pub fn from_tag(tag: I64): Checked_error?
+std/checked_int	Checked_error.from_variant_name	pub fn from_variant_name(name: U8[]): Checked_error?
 std/checked_int	Checked_error.overflow	overflow
+std/checked_int	Checked_error.variant_name	pub fn variant_name(r: Checked_error): U8[]
+std/checked_int	Checked_error.variants	pub fn variants(): Checked_error[]
 std/checked_int	Checked_negation	pub trait Checked_negation<|T|>
 std/checked_int	Checked_negation.checked_neg	fn checked_neg(r: Self): T!Checked_error
 std/checked_int	I16.checked_add	pub fn checked_add(r: Self, rhs: I16): I16!Checked_error
@@ -222,8 +232,12 @@ std/diff	Block.len	pub len: Sz
 std/diff	Op_kind	pub enum Op_kind
 std/diff	Op_kind.delete	delete
 std/diff	Op_kind.equal	equal
+std/diff	Op_kind.from_tag	pub fn from_tag(tag: I64): Op_kind?
+std/diff	Op_kind.from_variant_name	pub fn from_variant_name(name: U8[]): Op_kind?
 std/diff	Op_kind.insert	insert
 std/diff	Op_kind.replace	replace
+std/diff	Op_kind.variant_name	pub fn variant_name(r: Op_kind): U8[]
+std/diff	Op_kind.variants	pub fn variants(): Op_kind[]
 std/diff	Opcode	pub struct Opcode
 std/diff	Opcode.a_end	pub a_end: Sz
 std/diff	Opcode.a_start	pub a_start: Sz
@@ -307,13 +321,18 @@ std/ds	U8[]:Hashable<|U8[]|>	impl U8[]: Hashable<|U8[]|>
 std/ds	fmix32	pub fn fmix32(hash: U32): U32
 std/fs	Dir_trust	pub enum Dir_trust
 std/fs	Dir_trust.foreign	foreign
+std/fs	Dir_trust.from_tag	pub fn from_tag(tag: I64): Dir_trust?
+std/fs	Dir_trust.from_variant_name	pub fn from_variant_name(name: U8[]): Dir_trust?
 std/fs	Dir_trust.missing	missing
 std/fs	Dir_trust.own	own
 std/fs	Dir_trust.shared	shared
 std/fs	Dir_trust.unchecked	unchecked
+std/fs	Dir_trust.variant_name	pub fn variant_name(r: Dir_trust): U8[]
+std/fs	Dir_trust.variants	pub fn variants(): Dir_trust[]
 std/fs	Dot_names	pub enum Dot_names
 std/fs	Dot_names.allowed	allowed
 std/fs	Dot_names.refused	refused(shown: U8[][])
+std/fs	Dot_names.variant_name	pub fn variant_name(r: Dot_names): U8[]
 std/fs	File_info	pub struct File_info
 std/fs	File_info.kind	pub kind: File_kind
 std/fs	File_info.mtime	pub mtime: I64
@@ -321,7 +340,11 @@ std/fs	File_info.size	pub size: I64
 std/fs	File_kind	pub enum File_kind
 std/fs	File_kind.dir	dir
 std/fs	File_kind.file	file
+std/fs	File_kind.from_tag	pub fn from_tag(tag: I64): File_kind?
+std/fs	File_kind.from_variant_name	pub fn from_variant_name(name: U8[]): File_kind?
 std/fs	File_kind.other	other
+std/fs	File_kind.variant_name	pub fn variant_name(r: File_kind): U8[]
+std/fs	File_kind.variants	pub fn variants(): File_kind[]
 std/fs	File_lock	pub struct File_lock
 std/fs	File_lock.free	pub fn free(r: Self$@)
 std/fs	File_lock.take	pub fn take(path: U8[]): File_lock!Fs_error
@@ -336,16 +359,25 @@ std/fs	Fs_error.mkdir_failed	mkdir_failed(at: U8[])
 std/fs	Fs_error.not_found	not_found
 std/fs	Fs_error.operation_failed	operation_failed
 std/fs	Fs_error.too_deep	too_deep
+std/fs	Fs_error.variant_name	pub fn variant_name(r: Fs_error): U8[]
 std/fs	MAX_PATH_LEN	pub const MAX_PATH_LEN: Sz = 4095
 std/fs	Replace_access	pub enum Replace_access
+std/fs	Replace_access.from_tag	pub fn from_tag(tag: I64): Replace_access?
+std/fs	Replace_access.from_variant_name	pub fn from_variant_name(name: U8[]): Replace_access?
 std/fs	Replace_access.kept	kept
 std/fs	Replace_access.owner_only	owner_only
+std/fs	Replace_access.variant_name	pub fn variant_name(r: Replace_access): U8[]
+std/fs	Replace_access.variants	pub fn variants(): Replace_access[]
 std/fs	Secret_trust	pub enum Secret_trust
 std/fs	Secret_trust.foreign	foreign
+std/fs	Secret_trust.from_tag	pub fn from_tag(tag: I64): Secret_trust?
+std/fs	Secret_trust.from_variant_name	pub fn from_variant_name(name: U8[]): Secret_trust?
 std/fs	Secret_trust.missing	missing
 std/fs	Secret_trust.own	own
 std/fs	Secret_trust.shared	shared
 std/fs	Secret_trust.unchecked	unchecked
+std/fs	Secret_trust.variant_name	pub fn variant_name(r: Secret_trust): U8[]
+std/fs	Secret_trust.variants	pub fn variants(): Secret_trust[]
 std/fs	absolute	pub fn absolute(path: U8[], arena: Arena$@): U8[]!Fs_error
 std/fs	can_run	pub fn can_run(path: U8[]): Bool
 std/fs	copy_file	pub fn copy_file(from_path: U8[], to_path: U8[]): Void!Fs_error
@@ -462,6 +494,7 @@ std/http	Http_error.length_mismatch	length_mismatch
 std/http	Http_error.unsupported_close_delimited	unsupported_close_delimited
 std/http	Http_error.unsupported_transfer_encoding	unsupported_transfer_encoding
 std/http	Http_error.unsupported_version	unsupported_version
+std/http	Http_error.variant_name	pub fn variant_name(r: Http_error): U8[]
 std/http	MAX_HEAD_BYTES	pub const MAX_HEAD_BYTES: Sz = 64 * 1024
 std/http	Request	pub struct Request
 std/http	Request.body	pub body: U8$[]
@@ -502,6 +535,7 @@ std/http	write_request	pub fn write_request(stream: net.Byte_stream, method: U8[
 std/http_body	Body_piece	pub enum Body_piece
 std/http_body	Body_piece.data	data(bytes: U8[])
 std/http_body	Body_piece.done	done
+std/http_body	Body_piece.variant_name	pub fn variant_name(r: Body_piece): U8[]
 std/http_body	Body_piece.waiting	waiting
 std/http_body	Body_reader	pub struct Body_reader
 std/http_body	Body_reader.free	pub fn free(r: Self$@)
@@ -537,6 +571,7 @@ std/io	Io_error.file_not_found	file_not_found(path: U8[])
 std/io	Io_error.invalid_arg	invalid_arg
 std/io	Io_error.read_failed	read_failed(path: U8[])
 std/io	Io_error.too_large	too_large
+std/io	Io_error.variant_name	pub fn variant_name(r: Io_error): U8[]
 std/io	Io_error.write_failed	write_failed(path: U8[])
 std/io	Std_stream:Writer	impl Std_stream: Writer
 std/io	err	pub fn err(): Writer
@@ -583,6 +618,7 @@ std/json	Json_error.too_large	too_large
 std/json	Json_error.trailing_comma	trailing_comma
 std/json	Json_error.trailing_input	trailing_input
 std/json	Json_error.unexpected_eof	unexpected_eof
+std/json	Json_error.variant_name	pub fn variant_name(r: Json_error): U8[]
 std/json	MAX_NESTING_DEPTH	pub const MAX_NESTING_DEPTH: Sz = 500
 std/json	Member	pub struct Member
 std/json	Member.key	pub key: U8[]
@@ -616,6 +652,7 @@ std/json	Value.null_val	null_val
 std/json	Value.obj_members	pub fn obj_members(r: Self@): Member_seq
 std/json	Value.obj_val	obj_val(o: Object)
 std/json	Value.str_val	str_val(s: U8[])
+std/json	Value.variant_name	pub fn variant_name(r: Value): U8[]
 std/json	parse	pub fn parse(src: U8[], arena: Arena$@): Doc!Json_error
 std/jsonrpc	LENGTH_TAG	pub const LENGTH_TAG: U8[] = "Content-Length:"
 std/jsonrpc	MAX_BODY_BYTES	pub const MAX_BODY_BYTES: Sz = 16 * 1024 * 1024
@@ -623,7 +660,11 @@ std/jsonrpc	MAX_HEAD_BYTES	pub const MAX_HEAD_BYTES: Sz = 8192
 std/jsonrpc	Rpc_end	pub enum Rpc_end
 std/jsonrpc	Rpc_end.broken	broken
 std/jsonrpc	Rpc_end.closed	closed
+std/jsonrpc	Rpc_end.from_tag	pub fn from_tag(tag: I64): Rpc_end?
+std/jsonrpc	Rpc_end.from_variant_name	pub fn from_variant_name(name: U8[]): Rpc_end?
 std/jsonrpc	Rpc_end.timed_out	timed_out
+std/jsonrpc	Rpc_end.variant_name	pub fn variant_name(r: Rpc_end): U8[]
+std/jsonrpc	Rpc_end.variants	pub fn variants(): Rpc_end[]
 std/jsonrpc	VERSION	pub const VERSION: U8[] = "2.0"
 std/jsonrpc	content_length	pub fn content_length(head: U8[], limit: Sz): Sz?!Rpc_end
 std/jsonrpc	encode	pub fn encode(method: U8[], params: json.Value, id: I32, arena: Arena$@): U8[]
@@ -666,6 +707,7 @@ std/lang	Not.not	fn not(r: Self): Output
 std/lang	Option	pub enum Option<|T|>
 std/lang	Option.none	none
 std/lang	Option.some	some(value: T)
+std/lang	Option<|T|>.variant_name	pub fn variant_name(r: Option<|T|>): U8[]
 std/lang	Ord	pub trait Ord<|Other|>
 std/lang	Ord.ge	fn ge(r: Self, other: Other): Bool
 std/lang	Ord.gt	fn gt(r: Self, other: Other): Bool
@@ -692,6 +734,7 @@ std/lang	Ref_counted.retain	priv fn retain(r: Self)
 std/lang	Result	pub enum Result<|T, E|>
 std/lang	Result.err	err(error: E)
 std/lang	Result.ok	ok(value: T)
+std/lang	Result<|T, E|>.variant_name	pub fn variant_name(r: Result<|T, E|>): U8[]
 std/lang	Slice	pub struct Slice<|$T|>
 std/lang	Slice.len	pub len: Sz
 std/lang	Slice.ptr	pub ptr: T$@
@@ -725,8 +768,12 @@ std/libc	snprintf	pub extern fn snprintf(str: Void$@, size: Sz, format: Void@, .
 std/libc	strtod	pub extern fn strtod(nptr: Void$@, endptr: Void$@): F64
 std/log	Level	pub enum Level
 std/log	Level.error	error
+std/log	Level.from_tag	pub fn from_tag(tag: I64): Level?
+std/log	Level.from_variant_name	pub fn from_variant_name(name: U8[]): Level?
 std/log	Level.hint	hint
 std/log	Level.information	information
+std/log	Level.variant_name	pub fn variant_name(r: Level): U8[]
+std/log	Level.variants	pub fn variants(): Level[]
 std/log	Level.warning	warning
 std/log	Log	pub struct Log
 std/log	Log.at	pub fn at(r: Self$@, lv: Level, file: U8[] = caller_file, line: Sz = caller_line): Writer?
@@ -811,10 +858,14 @@ std/net	Net_error.addr_buffer_too_small	addr_buffer_too_small
 std/net	Net_error.bad_port	bad_port
 std/net	Net_error.bind_failed	bind_failed
 std/net	Net_error.connect_failed	connect_failed
+std/net	Net_error.from_tag	pub fn from_tag(tag: I64): Net_error?
+std/net	Net_error.from_variant_name	pub fn from_variant_name(name: U8[]): Net_error?
 std/net	Net_error.io_failed	io_failed
 std/net	Net_error.resolve_failed	resolve_failed
 std/net	Net_error.set_option_failed	set_option_failed
 std/net	Net_error.timed_out	timed_out
+std/net	Net_error.variant_name	pub fn variant_name(r: Net_error): U8[]
+std/net	Net_error.variants	pub fn variants(): Net_error[]
 std/net	Net_error.would_block	would_block
 std/net	Peer_addr	pub struct Peer_addr
 std/net	Peer_addr.host_len	pub host_len: Sz
@@ -859,7 +910,11 @@ std/prng	Prng.next_f64	pub fn next_f64(r: Self$@): F64
 std/prng	Prng.next_u64	pub fn next_u64(r: Self$@): U64
 std/prng	Prng.state	pub state: U64
 std/rand	Rand_error	pub enum Rand_error
+std/rand	Rand_error.from_tag	pub fn from_tag(tag: I64): Rand_error?
+std/rand	Rand_error.from_variant_name	pub fn from_variant_name(name: U8[]): Rand_error?
 std/rand	Rand_error.unavailable	unavailable
+std/rand	Rand_error.variant_name	pub fn variant_name(r: Rand_error): U8[]
+std/rand	Rand_error.variants	pub fn variants(): Rand_error[]
 std/rand	fill	pub fn fill(buf: U8$[]): Void!Rand_error
 std/rand	u64	pub fn u64(): U64!Rand_error
 std/reactor	ERR_OR_CLOSED	pub const ERR_OR_CLOSED: U8 = 0x4
@@ -873,7 +928,11 @@ std/reactor	Reactor.register	pub fn register(r: Self$@, handle: I64, interest: U
 std/reactor	Reactor.wait	pub fn wait(r: Self$@, timeout_ms: I32): List<|Ready|>!Reactor_error
 std/reactor	Reactor:Manual_free	impl Reactor: Manual_free
 std/reactor	Reactor_error	pub enum Reactor_error
+std/reactor	Reactor_error.from_tag	pub fn from_tag(tag: I64): Reactor_error?
+std/reactor	Reactor_error.from_variant_name	pub fn from_variant_name(name: U8[]): Reactor_error?
 std/reactor	Reactor_error.poll_failed	poll_failed
+std/reactor	Reactor_error.variant_name	pub fn variant_name(r: Reactor_error): U8[]
+std/reactor	Reactor_error.variants	pub fn variants(): Reactor_error[]
 std/reactor	Ready	pub struct Ready
 std/reactor	Ready.revents	pub revents: U8
 std/reactor	Ready.token	pub token: Sz
@@ -897,7 +956,11 @@ std/refcount	Weak_arc	pub struct Weak_arc<|T|>
 std/refcount	Weak_arc<|T|>.upgrade	pub fn upgrade(r: Self@): Arc<|T|>!Weak_error
 std/refcount	Weak_arc<|T|>:Ref_counted	impl<|T|> Weak_arc<|T|>: Ref_counted
 std/refcount	Weak_error	pub enum Weak_error
+std/refcount	Weak_error.from_tag	pub fn from_tag(tag: I64): Weak_error?
+std/refcount	Weak_error.from_variant_name	pub fn from_variant_name(name: U8[]): Weak_error?
 std/refcount	Weak_error.value_dropped	value_dropped
+std/refcount	Weak_error.variant_name	pub fn variant_name(r: Weak_error): U8[]
+std/refcount	Weak_error.variants	pub fn variants(): Weak_error[]
 std/refcount	Weak_rc	pub struct Weak_rc<|T|>
 std/refcount	Weak_rc<|T|>.upgrade	pub fn upgrade(r: Self@): Rc<|T|>!Weak_error
 std/refcount	Weak_rc<|T|>:Ref_counted	impl<|T|> Weak_rc<|T|>: Ref_counted
@@ -917,6 +980,8 @@ std/regex	Regex.replace_by	pub fn replace_by(r: Self@, text: U8[], make: Callabl
 std/regex	Regex:Manual_free	impl Regex: Manual_free
 std/regex	Regex_error	pub enum Regex_error
 std/regex	Regex_error.dangling_quantifier	dangling_quantifier
+std/regex	Regex_error.from_tag	pub fn from_tag(tag: I64): Regex_error?
+std/regex	Regex_error.from_variant_name	pub fn from_variant_name(name: U8[]): Regex_error?
 std/regex	Regex_error.invalid_escape	invalid_escape
 std/regex	Regex_error.invalid_range	invalid_range
 std/regex	Regex_error.invalid_repeat	invalid_repeat
@@ -927,6 +992,8 @@ std/regex	Regex_error.unmatched_bracket	unmatched_bracket
 std/regex	Regex_error.unmatched_paren	unmatched_paren
 std/regex	Regex_error.unsupported_backreference	unsupported_backreference
 std/regex	Regex_error.unsupported_non_ascii	unsupported_non_ascii
+std/regex	Regex_error.variant_name	pub fn variant_name(r: Regex_error): U8[]
+std/regex	Regex_error.variants	pub fn variants(): Regex_error[]
 std/regex	Regex_options	pub struct Regex_options
 std/regex	Regex_options.ignore_case	pub ignore_case: Bool
 std/regex	Regex_options.multi_line	pub multi_line: Bool
@@ -1012,8 +1079,12 @@ std/str	Str:Formattable	impl Str: Formattable
 std/str	Str:Manual_free	impl Str: Manual_free
 std/str	Str:Writer	impl Str: Writer
 std/str	Str_error	pub enum Str_error
+std/str	Str_error.from_tag	pub fn from_tag(tag: I64): Str_error?
+std/str	Str_error.from_variant_name	pub fn from_variant_name(name: U8[]): Str_error?
 std/str	Str_error.invalid_format	invalid_format
 std/str	Str_error.out_of_bounds	out_of_bounds
+std/str	Str_error.variant_name	pub fn variant_name(r: Str_error): U8[]
+std/str	Str_error.variants	pub fn variants(): Str_error[]
 std/str	U8[].dedent	pub fn dedent(r: U8[], arena: Arena$@): U8[]
 std/str	U8[].join	pub fn join(r: U8[], parts: U8[][], arena: Arena$@): U8[]
 std/str	U8[].lines	pub fn lines(r: U8[], arena: Arena$@): List<|U8[]|>
@@ -1101,8 +1172,12 @@ std/strfmt	hex	pub fn hex(val: U64, digits: Sz): Hex_fmt
 std/strfmt	write_ptr #cfg(!freestanding)	pub fn write_ptr(out: Writer, val: Void$@): Writer
 std/strfmt	write_ptr #cfg(freestanding)	pub fn write_ptr(out: Writer, val: Void$@): Writer
 std/strnum	Strnum_error	pub enum Strnum_error
+std/strnum	Strnum_error.from_tag	pub fn from_tag(tag: I64): Strnum_error?
+std/strnum	Strnum_error.from_variant_name	pub fn from_variant_name(name: U8[]): Strnum_error?
 std/strnum	Strnum_error.invalid_format	invalid_format
 std/strnum	Strnum_error.out_of_bounds	out_of_bounds
+std/strnum	Strnum_error.variant_name	pub fn variant_name(r: Strnum_error): U8[]
+std/strnum	Strnum_error.variants	pub fn variants(): Strnum_error[]
 std/strnum	U8[].parse_size	pub fn parse_size(r: U8[], start: Sz = 0): Sz!Strnum_error
 std/strnum	U8[].to_count	pub fn to_count(r: U8[], limit: Sz): Sz!Strnum_error
 std/strnum	U8[].to_f64	pub fn to_f64(r: U8[]): F64!Strnum_error
@@ -1113,8 +1188,12 @@ std/subproc	Child.kill #cfg(!freestanding)	pub fn kill(r: Self$@)
 std/subproc	Child.wait #cfg(!freestanding)	pub fn wait(r: Self$@): I32?
 std/subproc	Child:Move_only #cfg(!freestanding)	impl Child: Move_only
 std/subproc	Feed_error	pub enum Feed_error
+std/subproc	Feed_error.from_tag	pub fn from_tag(tag: I64): Feed_error?
+std/subproc	Feed_error.from_variant_name	pub fn from_variant_name(name: U8[]): Feed_error?
 std/subproc	Feed_error.input_not_taken	input_not_taken
 std/subproc	Feed_error.spawn_failed	spawn_failed
+std/subproc	Feed_error.variant_name	pub fn variant_name(r: Feed_error): U8[]
+std/subproc	Feed_error.variants	pub fn variants(): Feed_error[]
 std/subproc	Job	pub struct Job
 std/subproc	Job.argv	pub argv: U8[][]
 std/subproc	Job.cwd	pub cwd: U8[]
@@ -1134,12 +1213,17 @@ std/subproc	Piped_child:Move_only #cfg(!freestanding)	impl Piped_child: Move_onl
 std/subproc	Read_end	pub enum Read_end
 std/subproc	Read_end.closed	closed
 std/subproc	Read_end.failed	failed
+std/subproc	Read_end.from_tag	pub fn from_tag(tag: I64): Read_end?
+std/subproc	Read_end.from_variant_name	pub fn from_variant_name(name: U8[]): Read_end?
 std/subproc	Read_end.timed_out	timed_out
+std/subproc	Read_end.variant_name	pub fn variant_name(r: Read_end): U8[]
+std/subproc	Read_end.variants	pub fn variants(): Read_end[]
 std/subproc	Run_error	pub enum Run_error
 std/subproc	Run_error.describe #cfg(!freestanding)	pub fn describe(r: Self@, what: U8[], tool: U8[])
 std/subproc	Run_error.exited	exited(code: I32, err: U8[])
 std/subproc	Run_error.spawn_failed	spawn_failed
 std/subproc	Run_error.timed_out	timed_out
+std/subproc	Run_error.variant_name	pub fn variant_name(r: Run_error): U8[]
 std/subproc	Run_result	pub struct Run_result
 std/subproc	Run_result.exit_code	pub exit_code: I32?
 std/subproc	Run_result.exited_with	pub fn exited_with(r: Self@, code: I32): Bool
@@ -1149,14 +1233,23 @@ std/subproc	Run_result.stderr_data	pub stderr_data: U8$[]
 std/subproc	Run_result.stdout_data	pub stdout_data: U8$[]
 std/subproc	Run_result.text	pub fn text(r: Self@, arena: Arena$@): U8[]
 std/subproc	Spawn_error	pub enum Spawn_error
+std/subproc	Spawn_error.from_tag	pub fn from_tag(tag: I64): Spawn_error?
+std/subproc	Spawn_error.from_variant_name	pub fn from_variant_name(name: U8[]): Spawn_error?
 std/subproc	Spawn_error.spawn_failed	spawn_failed
+std/subproc	Spawn_error.variant_name	pub fn variant_name(r: Spawn_error): U8[]
+std/subproc	Spawn_error.variants	pub fn variants(): Spawn_error[]
 std/subproc	Wait_end	pub enum Wait_end
 std/subproc	Wait_end.ended	ended(code: I32)
 std/subproc	Wait_end.running	running
 std/subproc	Wait_end.timed_out	timed_out
+std/subproc	Wait_end.variant_name	pub fn variant_name(r: Wait_end): U8[]
 std/subproc	Write_end	pub enum Write_end
 std/subproc	Write_end.closed	closed
+std/subproc	Write_end.from_tag	pub fn from_tag(tag: I64): Write_end?
+std/subproc	Write_end.from_variant_name	pub fn from_variant_name(name: U8[]): Write_end?
 std/subproc	Write_end.timed_out	timed_out
+std/subproc	Write_end.variant_name	pub fn variant_name(r: Write_end): U8[]
+std/subproc	Write_end.variants	pub fn variants(): Write_end[]
 std/subproc	run #cfg(!freestanding)	pub fn run(argv: U8[][], cwd: U8[], timeout_ms: I32, output_cap: Sz, arena: Arena$@): U8$[]!Run_error
 std/subproc	run_capture #cfg(!freestanding)	pub fn run_capture(argv: U8[][], cwd: U8[], timeout_ms: I32, output_cap: Sz, arena: Arena$@): Run_result!Spawn_error
 std/subproc	run_many #cfg(!freestanding)	pub fn run_many(jobs: Job[], max_parallel: Sz, timeout_ms: I32, output_cap: Sz, work_dir: U8[], arena: Arena$@): List<|Run_result!Spawn_error|>
@@ -1178,12 +1271,20 @@ std/sys	Args.get	pub fn get(r: Self@, index: Sz): U8[]
 std/sys	Args.len	pub len: Sz
 std/sys	Args:Index<|Sz, U8[]|>	impl Args: Index<|Sz, U8[]|>
 std/sys	Cwd_error	pub enum Cwd_error
+std/sys	Cwd_error.from_tag	pub fn from_tag(tag: I64): Cwd_error?
+std/sys	Cwd_error.from_variant_name	pub fn from_variant_name(name: U8[]): Cwd_error?
 std/sys	Cwd_error.unreadable	unreadable
+std/sys	Cwd_error.variant_name	pub fn variant_name(r: Cwd_error): U8[]
+std/sys	Cwd_error.variants	pub fn variants(): Cwd_error[]
 std/sys	Env_error #cfg(!freestanding)	pub enum Env_error
 std/sys	Env_error.bad_name #cfg(!freestanding)	bad_name
 std/sys	Env_error.bad_value #cfg(!freestanding)	bad_value
 std/sys	Env_error.empty_value #cfg(!freestanding)	empty_value
+std/sys	Env_error.from_tag #cfg(!freestanding)	pub fn from_tag(tag: I64): Env_error?
+std/sys	Env_error.from_variant_name #cfg(!freestanding)	pub fn from_variant_name(name: U8[]): Env_error?
 std/sys	Env_error.refused #cfg(!freestanding)	refused
+std/sys	Env_error.variant_name #cfg(!freestanding)	pub fn variant_name(r: Env_error): U8[]
+std/sys	Env_error.variants #cfg(!freestanding)	pub fn variants(): Env_error[]
 std/sys	Path_refusal	pub enum Path_refusal
 std/sys	Path_refusal.absolute	absolute
 std/sys	Path_refusal.backslash	backslash
@@ -1192,11 +1293,15 @@ std/sys	Path_refusal.colon	colon
 std/sys	Path_refusal.control	control
 std/sys	Path_refusal.device	device
 std/sys	Path_refusal.empty_segment	empty_segment
+std/sys	Path_refusal.from_tag	pub fn from_tag(tag: I64): Path_refusal?
+std/sys	Path_refusal.from_variant_name	pub fn from_variant_name(name: U8[]): Path_refusal?
 std/sys	Path_refusal.hidden	hidden
 std/sys	Path_refusal.link	link
 std/sys	Path_refusal.short_name	short_name
 std/sys	Path_refusal.text	pub fn text(r: Self): U8[]
 std/sys	Path_refusal.trailing_dot_or_space	trailing_dot_or_space
+std/sys	Path_refusal.variant_name	pub fn variant_name(r: Path_refusal): U8[]
+std/sys	Path_refusal.variants	pub fn variants(): Path_refusal[]
 std/sys	Path_refusal.wildcard	wildcard
 std/sys	SCRIPT_ENV_NAME	pub const SCRIPT_ENV_NAME: U8[] = "KSPL_SCRIPT"
 std/sys	Signal_handler	pub typedef Signal_handler = fn(sig: I32): Void
@@ -1247,7 +1352,11 @@ std/thread	Cond_var.wait_for	pub fn wait_for<|T|>(r: Self@, mutex: Mutex<|T|>@, 
 std/thread	Cond_var:Manual_free	impl Cond_var: Manual_free
 std/thread	Cond_var:Move_only	impl Cond_var: Move_only
 std/thread	Cond_wait	pub enum Cond_wait
+std/thread	Cond_wait.from_tag	pub fn from_tag(tag: I64): Cond_wait?
+std/thread	Cond_wait.from_variant_name	pub fn from_variant_name(name: U8[]): Cond_wait?
 std/thread	Cond_wait.timed_out	timed_out
+std/thread	Cond_wait.variant_name	pub fn variant_name(r: Cond_wait): U8[]
+std/thread	Cond_wait.variants	pub fn variants(): Cond_wait[]
 std/thread	Cond_wait.woken	woken
 std/thread	Counter_sz	pub struct Counter_sz
 std/thread	Counter_sz.add	pub fn add(r: Self@, delta: Sz)
@@ -1271,8 +1380,12 @@ std/thread	Thread:Move_only	impl Thread: Move_only
 std/thread	Thread_entry	pub typedef Thread_entry = fn(arg: Void$@): Void$@
 std/thread	Thread_error	pub enum Thread_error
 std/thread	Thread_error.cond_create_failed	cond_create_failed
+std/thread	Thread_error.from_tag	pub fn from_tag(tag: I64): Thread_error?
+std/thread	Thread_error.from_variant_name	pub fn from_variant_name(name: U8[]): Thread_error?
 std/thread	Thread_error.mutex_create_failed	mutex_create_failed
 std/thread	Thread_error.spawn_failed	spawn_failed
+std/thread	Thread_error.variant_name	pub fn variant_name(r: Thread_error): U8[]
+std/thread	Thread_error.variants	pub fn variants(): Thread_error[]
 std/thread	current_id	pub fn current_id(): Sz
 std/time	Civil	pub struct Civil
 std/time	Civil.day	pub day: I32
@@ -1300,7 +1413,11 @@ std/url	Query_seq	pub struct Query_seq
 std/url	Query_seq.next	pub fn next(r: Self$@): Query_param@?
 std/url	Query_seq:Iter<|Query_param@|>	impl Query_seq: Iter<|Query_param@|>
 std/url	Url_error	pub enum Url_error
+std/url	Url_error.from_tag	pub fn from_tag(tag: I64): Url_error?
+std/url	Url_error.from_variant_name	pub fn from_variant_name(name: U8[]): Url_error?
 std/url	Url_error.invalid_percent_encoding	invalid_percent_encoding
+std/url	Url_error.variant_name	pub fn variant_name(r: Url_error): U8[]
+std/url	Url_error.variants	pub fn variants(): Url_error[]
 std/url	decode_component	pub fn decode_component(text: U8[], arena: Arena$@): U8[]!Url_error
 std/url	encode	pub fn encode(text: U8[], arena: Arena$@): U8[]
 std/url	parse_query	pub fn parse_query(query: U8[], arena: Arena$@): Query!Url_error

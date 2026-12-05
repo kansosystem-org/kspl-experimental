@@ -28,8 +28,12 @@ ksxml/xml	DEFAULT_LIMITS	pub const DEFAULT_LIMITS: Limits = ::{ .input_bytes = 6
 ksxml/xml	Event	pub enum Event
 ksxml/xml	Event.done	done
 ksxml/xml	Event.end	end
+ksxml/xml	Event.from_tag	pub fn from_tag(tag: I64): Event?
+ksxml/xml	Event.from_variant_name	pub fn from_variant_name(name: U8[]): Event?
 ksxml/xml	Event.start	start
 ksxml/xml	Event.text	text
+ksxml/xml	Event.variant_name	pub fn variant_name(r: Event): U8[]
+ksxml/xml	Event.variants	pub fn variants(): Event[]
 ksxml/xml	Limits	pub struct Limits
 ksxml/xml	Limits.attributes	pub attributes: Sz
 ksxml/xml	Limits.depth	pub depth: Sz
@@ -71,6 +75,8 @@ ksxml/xml	Xml_error.bad_reference	bad_reference
 ksxml/xml	Xml_error.cdata_end_in_text	cdata_end_in_text
 ksxml/xml	Xml_error.dtd	dtd
 ksxml/xml	Xml_error.duplicate_attribute	duplicate_attribute
+ksxml/xml	Xml_error.from_tag	pub fn from_tag(tag: I64): Xml_error?
+ksxml/xml	Xml_error.from_variant_name	pub fn from_variant_name(name: U8[]): Xml_error?
 ksxml/xml	Xml_error.lt_in_value	lt_in_value
 ksxml/xml	Xml_error.mismatched_tag	mismatched_tag
 ksxml/xml	Xml_error.name_too_long	name_too_long
@@ -90,5 +96,7 @@ ksxml/xml	Xml_error.unknown_entity	unknown_entity
 ksxml/xml	Xml_error.unquoted_value	unquoted_value
 ksxml/xml	Xml_error.unsupported_encoding	unsupported_encoding
 ksxml/xml	Xml_error.value_too_large	value_too_large
+ksxml/xml	Xml_error.variant_name	pub fn variant_name(r: Xml_error): U8[]
+ksxml/xml	Xml_error.variants	pub fn variants(): Xml_error[]
 ksxml/xml	open	pub fn open(data: U8[], arena: Arena$@): Reader
 ksxml/xml	open_within	pub fn open_within(data: U8[], limits: Limits, arena: Arena$@): Reader

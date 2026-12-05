@@ -287,9 +287,11 @@ pub fn print_trace() //< writes this thread's latest error trace to standard err
 // The type records whether a value is present. Only `switch` can extract the value.
 // Exhaustiveness checking rejects a missing case for an absent value.
 // For shared ownership, use `Rc` or `Arc` from `std/refcount`. To propagate an error, use `!E`.
+// `none` comes first, so its tag is 0: a field left out of `::{}` or a global without a value
+// reads as absent, not as a `some` holding zero.
 pub enum Option<|T|> //< an optional value whose `switch` must handle absence
-    some(value: T) //< there is a value
     none //< there is no value
+    some(value: T) //< there is a value
 
 // ============================ Result ============================
 // `T!E` names this type. `return` supplies a value; `throw` supplies an error.

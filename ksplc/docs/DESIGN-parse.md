@@ -204,7 +204,7 @@ Read their reasons at `desugar_node` in `parse/desugar.kspl` before adding a Des
 | :-- | :-- | :-- |
 | **Parse / normalizing** | removing wrappers, moving modifiers, folding the type postfixes (`@` `$@` `[]`), dropping by `#cfg` | `normalize_ast` in `parse/normalize.kspl` |
 | | giving each `name: T = v` the shape later stages read (a `var` or `let` keyword, the name, the type, the value) | `flatten_var_decl_lists` in `parse/normalize_decl.kspl` (called by `normalize_by_kind` in `parse/normalize.kspl`) |
-| **Parse / loading** | synthesizing an `enum`'s `variant_name()`, `variants()` and `from_variant_name()` | `append_enum_members` in `parse/load.kspl` (["Synthesizing an `enum`'s members"](#synthesizing-an-enums-members)) |
+| **Parse / loading** | synthesizing an `enum`'s `variant_name()`, `variants()`, `from_variant_name()` and `from_tag()` | `append_enum_members` in `parse/load.kspl` (["Synthesizing an `enum`'s members"](#synthesizing-an-enums-members)) |
 | **Desugar** | string interpolation → a method chain | `desugar_string_call` in `parse/desugar.kspl` |
 | | a format specifier's SPEC `\{v:SPEC\}` → the arguments of `fmt_spec` / `fmt_plus` / `fmt_prec` / `fmt_hex` | `build_call` in `parse/format_spec.kspl` |
 | | `for x in`'s **collection expression** moved aside into a temporary variable | `desugar_for_in_loop` in `parse/desugar.kspl` |
@@ -295,7 +295,7 @@ impl E
             return "beta"
 ```
 
-**An `enum` with no type parameters whose variants carry no payload also gets `variants()` and `from_variant_name(name)`.** The reasons are "An enum lists its variants and reads one back" in [`docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md). They go into the same `impl`, after a constant array that lists the variants:
+**An `enum` with no type parameters whose variants carry no payload also gets `variants()`, `from_variant_name(name)` and `from_tag(tag)`.** The reasons are "An enum lists its variants and reads one back" in [`docs/DESIGN-programming-language.md`](../../docs/DESIGN-programming-language.md). They go into the same `impl`, after a constant array that lists the variants:
 
 ```kspl
 priv const _variants_of_E: E[2] = ::{ .alpha, .beta }
@@ -306,20 +306,26 @@ impl E
     pub fn from_variant_name(name: U8[]): E?
         for _v in _variants_of_E
             ... // compare _v.variant_name() with name, byte for byte
+    pub fn from_tag(tag: I64): E?
+        for _v in _variants_of_E
+            if I64::_v == tag
+                return .some(_v)
+        return .none
 ```
 
 * **The array is a top-level `const`**, so the returned slice does not point at a frame already gone.
 * **Its name and the lookup's locals open with `_`**, so no check reports what the user did not write.
 * **The lookup compares bytes itself**, since the `enum`'s file need not import `std/str`.
+* **`from_tag` compares each tag as an `I64`**, before any narrowing, as the cast `E::n` does. Every tag fits `I64`, an `enum E: U64`'s included.
 
 **It is not synthesized** in these cases:
 
 | case | why |
 | :-- | :-- |
 | the user has written a method of that name | it would be defined twice |
-| a variant has that name (`variants()` and `from_variant_name()` only) | `E.x` reads the variant first, so the method could not be called |
+| a variant has that name (`variants()`, `from_variant_name()` and `from_tag()` only) | `E.x` reads the variant first, so the method could not be called |
 | an `enum` carrying a const generic | the type arguments' names are not restored |
-| `variants()` and `from_variant_name()` on an `enum` with a type parameter or a payload variant | a top-level constant cannot hold a generic type, and a variant with a payload is no value without its data. Sema reports a use of either by name (`refuse_variant_list` in `sema/body/dot.kspl`) |
+| `variants()`, `from_variant_name()` and `from_tag()` on an `enum` with a type parameter or a payload variant | a top-level constant cannot hold a generic type, and a variant with a payload is no value without its data. Sema reports a use of any of them by name (`refuse_variant_list` in `sema/body/dot.kspl`) |
 
 **What it makes is placed at the `enum`'s name, and is marked as made by the compiler.** Parsed from a string, its positions would land on whatever the file's first lines hold, such as an `import` line.
 

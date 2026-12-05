@@ -1,6 +1,7 @@
 //< Enums: tags, a variant written short, the list of variants, and `Option`'s sugar
 import "std/ds"
 import "std/fs"
+import "std/str"
 import "std/verdict"
 
 // ==========================================
@@ -168,6 +169,52 @@ fn test_enum_variant_list()
     verdict.pass("")
 
 // ==========================================
+// The lookup by tag, which the compiler makes beside the lookup by name. The number is compared as
+// an I64 before any narrowing, as the cast `E::n` compares: 257 is no tag of `Byte_tag`, not 1.
+// ==========================================
+priv enum Signed_tag: I8 //< negative tags, held in a signed byte
+    below = -3
+    zero = 0
+
+priv enum Top_tag: U64 //< a tag at I64's highest value, held in a U64
+    low
+    top = 9223372036854775807
+
+priv enum Own_lookup //< writes its own `from_tag`, which is kept
+    a
+    b
+
+impl Own_lookup
+    priv fn from_tag(tag: I64): Own_lookup? //< 0 gives `b`, where the made one would give `a`
+        if tag == 0
+            return .some(.b)
+        return .none
+
+fn test_enum_from_tag()
+    verdict.start("[enum] the lookup by tag test...")
+    for v in Tagged.variants()
+        assert(Tagged.from_tag(I64::v).unwrap_or(.counted) == v, "each tag reads back")
+    assert(Tagged.from_tag(6).is_none(), "a gap between written tags finds nothing")
+    assert(Tagged.from_tag(-5).is_none(), "a negative number finds nothing")
+    assert(Tagged.from_tag(13).is_none(), "a number past the last tag finds nothing")
+    byte: U8 = 255
+    assert(Byte_tag.from_tag(byte).unwrap_or(.lo) == Byte_tag.hi, "a U8 argument")
+    assert(Byte_tag.from_tag(257).is_none(), "a number past the base type is not narrowed")
+    assert(Byte_tag.from_tag(0).is_none(), "a number below the first tag finds nothing")
+    wide: I64 = 5000000001
+    assert(Long_tag.from_tag(wide).unwrap_or(.big) == Long_tag.after, "an I64 argument")
+    assert(Wide_tag.from_tag(0x80000000).unwrap_or(.next) == Wide_tag.top, "a tag past I32")
+    assert(Signed_tag.from_tag(-3).unwrap_or(.zero) == Signed_tag.below, "a negative tag")
+    assert(Signed_tag.from_tag(253).is_none(), "a negative tag is not read from its byte")
+    assert(Top_tag.from_tag(9223372036854775807).unwrap_or(.low) == Top_tag.top,
+        "a U64 enum's highest tag")
+    assert(Top_tag.from_tag(-1).is_none(), "a U64 enum finds nothing for a negative number")
+    assert(Own_lookup.from_tag(0).unwrap_or(.a) == Own_lookup.b, "a written from_tag is kept")
+    assert(fs.File_kind.from_tag(I64::fs.File_kind.dir).unwrap_or(.file) == fs.File_kind.dir,
+        "another file's public enum")
+    verdict.pass("")
+
+// ==========================================
 // Variants joined by `,` in one case, binding the leading fields
 // Fewer names bind the leading fields, in a joined case as in a single one (7.1 in
 // `../../docs/SPEC-programming-language.md`).
@@ -253,3 +300,33 @@ fn test_option_sugar()
         r = res catch -1
     assert(r == 2, "`(I32!E)?` is an optional result")
     verdict.pass("`T?` and `Option<|T|>` are one type, and the marks apply from the left.")
+
+// ==========================================
+// An optional left at zero is `.none`: a field `::{}` leaves out, a global with no value, a zeroed
+// array. `none` comes first in `std/lang`, so its tag is 0.
+// ==========================================
+priv enum Model
+    first_model
+    second_model
+
+priv struct Settings //< a caller's defaults, written `::{}` with every field left out
+    model: Model?
+    level: U8?
+    name: str.Str?
+
+priv $chosen_level: U8? //< a global with no initializer
+priv $chosen_models: Model?[3] //< a zeroed global array
+
+fn test_zero_optional_is_none()
+    verdict.start("[Option] an optional left at zero is `.none` test...")
+    s: Settings = ::{}
+    assert(!s.model.is_some(), "an omitted enum optional is none, not its first variant")
+    assert(!s.level.is_some(), "an omitted U8? is none, not some(0)")
+    assert(!s.name.is_some(), "an omitted Str? is none")
+    assert(!chosen_level.is_some(), "a global U8? with no initializer is none")
+    for m in chosen_models
+        assert(!m.is_some(), "a zeroed global array of optionals holds none")
+    local: U8?[4] = ::{ .some(0) }
+    assert(local[0].unwrap_or(9) == 0, "a written some(0) stays some")
+    assert(!local[3].is_some(), "an element a literal leaves out is none")
+    verdict.pass("a field left out, a global with no value and a zeroed array all read as none.")

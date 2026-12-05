@@ -204,7 +204,7 @@ PANIC_FRAMES = ("kspl_std_lang_panic", "kspl_std_lang_bounds_panic", "kspl_check
 
 # An enum's cases, in the order `std/lang.kspl` declares them. Used where the debug information
 # has no names for them (below).
-STD_ENUM_CASES = {"Option": ("some", "none"), "Result": ("ok", "err")}
+STD_ENUM_CASES = {"Option": ("none", "some"), "Result": ("ok", "err")}
 
 
 def safe_get_unsigned(valobj, name, default=0):

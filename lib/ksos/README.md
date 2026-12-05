@@ -55,6 +55,7 @@ The table maps each RTOS word to everyday words and to the name in the code. Tas
 | a port | the part per architecture: context switching, the timer, interrupt control | `ksos_port_*` |
 | an interrupt handler (ISR, interrupt service routine) | Code that interrupts a task to handle a hardware event | `ksos_port_in_isr()` tells it apart |
 | a critical section | Code that runs with interrupts disabled | `irq_save()` / `irq_restore(state)` |
+| a sequence | A part's procedure of steps with waits and retries, written as a table and driven by one event loop, with no task | `Sequence<\|S\|>` (`lib/ksos/kernel/sequence.kspl`) |
 
 The kernel allocates no memory and needs no `malloc`: the caller supplies tasks, stacks, and queue buffers statically (`tcb_p` and `stack_p` in `lib/ksos/demo/posix/producer_consumer.kspl`).
 
@@ -62,7 +63,7 @@ The kernel allocates no memory and needs no `malloc`: the caller supplies tasks,
 
 | Folder | What it holds |
 | :-- | :-- |
-| `lib/ksos/kernel/` | The scheduler and the synchronizing primitives, with neither hardware nor libc |
+| `lib/ksos/kernel/` | The scheduler, the synchronizing primitives and the table of steps (`Sequence`), with neither hardware nor libc |
 | `lib/ksos/port/` | One folder per architecture and OS: the context switch, the timer and the boot |
 | `lib/ksos/drivers/` | Drivers reading and writing a microcontroller's registers directly |
 | `lib/ksos/net/` | A minimal network stack (ARP, IPv4, TCP) |
@@ -91,6 +92,13 @@ Read from the bottom of the dependencies up, so each file's prerequisites come f
 - `Sem` (`take`/`give`), `Queue<|T|>` (`send`/`recv`), `Mutex` (priority-inheriting `lock`/`unlock`) and `Event` (`wait`/`set` on `.all` or `.any` of bits).
 - The plain form waits until woken, `try_` returns at once, and `_for(ticks)` times out.
 - Interrupt handlers can call only operations that do not wait: `give`, `set`, and `try_*`.
+
+### A procedure as a table of steps: `lib/ksos/kernel/sequence.kspl`
+
+- For firmware with no tasks, where one loop calls each part's `step(now)` and the part returns when it wants its next call.
+- A `const` table of `Step<|S|>` rows holds the procedure: an action, a check, a timeout, tries with a gap between them, and where a failure goes. A row with only `wait` is a delay.
+- `Sequence<|S|>.of(table, poll)`, `start()`, `step(part, now)` and `reset()` (which cancels). `step` never waits; it returns `.at(time)`, `.done`, `.failed(place)` or `.idle`.
+- What it does not cover, and why it is not `async`, is "A procedure as a table of steps" in [`lib/ksos/docs/DESIGN-rtos.md`](docs/DESIGN-rtos.md#a-procedure-as-a-table-of-steps). `make ksos-sequence` runs it.
 
 ### Heap allocation and task management
 

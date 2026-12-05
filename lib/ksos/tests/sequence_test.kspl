@@ -1,0 +1,235 @@
+import "ksos/kernel/sequence" { Next, Sequence, Step }
+import "std/ds"
+import "std/verdict"
+
+// ==========================================
+// ksos/kernel/sequence: a procedure written as a table, on a fake clock.
+//
+// The part is a pretend external device that answers a chosen try of each command, a chosen time
+// after it was sent. **The loop jumps its clock straight to the time `step` returned**, as a loop
+// that sleeps would, so a busy loop shows as a count of calls, and wrong timing as a wrong time.
+// ==========================================
+
+priv const NEVER: U64 = ~0U64
+priv const STAGES: Sz = 10
+
+priv struct Dev //< the pretend device, and the clock the test sets before each call
+    now: U64
+    answer_on: Sz[STAGES] //< from which send of each command on it answers; 0 never answers
+    latency: U64 //< how long after a send the answer arrives
+    sends: Sz[STAGES] //< how many times each command was sent
+    last_send: U64 //< when the last command went out
+    reply_cmd: Sz
+    reply_at: U64 //< when the answer to the last send arrives; NEVER for none
+
+priv fn new_dev(latency: U64): Dev //< a device that answers every first try
+    $d: = Dev::{ .latency = latency, .reply_at = NEVER }
+    for i in Range.asc(STAGES)
+        d.answer_on[i] = 1
+    return d
+
+priv fn send(dev: Dev$@, cmd: Sz) //< sends one command; a new send forgets an earlier answer
+    dev.sends[cmd] += 1
+    dev.last_send = dev.now
+    dev.reply_cmd = cmd
+    answers: = dev.answer_on[cmd] > 0 && dev.sends[cmd] >= dev.answer_on[cmd]
+    dev.reply_at = dev.now + dev.latency if answers else NEVER
+
+priv fn replied(dev: Dev$@, cmd: Sz): Bool //< whether the answer to `cmd` has arrived
+    return dev.reply_cmd == cmd && dev.reply_at <= dev.now
+
+// The user's procedure: ten commands, each answered within 1 s, sent again 500 ms after a timeout,
+// three tries in all. Times are in ms.
+priv const BRING_UP: Step<|Dev|>[] = ::{::{ .name = "reset", .act = send, .check = replied,
+    .arg = 0, .wait = 1000, .tries = 3, .gap = 500 },
+    ::{ .name = "id", .act = send, .check = replied, .arg = 1, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "clock", .act = send, .check = replied, .arg = 2, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "power", .act = send, .check = replied, .arg = 3, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "mode", .act = send, .check = replied, .arg = 4, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "gamma", .act = send, .check = replied, .arg = 5, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "window", .act = send, .check = replied, .arg = 6, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "clear", .act = send, .check = replied, .arg = 7, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "wake", .act = send, .check = replied, .arg = 8, .wait = 1000, .tries = 3,
+    .gap = 500 },
+    ::{ .name = "on", .act = send, .check = replied, .arg = 9, .wait = 1000, .tries = 3,
+    .gap = 500 } }
+
+priv struct Run //< how a run ended, and what it cost
+    end: Next
+    calls: Sz //< the calls of `step`
+    at: U64 //< the clock when it ended
+
+priv fn run(seq: Sequence<|Dev|>$@, dev: Dev$@, from: U64, max_calls: Sz): Run //<
+    //< Calls `step` until it stops asking for a time, each time at the time it asked for
+    $now: = from
+    $calls: Sz = 0
+    for calls < max_calls
+        dev.now = now
+        answer: = seq.step(dev, now)
+        calls += 1
+        switch answer
+        case .at(t)
+            assert(t >= now, "step asks for a time not in the past")
+            now = t
+        default
+            return Run::{ .end = answer, .calls = calls, .at = now }
+    panic("the run did not end within its calls")
+
+priv fn failed_at(next: Next): Sz //< the place a failure names; the table's length for no failure
+    switch next
+    case .failed(place)
+        return place
+    default
+        return STAGES
+
+priv fn at_time(next: Next): U64 //< the time an `.at` asks for; 0 for any other answer
+    switch next
+    case .at(t)
+        return t
+    default
+        return 0
+
+priv fn is_done(next: Next): Bool
+    switch next
+    case .done
+        return true
+    default
+        return false
+
+priv fn is_idle(next: Next): Bool
+    switch next
+    case .idle
+        return true
+    default
+        return false
+
+fn test_sequence_runs_the_ten_stages() //<
+    //< Every answer arrives 200 ms after its send: the run takes 2 s, polled every 10 ms
+    verdict.start("[ksos/sequence] ten stages, each answered in time test...")
+    $d: = new_dev(200)
+    $seq: = Sequence<|Dev|>.of(BRING_UP, 10)
+    seq.start()
+    got: = run(seq@, d@, 0, 1000)
+    assert(is_done(got.end), "every stage succeeds")
+    assert(got.at == 2000, "each stage moves on when its answer arrives, 200 ms after its send")
+    for i in Range.asc(STAGES)
+        assert(d.sends[i] == 1, "each command goes out once")
+    assert(got.calls == 10 * 20 + 1, "20 polls a stage, 10 ms apart, then one call that sees done")
+    assert(is_done(seq.step(d@, 5000)), "a finished sequence stays done")
+    verdict.pass("Ten stages ran in 2 s, each command sent once, polled every 10 ms.")
+
+fn test_sequence_retries_after_the_gap() //<
+    //< A command answered on its third try goes out at 0, 1.5 s and 3 s
+    verdict.start("[ksos/sequence] a timeout, the gap and the next try test...")
+    $d: = new_dev(200)
+    d.answer_on[0] = 3
+    $seq: = Sequence<|Dev|>.of(BRING_UP, 0)
+    seq.start()
+    d.now = 0
+    assert(at_time(seq.step(d@, 0)) == 1000, "the first try waits 1 s for its answer")
+    assert(at_time(seq.step(d@, 1000)) == 1500, "the timeout waits out the 500 ms gap")
+    d.now = 1500
+    assert(at_time(seq.step(d@, 1500)) == 2500, "the second send waits 1 s again")
+    assert(d.sends[0] == 2 && d.last_send == 1500, "the second try went out at 1.5 s")
+    assert(at_time(seq.step(d@, 2500)) == 3000, "the second timeout waits out the gap")
+    d.now = 3000
+    assert(at_time(seq.step(d@, 3000)) == 4000, "the third send waits 1 s")
+    d.now = 4000 // poll 0: the loop wakes at the deadline, and the answer of 3.2 s is there
+    assert(at_time(seq.step(d@, 4000)) == 5000, "the answer moves on to the next stage at once")
+    assert(d.sends[0] == 3 && d.sends[1] == 1 && seq.current() == 1, "three tries, then stage 1")
+    verdict.pass("Tries went out at 0, 1.5 s and 3 s; the answer moved it to the next stage.")
+
+fn test_sequence_fails_after_the_last_try() //<
+    //< A command never answered fails at 4 s, after its third try at 3 s, naming its stage
+    verdict.start("[ksos/sequence] a stage that never answers test...")
+    $d: = new_dev(200)
+    d.answer_on[5] = 0
+    $seq: = Sequence<|Dev|>.of(BRING_UP, 10)
+    seq.start()
+    got: = run(seq@, d@, 0, 1000)
+    assert(failed_at(got.end) == 5, "the failure names stage 5 (gamma)")
+    assert(BRING_UP[failed_at(got.end)].name.equals("gamma"), "the table names the stage")
+    assert(d.sends[5] == 3, "the command went out three times")
+    assert(d.last_send == 1000U64 + 3000, "the last try went out 3 s after the first")
+    assert(got.at == 1000U64 + 4000, "it fails 1 s after the last try")
+    assert(d.sends[6] == 0, "no later command goes out")
+    assert(failed_at(seq.step(d@, 9000)) == 5, "a failed sequence stays failed")
+    verdict.pass("Stage 5 failed at 5 s after three tries, and nothing after it was sent.")
+
+priv const WITH_RESTART: Step<|Dev|>[] = ::{::{ .name = "reset", .act = send, .check = replied,
+    .arg = 0, .wait = 100 }, ::{ .name = "settle", .wait = 50 },
+    ::{ .name = "id", .act = send, .check = replied, .arg = 1, .wait = 100, .tries = 2, .gap = 20,
+    .on_fail = "reset" } }
+
+fn test_sequence_goes_to_the_named_step() //<
+    //< An `on_fail` starts again at the step it names; a row with only `wait` is a delay
+    verdict.start("[ksos/sequence] on_fail and a delay row test...")
+    $d: = new_dev(10)
+    d.answer_on[1] = 3 // the two tries of the first round fail; the restart's first try answers
+    $seq: = Sequence<|Dev|>.of(WITH_RESTART, 0)
+    seq.start()
+    got: = run(seq@, d@, 0, 100)
+    assert(is_done(got.end), "the restart succeeds")
+    assert(d.sends[0] == 2 && d.sends[1] == 3, "reset twice, id three times")
+    // reset 0..100, settle 100..150, id 150, 270 (fail at 370), reset 370..470, settle ..520,
+    // id at 520, answered at 530 and seen at the deadline 620.
+    assert(got.at == 620, "the delays and the waits add up")
+    verdict.pass("Two failed tries went back to reset, then the procedure finished.")
+
+fn test_sequence_cancel_mid_way() //<
+    //< `reset` stops it between two stages: nothing more is sent, and `start` begins again
+    verdict.start("[ksos/sequence] cancelling mid-way test...")
+    $d: = new_dev(200)
+    $seq: = Sequence<|Dev|>.of(BRING_UP, 0)
+    assert(is_idle(seq.step(d@, 0)), "a sequence not started is idle")
+    seq.start()
+    $now: U64 = 0
+    for _ in Range.asc(3) // stages 0, 1 and 2: each sends, then succeeds at its deadline
+        d.now = now
+        switch seq.step(d@, now)
+        case .at(t)
+            now = t
+        default
+            panic("a stage asks for a time")
+    assert(seq.current() == 2 && d.sends[2] == 1, "stage 2 is waiting for its answer")
+    seq.reset()
+    assert(is_idle(seq.step(d@, now + 5000)), "a cancelled sequence is idle")
+    assert(d.sends[3] == 0 && d.sends[2] == 1, "nothing more was sent")
+    seq.start()
+    d.now = now + 6000
+    assert(at_time(seq.step(d@, d.now)) == d.now + 1000, "the first stage waits 1 s again")
+    assert(d.sends[0] == 2 && seq.current() == 0, "start sends the first command again")
+    verdict.pass("Cancelling stopped the sends, and start began again at the first stage.")
+
+priv fn never(_dev: Dev$@, _arg: Sz): Bool
+    return false
+
+priv const QUICK_LOOP: Step<|Dev|>[] = ::{::{ .name = "a", .check = never, .on_fail = "b" },
+    ::{ .name = "b", .check = never, .on_fail = "a" } }
+
+fn test_sequence_never_holds_the_loop() //<
+    //< Failures with no wait that go round and round give the loop back after a bounded count
+    verdict.start("[ksos/sequence] a loop of failures with no wait test...")
+    $d: = new_dev(0)
+    $seq: = Sequence<|Dev|>.of(QUICK_LOOP, 0)
+    seq.start()
+    assert(at_time(seq.step(d@, 7)) == 7, "the call returns, asking to be called again now")
+    verdict.pass("A failure loop with no wait returned after the table's length plus one steps.")
+
+fn test_sequence_deadline_does_not_wrap() //<
+    //< A wait past the clock's end is held at the largest time, not wrapped into the past
+    verdict.start("[ksos/sequence] a wait near the end of the clock test...")
+    $d: = new_dev(200)
+    d.answer_on[0] = 0 // an answer's time would be past the clock's end too
+    $seq: = Sequence<|Dev|>.of(BRING_UP, 0)
+    seq.start()
+    d.now = NEVER - 10
+    assert(at_time(seq.step(d@, NEVER - 10)) == NEVER, "the deadline is held at the largest time")
+    verdict.pass("A deadline past the clock's end is held at its largest value.")

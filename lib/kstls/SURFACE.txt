@@ -8,10 +8,14 @@ kstls/tls	Tls_error.cert_verify_failed	cert_verify_failed
 kstls/tls	Tls_error.cert_wrong_host	cert_wrong_host
 kstls/tls	Tls_error.connect_failed	connect_failed
 kstls/tls	Tls_error.ctx_failed	ctx_failed
+kstls/tls	Tls_error.from_tag	pub fn from_tag(tag: I64): Tls_error?
+kstls/tls	Tls_error.from_variant_name	pub fn from_variant_name(name: U8[]): Tls_error?
 kstls/tls	Tls_error.handshake_failed	handshake_failed
 kstls/tls	Tls_error.handshake_timed_out	handshake_timed_out
 kstls/tls	Tls_error.io_failed	io_failed
 kstls/tls	Tls_error.own_cert_unusable	own_cert_unusable
+kstls/tls	Tls_error.variant_name	pub fn variant_name(r: Tls_error): U8[]
+kstls/tls	Tls_error.variants	pub fn variants(): Tls_error[]
 kstls/tls	Tls_stream	pub struct Tls_stream
 kstls/tls	Tls_stream.connect	pub fn connect(host: U8[], port: I32, handshake_ms: I32 = 10000, ca_file: U8[] = "", own_cert_file: U8[] = "", own_key_file: U8[] = "", server_name: U8[] = ""): Tls_stream$@!Tls_error
 kstls/tls	Tls_stream.free	pub fn free(r: Self$@)
@@ -47,17 +51,25 @@ kstls/tls_server	Tls_session.start	pub fn start(server: Tls_server$@): Tls_sessi
 kstls/tls_server	Tls_session.write	pub fn write(r: Self$@, tcp: net.Tcp_stream$@, buf: U8[]): Sz!Tls_session_error
 kstls/tls_server	Tls_session:Manual_free	impl Tls_session: Manual_free
 kstls/tls_server	Tls_session_error	pub enum Tls_session_error
+kstls/tls_server	Tls_session_error.from_tag	pub fn from_tag(tag: I64): Tls_session_error?
+kstls/tls_server	Tls_session_error.from_variant_name	pub fn from_variant_name(name: U8[]): Tls_session_error?
 kstls/tls_server	Tls_session_error.handshake_failed	handshake_failed
 kstls/tls_server	Tls_session_error.io_failed	io_failed
 kstls/tls_server	Tls_session_error.not_tls	not_tls
+kstls/tls_server	Tls_session_error.variant_name	pub fn variant_name(r: Tls_session_error): U8[]
+kstls/tls_server	Tls_session_error.variants	pub fn variants(): Tls_session_error[]
 kstls/tls_server	Tls_session_error.would_block	would_block
 kstls/tls_server	Tls_setup_error	pub enum Tls_setup_error
 kstls/tls_server	Tls_setup_error.certificate_refused	certificate_refused
 kstls/tls_server	Tls_setup_error.chain_out_of_order	chain_out_of_order
 kstls/tls_server	Tls_setup_error.cipher_refused	cipher_refused
 kstls/tls_server	Tls_setup_error.ctx_failed	ctx_failed
+kstls/tls_server	Tls_setup_error.from_tag	pub fn from_tag(tag: I64): Tls_setup_error?
+kstls/tls_server	Tls_setup_error.from_variant_name	pub fn from_variant_name(name: U8[]): Tls_setup_error?
 kstls/tls_server	Tls_setup_error.key_encrypted	key_encrypted
 kstls/tls_server	Tls_setup_error.key_mismatch	key_mismatch
 kstls/tls_server	Tls_setup_error.no_certificate	no_certificate
 kstls/tls_server	Tls_setup_error.no_client_ca	no_client_ca
 kstls/tls_server	Tls_setup_error.no_key	no_key
+kstls/tls_server	Tls_setup_error.variant_name	pub fn variant_name(r: Tls_setup_error): U8[]
+kstls/tls_server	Tls_setup_error.variants	pub fn variants(): Tls_setup_error[]

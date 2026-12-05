@@ -502,14 +502,15 @@ enum Tree<|T|>
 
 On a type with a hand-written `fmt`, that one wins (only `variant_name` is synthesized, never `fmt`). Interpolation uses `variant_name` for any expression of an enum type (`\{e\}`, `\{px.c\}`, `\{colors[0]\}`, `\{Color.red\}`). **A variant built with its payload in an interpolation (`\{Shape.circle(3)\}`) is a compile error.** The payload may do work, so it cannot be replaced by the name. Bind it to a name first. An `enum` with a hand-written `variant_name` gets none synthesized.
 
-**An `enum` with no type parameters whose variants carry no payload also gets two functions of the type**, synthesized in the same way:
+**An `enum` with no type parameters whose variants carry no payload also gets three functions of the type**, synthesized in the same way:
 
 | Function | What it returns |
 | :-- | :-- |
 | `E.variants(): E[]` | Every variant, in the order the declaration lists them. The elements are a constant: nothing is allocated, and every call returns the same ones |
 | `E.from_variant_name(name: U8[]): E?` | The variant whose `variant_name()` is `name`, the whole name matched byte for byte; `.none` for any other text |
+| `E.from_tag(tag: I64): E?` | The variant whose tag is `tag`; `.none` for any other number. It is the cast `E::n` that gives `.none` in place of stopping ([6.4](#64-type-conversion--and-implicit-casts)) |
 
-* **An `enum` with a payload variant gets neither.** Naming one is a compile error that names the variant carrying data.
+* **An `enum` with a payload variant gets none of them.** Naming one is a compile error that names the variant carrying data.
 * **A name the file already uses is left to it.** Where the file writes a method of that name for the `enum`, or the `enum` has a variant of that name, that one is not synthesized. `E.x` reads a variant before a function of the type, so with a variant named `variants`, `E.variants` is that variant.
 
 **Generic enums** declare type parameters `<|T|>` as a struct does. One copy of the code is built per filled-in type (monomorphization). A value is built with `Tree<|I32|>.leaf(0)` and taken apart with `switch`.
@@ -523,7 +524,7 @@ To compute, cast to the base type first (`I32::e + 1`). The checked cast `E::n` 
 
 **A tagged union has no built-in `==`.** On an enum whose variants carry data, `==` and `!=` are refused unless it implements `Eq` ("Its variants carry data, so it has no built-in '=='. Take it apart with 'switch'"). To ask which variant a value is, `switch` on it, or compare `variant_name()`.
 
-**Null safety (`T?`, that is `Option<|T|>`)**: `std/lang`'s `Option<|T|>` (`some(value: T)` / `none`), written `T?` ([3.2](#32-derived-types)), expresses "the value can be absent" with a type, not with a raw pointer's `null`. Its contents come out only through `switch`, and a `switch` missing a case is a compile error ([7.1](#71-branching)). So the `.none` case cannot be forgotten.
+**Null safety (`T?`, that is `Option<|T|>`)**: `std/lang`'s `Option<|T|>` (`none` / `some(value: T)`), written `T?` ([3.2](#32-derived-types)), expresses "the value can be absent" with a type, not with a raw pointer's `null`. Its contents come out only through `switch`, and a `switch` missing a case is a compile error ([7.1](#71-branching)). So the `.none` case cannot be forgotten. **The zero value of a `T?` is `.none`**: `none` is declared first, so its tag is 0 ([4.4.1](#441-top-level-variables)).
 
 Note: **There are exactly two shorter notations.** `if name: = expression` uses the value inside a block ("An `if` that binds an `Option`" in [7.1](#71-branching)). `x: = expression catch { return … }` takes the value or leaves ([8.3.2](#832-catching-an-error-catch)). There is no `?.` or `??`; `unwrap_or(v)` gives a value in place of `.none`.
 
@@ -1000,6 +1001,8 @@ Anything else is refused. A run-time computation (a function call, reading anoth
 * A top-level binding with no initializer (`priv $g: sync.Mutex`)
 * An array or slice literal (`$slots: Rc<|Conn|>[8] = ::{}`, and any element left unfilled)
 * A struct literal omitting visible fields (when something invisible sits **inside** such a field)
+
+**An enum's zero value is its first variant, holding zeros.** So a `T?` left at zero is `.none`, never a `.some` holding a zero. A `T!E` left at zero is `.ok` holding a zero, since `ok` is declared first.
 
 Where there is no allocator, the standard shape is `priv $g: sync.Mutex` with `g.init()` called at startup. The zero value of an ARC handle (`Rc` / `Arc`, [8.4](#84-memory-management)) is a defined state, "owning nothing".
 
@@ -1479,6 +1482,17 @@ Each width saturates at its own bounds; nothing goes through a wider integer fir
 
 **A cast to an enum gives the variant whose tag equals the value**, an integer or another enum's. The value is compared before any narrowing (`E::300` is not the tag `44` of an `enum E: U8`). A value that is no tag is refused: a constant at translation time (`cannot cast 300 to 'E'`), a run-time value by stopping the program ([13](#13-conditions-that-stop-execution-at-run-time)). A float or a `Bool` casts to an integer first (`E::(I32::f)`). Nothing casts to an enum whose variants carry data.
 
+**Where a number that is no tag is ordinary input, call `E.from_tag(n)` instead** ([3.4](#34-enums-enum)). It gives `.some(variant)` for a tag and `.none` for any other number, where the cast stops. Use it for a byte read from a file or a message.
+
+| | `E::n` | `E.from_tag(n)` |
+| :-- | :-- | :-- |
+| A tag | That variant | `.some(variant)` |
+| Any other number | Stops the program; a constant is a compile error | `.none` |
+| The argument | Any integer, another enum, or a float or `Bool` cast first | An `I64`: any integer type but `U64` passes without a cast |
+| Compared | Before any narrowing | The same: `from_tag(300)` of an `enum E: U8` is `.none`, not the tag `44` |
+
+A `U64` is cast first (`E.from_tag(I64::n)`). A value past `I64`'s highest then reads as negative, and no tag of an unsigned enum is negative.
+
 **An integer or another enum becomes an enum only through this cast.** Where an enum `E` is expected, `x: E = n`, `x: E = 5` and `f(5)` for an `E` parameter are compile errors whose message gives the cast to write (`E::n`). The cast checks that the value is a tag; without it, `x: E = 5` would hold a value that is no variant. A variant is written by its name (`.green`, `Color.green`).
 
 **There is no cast to `Bool`**: `Bool::x` is a compile error unless `x` is a `Bool`. Write the comparison that is meant (`x != 0`, `p != null`). The other way is a cast: `I32::b` is `0` or `1`. **A struct, a slice, an array, a tagged union, a Result or a trait value does not cast to a number** either.
@@ -1605,7 +1619,7 @@ sparse: I32[5] = ::{ 1, 2, [4] = 99 } // becomes [0]=1, [1]=2, [4]=99
 inferred_sparse: I32[_] = ::{[9] = 100 } // inferred as I32[10]
 ```
 
-* **A field or element not written is filled with 0.** `::{}` can nest to initialize a nested array or struct.
+* **A field or element not written is filled with 0.** An omitted `T?` field is therefore `.none` ([4.4.1](#441-top-level-variables)). `::{}` can nest to initialize a nested array or struct.
 * **Each field or element is written at most once.** A second value for one already written is a compile error naming the line of the first. That holds by name twice (`::{ .x = 1, .x = 2 }`), by name after its place (`::{ 5, .x = 6 }`), or by index after its place (`I32[3]::{ 1, 2, [0] = 9 }`).
 * **An array's index is a compile-time constant from 0 up to below the length.** A negative index (`[-1] = 1`), an index at or past the length, and a run-time index (`[n] = 7`) are compile errors. To place a value at a run-time position, assign the element after the declaration (`a[n] = 7`).
 * **An array's element has no field name**: `I32[2]::{ .len = 5 }` is a compile error.
@@ -3056,7 +3070,7 @@ The rules that **cannot be decided at translation time** are checked while the p
 | A slice's or fixed-length array's index is at or above `0` and below `len` ([6.2.1](#621-member-access-and-indexing-through-a-pointer)) | `panic: index out of bounds in Slice.at_ref (idx: 4, len: 4)`. **`in <what>` names what stopped it**: for a container its implementation (`Slice.at` / `List.at` / `Tensor.at`), for a fixed-length array `array` |
 | A shift amount is inside the left-hand side type's width ([6.8](#68-integer-arithmetic-folding-overflow-division-shifts)) | `panic: shift amount out of range (amount: 32, width: 32)`. **The amount is printed as its own type reads it**: a `U64` amount of 2^64-1 is `18446744073709551615`, never `-1` |
 | An integer division's or remainder's divisor is not `0` ([6.8](#68-integer-arithmetic-folding-overflow-division-shifts)) | `panic: division by zero` |
-| A cast to an enum gives one of its tags ([6.4](#64-type-conversion--and-implicit-casts)) | `panic: enum E has no tag 300` |
+| A cast to an enum gives one of its tags ([6.4](#64-type-conversion--and-implicit-casts)). `E.from_tag(n)` gives `.none` instead | `panic: enum E has no tag 300` |
 
 **Every stop has one notation**: the prefix `panic: `, a wording that begins in lower case, and the position at the end as `at <file>:<line>`, as `std/lang`'s `panic` emits it ([8.1.1](#811-default-arguments)). `make test-conventions` holds it.
 
@@ -3137,7 +3151,7 @@ KSPL leaves these features out on purpose. The table names each one and what to 
 | **`async` / `await`** (Rust's, Swift's, Python's, JavaScript's) | A thread that blocks (`std/thread`), `std/channel` to hand work between threads, and `std/reactor` to wait on many sockets at once. |
 | **A cleanup joined behind its declaration** (Lombok's `@Cleanup`, GCC's `cleanup` attribute, `buf: = Str() defer .free()`) | `defer buf: = Str()` for `free()` ([8.4.1](#841-the-defer-statement)). |
 | **Class inheritance** | Hold a struct inside another, and gather common behavior in a `trait`. |
-| **Named actual arguments** (`f(offset = 0)`) | Take the settings as a struct, written `::{ .name = value }` (an omitted field is 0). |
+| **Named actual arguments** (`f(offset = 0)`) | Take the settings as a struct, written `::{ .name = value }` (an omitted field is 0, or `.none` for a `T?`). |
 | **Function overloading** (several functions with one name, told apart by their parameters) | Make it generic, or give each its own name. |
 | **A distinct type made from another** (Go's `type Id int`, Haskell's `newtype`), or another spelling of a type's second name (`type Id = I32`, `typealias`, `using Id = I32;`, C's `typedef I32 Id;`) | A struct with one field (`struct User_id { v: I32 }`), or `typedef Id = I32` for another name ([3.5](#35-typedefs-typedef)); each other spelling is a syntax error whose note writes this line. |
 | **`?` for a result** (Rust's `f()?`, and `T?E` for its type) | `f()!` passes the failure on and `T!E` is the type ([8.3](#83-error-handling)). `T?` is an optional ([3.2](#32-derived-types)); a `?` after a value, or a name after `T?`, is a syntax error whose note names the `!` form. |

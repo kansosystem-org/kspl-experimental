@@ -166,15 +166,6 @@ impl Cursor
         r.need(count, what)!
         r.at += count
 
-priv const TYPES: Gguf_type[13] = ::{ Gguf_type.u8, Gguf_type.i8, Gguf_type.u16, Gguf_type.i16,
-    Gguf_type.u32, Gguf_type.i32, Gguf_type.f32, Gguf_type.bool, Gguf_type.string, Gguf_type.array,
-    Gguf_type.u64, Gguf_type.i64, Gguf_type.f64 } //< by GGUF's number for each
-
-priv fn type_of(id: U32): Gguf_type? //< GGUF's value type of that number, or none
-    if id > 12
-        return .none
-    return .some(TYPES[Sz::id])
-
 impl Gguf_type
     priv fn width(r: Self): Sz //< the bytes one value takes; 0 for a string or an array
         switch r
@@ -261,13 +252,13 @@ impl Gguf
     priv fn read_kv(r: Self$@, cursor: Cursor$@): Void!Gguf_error //< one key and its value
         key: = cursor.text("a key")!
         id: = cursor.u32(key)!
-        kind: = type_of(id) catch
+        kind: = Gguf_type.from_tag(id) catch
             throw .bad_value_type(key)
         $elem: = kind
         $count: Sz = 1
         if kind == Gguf_type.array
             elem_id: = cursor.u32(key)!
-            elem = type_of(elem_id) catch
+            elem = Gguf_type.from_tag(elem_id) catch
                 throw .bad_value_type(key)
             if elem == Gguf_type.array
                 throw .bad_value_type(key)

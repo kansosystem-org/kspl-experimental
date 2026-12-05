@@ -7,6 +7,7 @@ import "ksplc/base/ast" { Ast_node }
 import "ksplc/base/ast_doc" { Param_doc, body_brace, brace_at, doc_of, end_of, file_doc, joined,
     param_docs, return_doc }
 import "ksplc/base/ast_ext" // `is_fn_decl`
+import "ksplc/base/ast_place" // `is_const_gen_param`
 import "ksplc/base/core" as base_core
 import "std/chars" // `trim_spaces`
 import "std/ds" { List }
@@ -263,13 +264,99 @@ priv fn add_struct(lines: List<|Line|>$@, held: Held, node: Ast_node$@, src: U8[
         if f.kind_id == .k_struct_field && published(vis_of(f, src))
             add_member(lines, name, held.attrs, f, src)
 
-priv fn add_enum(lines: List<|Line|>$@, held: Held, node: Ast_node$@, src: U8[]) //< an `enum`
+priv fn add_enum(lines: List<|Line|>$@, held: Held, node: Ast_node$@, src: U8[], root: Ast_node@) //<
+    //< an `enum`
     //< **Every variant is recorded**: a `switch` takes an `enum` apart, so the variants and tag
-    //< values are API. A variant takes no attribute either.
+    //< values are API. A variant takes no attribute either. The members the compiler adds follow.
     name: = add_heading(lines, held, node, src)
     for v in node.children
         if v.kind_id == .k_enum_variant
             add_member(lines, name, held.attrs, v, src)
+    add_made(lines, held, node, name, src, root)
+
+priv const MADE_MARK: U8[] = " (made by the compiler)" //< ends the description of a made member
+
+priv fn add_made(lines: List<|Line|>$@, held: Held, node: Ast_node$@, name: U8[], src: U8[],
+    root: Ast_node@) //<
+        //< The members the compiler adds to the enum, one row each, as it writes them
+        //< **They are API**: a payload added to a variant takes `variants()` away, and the record
+        //< shows it. Caution: **Keep the rules in step with `append_enum_members`** in
+        //< `../parse/load.kspl`, which makes them: every enum gets `variant_name`. One with no type
+        //< parameters and no payload gets the other three. A name the file already uses is left
+        //< to it.
+    defer $params: = Str()
+    $plain: = true
+    gp: = node.find_child(.k_type_gen_params)
+    if gp != null
+        for p in gp.children
+            if p.is_const_gen_param()
+                return // the compiler makes nothing for a const generic
+            id: = p.text if p.kind_id == .k_identifier else p.find_text(.k_identifier)
+            if id.len > 0
+                params.s("<|" if params.len == 0 else ", ").s(id)
+        if params.len > 0
+            params.s("|>")
+            plain = false
+    for v in node.children
+        if v.kind_id == .k_enum_variant && v.find_child(.k_enum_field) != null
+            plain = false
+    owner: = base_core.arena.text().s(name).s(params.slice()).take()
+    for member in MADE_NAMES
+        if (!plain && !member.equals("variant_name")) ||
+            file_uses(node, name, member, root, src)
+            continue
+        made: = base_core.arena.text().s("fn ").s(member).s(made_tail(member, owner)).take()
+        add(lines, key_of(owner, member, held.attrs), joined(held.vis, made),
+            base_core.arena.text().s(made_summary(member)).s(MADE_MARK).take())
+
+priv const MADE_NAMES: U8[][4] = ::{ "variant_name", "variants", "from_variant_name", "from_tag" }
+
+priv fn made_tail(member: U8[], owner: U8[]): U8[] //< a made member's parameters and result
+    if member.equals("variant_name")
+        return base_core.arena.text().s("(r: \{owner\}): U8[]").take()
+    if member.equals("variants")
+        return base_core.arena.text().s("(): \{owner\}[]").take()
+    if member.equals("from_variant_name")
+        return base_core.arena.text().s("(name: U8[]): \{owner\}?").take()
+    return base_core.arena.text().s("(tag: I64): \{owner\}?").take()
+
+priv fn made_summary(member: U8[]): U8[] //< what a made member does, in one line
+    if member.equals("variant_name")
+        return "the variant's name as declared"
+    if member.equals("variants")
+        return "every variant, in declaration order"
+    if member.equals("from_variant_name")
+        return "the variant with that name, or none"
+    return "the variant whose tag is `tag`, or none"
+
+priv fn file_uses(node: Ast_node@, name: U8[], member: U8[], root: Ast_node@, src: U8[]): Bool //<
+    //< Whether the enum has a variant named member, or the file writes that method on it
+    for v in node.children
+        if v.kind_id == .k_enum_variant && v.find_text(.k_identifier).equals(member)
+            return true
+    return writes_method(root, name, member, src)
+
+priv fn writes_method(within: Ast_node@, name: U8[], member: U8[], src: U8[]): Bool //<
+    //< Whether an `impl` of the type `name`, under within, writes member; a `#cfg` group is
+    //< searched too
+    for item in within.children
+        n: = decl_of(item)
+        if n == null
+            continue
+        if n.kind_id == .k_decl_group && writes_method(n, name, member, src)
+            return true
+        if n.kind_id != .k_decl_impl
+            continue
+        target: = n.find_child(.k_type_expr)
+        if target == null
+            continue
+        spelt: = flat(src, target.loc.offset, end_of(target))
+        if !spelt.get_generic_base_name().equals(name)
+            continue
+        for m in n.children
+            if m.is_fn_decl() && name_of(m).equals(member)
+                return true
+    return false
 
 priv fn add_trait(lines: List<|Line|>$@, held: Held, node: Ast_node$@, src: U8[]) //< a `trait`
     //< **A `priv` requirement is recorded too.** It cannot be called, but the conforming side must
@@ -293,10 +380,11 @@ priv fn add_impl(lines: List<|Line|>$@, held: Held, node: Ast_node$@, src: U8[])
             doc_of(src, node.loc.offset, body_brace(src, node)))
     methods_into(lines, owner, node, src, true, held.attrs)
 
-priv fn collect_item(item: Ast_node$@, src: U8[], lines: List<|Line|>$@, outer: U8[]) //<
-    //< It adds one top-level entry to the record
-    //< **A `#cfg` group's attributes (outer) go into each item's key**, as an `impl`'s do
-    //< (`methods_into`): two groups can declare the same name under two flags.
+priv fn collect_item(item: Ast_node$@, src: U8[], lines: List<|Line|>$@, outer: U8[],
+    root: Ast_node@) //<
+        //< It adds one top-level entry to the record
+        //< **A `#cfg` group's attributes (outer) go into each item's key**, as an `impl`'s do
+        //< (`methods_into`): two groups can declare the same name under two flags.
     n: = decl_of(item)
     if n == null
         return
@@ -304,7 +392,7 @@ priv fn collect_item(item: Ast_node$@, src: U8[], lines: List<|Line|>$@, outer: 
         group_attrs: = joined(outer, attrs_of(n, src))
         for inner in n.children
             if inner.kind_id == .k_top_level_item
-                collect_item(inner, src, lines, group_attrs)
+                collect_item(inner, src, lines, group_attrs, root)
         return
     held: = Held::{ .attrs = joined(outer, attrs_of(item, src)), .vis = vis_of(item, src) }
     if n.kind_id == .k_decl_impl
@@ -318,7 +406,7 @@ priv fn collect_item(item: Ast_node$@, src: U8[], lines: List<|Line|>$@, outer: 
     case .k_decl_struct
         add_struct(lines, held, n, src)
     case .k_decl_enum
-        add_enum(lines, held, n, src)
+        add_enum(lines, held, n, src, root)
     case .k_decl_trait
         add_trait(lines, held, n, src)
     case .k_decl_const, .k_decl_typedef
@@ -358,7 +446,7 @@ fn surface_lines(raw_root: Ast_node@, src: U8[]): List<|Line|> //<
         if said.len > 0
             add(lines@, FILE_KEY, "file", said)
         for item in raw_root.children
-            collect_item(item, src, lines@, "")
+            collect_item(item, src, lines@, "", raw_root)
     return lines.order_by(fn(left, right; ) { return left.key.compare(right.key) },
         base_core.arena)
 

@@ -674,10 +674,9 @@ priv fn parse_into_decls(src: U8$[], path: U8[], parser: kspeg.Target$@,
 priv fn append_enum_members(decls: List<|Ast_node$@|>$@, file_path: U8[],
     parser: kspeg.Target$@): Void!Parse_error //<
         //< For each enum this file declares, it adds the members only the compiler can write
-        //< Only the compiler knows a variant name's spelling and the full list of variants. Every
-        //< enum gets `variant_name(): U8[]`. One with no type parameters whose variants carry no
-        //< payload also gets `variants(): E[]` and `from_variant_name(name: U8[]): E?`, with the
-        //< constant array that `variants()` returns.
+        //< Every enum gets `variant_name(): U8[]`. One with no type parameters and no payload
+        //< also gets `variants()`, `from_variant_name(name: U8[])` and `from_tag(tag: I64)`.
+        //< `ksplc doc` lists them by the same rules (`add_made` in `../tools/surface.kspl`).
         //< Caution: **Keep the return value at U8[] and do not use a Writer.** Making every enum
         //< depend on std/io would pull all of the trait's thunks into a freestanding build.
     defer $src: = Str()
@@ -742,9 +741,9 @@ priv fn write_variant_name(decls: List<|Ast_node$@|>$@, decl: Ast_node$@, name: 
 
 priv fn write_variant_list(decls: List<|Ast_node$@|>$@, decl: Ast_node$@, name: U8[], list: Str$@,
     out: Str$@): Bool //<
-        //< It writes `variants()` and `from_variant_name(name)` into out, and their array into list
-        //< False, with nothing written, for an enum with a payload variant, or when neither member
-        //< is to be made. **A name the file already uses is left to it**: its own method of that
+        //< It writes `variants()` and the two lookups into out, and their array into list
+        //< False, with nothing written, for an enum with a payload variant, or when no member is to
+        //< be made. **A name the file already uses is left to it**: its own method of that
         //< name, or a variant of that name. The array is a constant, so `variants()` allocates
         //< nothing; its name opens with `_`, which the unused-name and naming checks pass over.
     defer $items: = Str()
@@ -758,7 +757,8 @@ priv fn write_variant_list(decls: List<|Ast_node$@|>$@, decl: Ast_node$@, name: 
         count += 1
     want_list: = !has_member_name(decls, decl, name, "variants")
     want_lookup: = !has_member_name(decls, decl, name, "from_variant_name")
-    if count == 0 || (!want_list && !want_lookup)
+    want_tag: = !has_member_name(decls, decl, name, "from_tag")
+    if count == 0 || (!want_list && !want_lookup && !want_tag)
         return false
     list.s("priv const _variants_of_\{name\}: \{name\}[\{count\}] = ::{ \{items.slice()\} };\n")
     vis: = enum_vis(decl)
@@ -773,6 +773,12 @@ priv fn write_variant_list(decls: List<|Ast_node$@|>$@, decl: Ast_node$@, name: 
             .s("        for _i < _n.len && _n[_i] == name[_i] { _i += 1; }\n")
             .s("        if _i == _n.len { return .some(_v); }\n")
             .s("      }\n    }\n    return .none;\n  }\n")
+    if want_tag
+        // **Compared as an I64, before any narrowing**, as the cast `E::n` compares: 300 is not
+        // the tag 44 of an `enum E: U8`. Every tag fits I64, an `enum E: U64`'s included.
+        out.s("  \{vis\}fn from_tag(tag: I64): \{name\}? {\n")
+            .s("    for _v in _variants_of_\{name\} {\n")
+            .s("      if I64::_v == tag { return .some(_v); }\n    }\n    return .none;\n  }\n")
     return true
 
 priv fn enum_vis(decl: Ast_node@): U8[] //<

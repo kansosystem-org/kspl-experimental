@@ -93,6 +93,30 @@ pub fn cos(x: F64): F64 //< its own
   pub extern fn sgemm(n: I32) //< from a BLAS library
 """
 
+// Enums, and the members the compiler adds to each (`append_enum_members` in
+// `ksplc/parse/load.kspl`): all four on a plain one, `variant_name` alone on one with a payload or
+// type parameters, and none where the file writes its own.
+priv const MODE_SRC: U8[] =
+    """pub enum Mode: U8 //< how hard it works
+  off = 0
+  low = 1
+
+pub enum Shape //< carries data
+  dot
+  circle(r: I32)
+
+pub enum Maybe<|T|> //< generic
+  nothing
+  one(v: T)
+
+pub enum Named //< writes its own name
+  first
+
+impl Named
+  pub fn variant_name(r: Self): U8[] //< its own
+    return "x"
+"""
+
 priv const BROKEN_SRC: U8[] = """pub fn broken( //< never closed
 """
 
@@ -118,10 +142,11 @@ fn main(): I32
     io.out().s("# ksplc doc: a file, an entry, a folder\n")
     dir: = harness.sandbox("doc")
     names: = U8[][]::{ "pk/argparse.kspl", "pk/inner.kspl", "pk/run.kspl", "pk/mem.kspl",
-        "pk/math.kspl", "pk2/broken.kspl", "pk2/fine.kspl", "pk/box.kspl", "pk3/inner.kspl" }
+        "pk/math.kspl", "pk2/broken.kspl", "pk2/fine.kspl", "pk/box.kspl", "pk3/inner.kspl",
+        "pk4/mode.kspl" }
     fs.write_tree(dir, names,
         U8[][]::{ ARGPARSE_SRC, INNER_SRC, RUN_SRC, MEM_SRC, MATH_SRC, BROKEN_SRC, FINE_SRC,
-        BOX_SRC, INNER_SRC }, arena) catch
+        BOX_SRC, INNER_SRC, MODE_SRC }, arena) catch
             return harness.fatal("cannot place the material")
 
     // **One file, its own entries**: a type at the second level, its member one step in.
@@ -151,6 +176,20 @@ fn main(): I32
         harness_markers.check("a generic type's method is found with or without its parameters",
             U8[][]::{ "### `Box<|T|>.put`" }, U8[][]::{ "\n## `Box`\n", "publishes nothing" },
             put.out)
+
+    // **The members the compiler adds are listed**, marked as made, so a reader learns they exist.
+    made: = doc(dir, U8[][]::{ "pk4/mode" }, arena)
+    harness_markers.check("a plain enum lists the four members the compiler adds",
+        U8[][]::{ "pub fn variant_name(r: Mode): U8[]", "pub fn variants(): Mode[]",
+        "pub fn from_variant_name(name: U8[]): Mode?", "pub fn from_tag(tag: I64): Mode?",
+        "the variant whose tag is `tag`, or none (made by the compiler)" }, none, made.out)
+    harness_markers.check("an enum with a payload or type parameters gets only variant_name",
+        U8[][]::{ "### `Shape.variant_name`", "### `Maybe<|T|>.variant_name`",
+        "pub fn variant_name(r: Maybe<|T|>): U8[]" },
+        U8[][]::{ "Shape.variants", "Shape.from_tag", "Maybe<|T|>.from_tag" }, made.out)
+    harness_markers.check("a member the file writes itself is shown once, as written",
+        U8[][]::{ "pub fn variant_name(r: Self): U8[]", "### `Named.from_tag`" },
+        U8[][]::{ "variant_name(r: Named)" }, made.out)
 
     // **A folder lists each file that publishes**, with its count; the file's own row is no entry.
     list: = doc(dir, U8[][]::{ "pk" }, arena)

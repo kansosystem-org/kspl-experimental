@@ -11,7 +11,7 @@ flowchart TD
     demo["lib/ksos/demo/<br/>the programs you run"] --> boards["lib/ksos/boards/<br/>what is attached to one board"]
     demo --> net["lib/ksos/net/<br/>the network stack"]
     boards --> drivers["lib/ksos/drivers/<br/>a chip's peripheral registers"]
-    demo --> kernel["lib/ksos/kernel/<br/>tasks, the scheduler, Sem, Mutex, Queue, Event"]
+    demo --> kernel["lib/ksos/kernel/<br/>tasks, the scheduler, Sem, Mutex, Queue, Event, Sequence"]
     kernel -->|nine C functions, chosen at link time| port["lib/ksos/port/<br/>posix, cortex_m, cortex_m0, rp2040, nrf51"]
 ```
 
@@ -246,6 +246,55 @@ Only Cortex-M has a handler mode (`IPSR`), so only it detects the misuse. The PO
   So a self-deleting task is reaped only once `Task.delete` has made it `.done`. An entry is claimed inside the critical section before its memory is freed outside it. Deleting another task claims its entry and runs `Task.delete` in one critical section (`make ksos-dyn-race`).
 
   **Passing `null` as the receiver to mean "myself" is not taken**: the caller spells out `Task.current()`.
+
+## A procedure as a table of steps
+
+Some firmware runs no tasks. One loop calls each part's `step(now)`, and each part returns at once with the time it wants its next call. **A part's setup is often a procedure with waits.** It sends a command and waits up to 1 s for the reply. After a timeout it sends the command again 500 ms later, three tries in all, then goes on to the next command. Written by hand, it becomes an enum of stages and a `switch`, with the deadline and the tries left in fields. The order of the procedure is then spread across the cases.
+
+**`Sequence<|S|>` in `lib/ksos/kernel/sequence.kspl` runs such a procedure from a table**: a `const` array of `Step<|S|>`, read from top to bottom. `S` is the part's own type.
+
+```kspl
+const SETUP: Step<|Display|>[] = ::{
+    ::{ .name = "reset", .act = send, .check = answered, .arg = 0, .wait = 1000, .tries = 3,
+        .gap = 500 },
+    ::{ .name = "settle", .wait = 120 },
+    ::{ .name = "id", .act = send, .check = answered, .arg = 1, .wait = 1000, .tries = 3,
+        .gap = 500, .on_fail = "reset" } }
+```
+
+A part keeps `seq: Sequence<|Display|>`, made by `Sequence<|Display|>.of(SETUP, poll)` and started by `Sequence.start`. Its own `step(now)` returns what `Sequence.step` says, given the part and `now`: `.at(time)`, `.done`, `.failed(place)` or `.idle`. `make ksos-sequence` runs this on one loop, beside a heartbeat and a button.
+
+| A row's field | What it means | Left out |
+| :-- | :-- | :-- |
+| `name` | names the step for `on_fail`, and for a person reading a failure | empty |
+| `act` | runs once at the start of each try, given the part and `arg` | runs nothing |
+| `check` | whether the try worked; called on each poll and at the deadline | the step succeeds once `wait` has passed, so the row is a delay |
+| `arg` | handed to `act` and `check`, so one `send` serves every row | 0 |
+| `wait` | how long `check` may take after each `act`; with no `check`, the pause | 0 |
+| `tries` | how many times `act` runs before the step fails | one try |
+| `gap` | the pause after a failed try, before the next `act` | 0 |
+| `on_fail` | the step to go on at once the tries run out | the procedure stops, and `step` returns `.failed` with the step's place |
+
+**The decisions, and why:**
+
+* **The procedure is data, not code that waits.** A table is a `const` array, so it needs no allocation and reads as a list. Display drivers commonly write their start-up commands as such tables. Those tables hold only commands and delays, so a retry or a check sends the driver back to code. The rows here add the check, the tries and the failure path.
+* **The value is fixed in size and allocates nothing.** It holds the table, the current step, the tries left, the deadline and the poll: 56 bytes on a 64-bit host, 40 on a 32-bit Cortex-M. A suspended `async` function hides an allocation of its locals; here every value that lives across a wait is a field the reader can see.
+* **The part is passed at each call, not kept in the value.** A part can then hold its own sequence as a field, and a copy of the value points at nothing stale.
+* **`act` and `check` are function pointers that take the part, not closures.** A closure cannot stand at the top level, where the table is. Nor can it outlive the function that made it ("Why capture is made explicit and escape is forbidden" in [`../../../docs/DESIGN-programming-language.md`](../../../docs/DESIGN-programming-language.md#why-capture-is-made-explicit-and-escape-is-forbidden)). The type argument `S` lets the compiler check that each function takes the part's type, which a `Void$@` would not.
+* **`check` is polled, since what it reads changes outside the sequence**, such as a byte arriving on a line. `poll` is the longest time between two calls while a check waits. A `poll` of 0 calls it only at the deadline, for a loop that calls `step` early when an event arrives.
+* **At the deadline, `check` runs before the timeout counts.** An answer that arrived just before a late call still counts, so a slow loop does not turn a success into a retry.
+* **Each wait starts at the `now` of the call that ran `act`.** A loop that calls late never shortens the wait that follows. A time past the clock's end is held at its largest value instead of wrapping, which would end every wait at once. A 32-bit millisecond counter wraps after 49 days, the classic fault of hand-written timing; the time here is a `U64`.
+* **One call goes through every step that is due**, so the next command goes out in the call that saw the answer. The work is bounded at the table's length plus one; past that the call returns `.at(now)`. So a ring of failures with no wait cannot hold the loop.
+* **An `on_fail` names a step, and `start` checks every name.** A wrong name stops `start` with a panic at once, not on the day a device first fails. Names also tell a person which step failed.
+* **Cancelling is `reset()`**: `step` returns `.idle` until the next `start`, and no step of the old run happens after it. An `act` already run is not undone, and a reply to it can still arrive. So the first `act` of the next run clears what the part kept of earlier replies.
+* **It synchronizes nothing**, so it adds no primitive against "The guidance for adding an API or an implementation" below. Inside a task, a loop over `Sem.take_for` reads straight and needs no table.
+
+**What it does not cover:**
+
+* **Loops and branches with waits inside them.** The only branch is `on_fail`, taken once the tries run out. Some procedures repeat a step a counted number of times, or choose the next step from a reply's contents. Those need a state machine written by hand, or several tables the part chooses between.
+* **Values carried from one step to the next.** They live in the part's fields, since a step has no locals.
+* **Two steps at once within one part.** The part keeps two sequences.
+* **Suspending code in the middle.** Each `act` and `check` runs to its end within one call. KSPL has no `async` on purpose ("Why KSPL has no `async` / `await`" in [`../../../docs/DESIGN-programming-language.md`](../../../docs/DESIGN-programming-language.md#why-kspl-has-no-async--await)); this table is the library's answer for the common shape.
 
 ## The ports
 
@@ -484,6 +533,7 @@ Each demo checks one feature. Why, how CI runs them and what makes one pass are 
 | `lib/ksos/demo/posix/tick_mid_switch_demo.kspl` | `make ksos-tick-mid-switch` | A tick delayed across a switch into a new task (at the start, and at a `Task.resume`), and thousands of starts under a tick every 30 μs |
 | `lib/ksos/demo/posix/dyn_race_demo.kspl` | `make ksos-dyn-race` | Three tasks create and delete heap-allocated tasks under a tick every 100 μs; each returns to the heap exactly once |
 | `lib/ksos/demo/posix/heap_tasks_demo.kspl` | `make ksos-heap-tasks` | Two tasks of different priority allocate through `List` and `Arc`, one preempting the other inside `malloc` |
+| `lib/ksos/demo/posix/sequence_demo.kspl` | `make ksos-sequence` | A display's setup as a table of steps on one event loop: a lost answer retried, a cancel and a restart |
 
 For a `panic_demo` target, the expected panic is the pass.
 

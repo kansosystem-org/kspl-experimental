@@ -33,11 +33,13 @@ import "std/ds" { List }
 import "std/str" { Str }
 
 priv fn refuse_variant_list(ctx: Sema_ctx$@, node: Ast_node$@, enum_id: I32, member: U8[]): Bool //<
-    //< Reports `variants` or `from_variant_name` asked of an enum whose variant carries data
-    //< The compiler makes the two only for an enum whose variants carry no payload
+    //< Reports `variants`, `from_variant_name` or `from_tag` asked of an enum whose variant
+    //< carries data
+    //< The compiler makes the three only for an enum whose variants carry no payload
     //< (`append_enum_members` in `../../parse/load.kspl`). Without this, the use reads as an
     //< undefined name, and its hint says the enum is not a type.
-    if !member.equals("variants") && !member.equals("from_variant_name")
+    if !member.equals("variants") && !member.equals("from_variant_name") &&
+        !member.equals("from_tag")
         return false
     enum_def: = ctx.env.get_enum_def(ctx.env.get_str(enum_id)).unwrap_or(null)
     if enum_def == null || enum_def.is_scalar()
@@ -53,8 +55,9 @@ priv fn refuse_variant_list(ctx: Sema_ctx$@, node: Ast_node$@, enum_id: I32, mem
     shown: = ctx.env.display(enum_id)
     ctx.clear_scratch()
         .s("enum '\{shown\}' has no '\{member\}': its variant '\{carrier\}' carries data, and a \
-            value with data cannot be listed or read back from a name. Only an enum whose variants \
-            carry no payload gets 'variants()' and 'from_variant_name(name)'")
+            value with data cannot be listed or read back from a name or a tag. Only an enum whose \
+            variants carry no payload gets 'variants()', 'from_variant_name(name)' and \
+            'from_tag(tag)'")
     ctx.err(node, ctx.scratch.slice())
     return true
 

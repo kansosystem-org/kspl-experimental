@@ -26,6 +26,8 @@ kszip/zip	Zip_error.damaged	damaged
 kszip/zip	Zip_error.duplicate_name	duplicate_name
 kszip/zip	Zip_error.encrypted	encrypted
 kszip/zip	Zip_error.entry_too_large	entry_too_large
+kszip/zip	Zip_error.from_tag	pub fn from_tag(tag: I64): Zip_error?
+kszip/zip	Zip_error.from_variant_name	pub fn from_variant_name(name: U8[]): Zip_error?
 kszip/zip	Zip_error.multi_disk	multi_disk
 kszip/zip	Zip_error.not_zip	not_zip
 kszip/zip	Zip_error.ratio_too_high	ratio_too_high
@@ -33,6 +35,8 @@ kszip/zip	Zip_error.size_mismatch	size_mismatch
 kszip/zip	Zip_error.too_many_entries	too_many_entries
 kszip/zip	Zip_error.total_too_large	total_too_large
 kszip/zip	Zip_error.unsupported_method	unsupported_method
+kszip/zip	Zip_error.variant_name	pub fn variant_name(r: Zip_error): U8[]
+kszip/zip	Zip_error.variants	pub fn variants(): Zip_error[]
 kszip/zip	Zip_error.zip64	zip64
 kszip/zip	Zip_error.zlib_failed	zlib_failed
 kszip/zip	method_name	pub fn method_name(method: U16): U8[]

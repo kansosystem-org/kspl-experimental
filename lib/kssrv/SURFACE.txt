@@ -17,7 +17,11 @@ kssrv/conn	Endpoints.methods	fn methods(r: Self, path: U8[]): U8[]?
 kssrv/conn	Endpoints.queue	fn queue(r: Self, connection: Conn$@, target: Target, req: http.Request$@, ctx: Ctx$@, keep: Bool)
 kssrv/conn	Io_end	pub enum Io_end
 kssrv/conn	Io_end.broken	broken
+kssrv/conn	Io_end.from_tag	pub fn from_tag(tag: I64): Io_end?
+kssrv/conn	Io_end.from_variant_name	pub fn from_variant_name(name: U8[]): Io_end?
 kssrv/conn	Io_end.plain_http	plain_http
+kssrv/conn	Io_end.variant_name	pub fn variant_name(r: Io_end): U8[]
+kssrv/conn	Io_end.variants	pub fn variants(): Io_end[]
 kssrv/conn	Io_end.wait	wait
 kssrv/conn	Secure	pub trait Secure
 kssrv/conn	Secure.start	fn start(r: Self, lg: Log$@): Secure_link?

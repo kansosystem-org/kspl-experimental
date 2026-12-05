@@ -65,6 +65,7 @@ kspeg/rule	Keyword_set.words	pub words: Map<|U8[], Sz|>$@
 kspeg/rule	Kspeg_signal	pub enum Kspeg_signal
 kspeg/rule	Kspeg_signal.fatal	fatal(msg: U8[])
 kspeg/rule	Kspeg_signal.mismatch	mismatch
+kspeg/rule	Kspeg_signal.variant_name	pub fn variant_name(r: Kspeg_signal): U8[]
 kspeg/rule	MAX_PARSE_DEPTH	pub const MAX_PARSE_DEPTH: Sz = 3000
 kspeg/rule	Rule	pub enum Rule
 kspeg/rule	Rule.and_pred	and_pred(rule: Rule$@)
@@ -80,5 +81,6 @@ kspeg/rule	Rule.recover	recover(stops: U8[])
 kspeg/rule	Rule.reference	reference(name: U8[])
 kspeg/rule	Rule.resolved_ref	resolved_ref(rule_id: I32)
 kspeg/rule	Rule.sequence	sequence(rules: List<|Rule$@|>$@)
+kspeg/rule	Rule.variant_name	pub fn variant_name(r: Rule): U8[]
 kspeg/rule	Rule.wildcard	wildcard
 kspeg/rule	Rule.zero_or_more	zero_or_more(rule: Rule$@)

@@ -205,7 +205,13 @@ priv fn f(): Shape!Err
 
 **The cast stays.** A program reading an enum from a file or a wire format holds a number first. Without the cast, each such program would copy every tag into a `switch`, which a new variant leaves behind (Principle 4).
 
-**No second conversion returns `E?`.** It would be a second spelling (Principle 6). A number from outside is checked as other input is, before the cast.
+**`E.from_tag(n)` gives `.none` where the cast stops**, for an enum whose variants carry no data ("3.4 Enums (`enum`)" in [`SPEC-programming-language.md`](SPEC-programming-language.md)). The two answer different questions, so neither is a second spelling of the other (Principle 6).
+
+* **The cast says the number is a tag.** A number that is none is a defect, so the program stops.
+* **`from_tag` asks whether it is a tag.** A byte read from a file or a message is ordinary input, and a bad one must become `.none`. Without it, each program wrote a `switch` listing every tag again, and a tag added later was missing from the copy (Principle 4).
+* **The argument is an `I64`.** A `U8` read from a file and an `I64` both pass without a cast, and every tag fits it. The enum's base type would refuse an `I64` for an `enum E: U8`.
+* **It compares before narrowing**, as the cast does: `from_tag(300)` of an `enum E: U8` is `.none`, not the tag `44`.
+* **A `from_tag` the file writes is kept**, as a written `variant_name` is. A file that already has one keeps working.
 
 **Raw memory can still hold a value that is no tag**, such as a C function filling the enum. That is undefined, as a dangling pointer is ([`docs/SPEC-programming-language.md`, 14.2](SPEC-programming-language.md)).
 
@@ -254,14 +260,14 @@ priv fn f(): Shape!Err
 
 ### An enum lists its variants and reads one back
 
-**An `enum` whose variants carry no payload, and that has no type parameters, gets `E.variants()` and `E.from_variant_name(name)`, which the compiler writes as it writes `variant_name()`** ("3.4 Enums (`enum`)" in [`SPEC-programming-language.md`](SPEC-programming-language.md)). A program that saves a variant as its name needs the way back, and a menu needs every variant. Without them, each program copies the variants, and a new variant is missing from the copy (Principle 4).
+**An `enum` whose variants carry no payload, and that has no type parameters, gets `E.variants()`, `E.from_variant_name(name)` and `E.from_tag(n)`, which the compiler writes as it writes `variant_name()`** ("3.4 Enums (`enum`)" in [`SPEC-programming-language.md`](SPEC-programming-language.md)). A program that saves a variant as its name needs the way back, and a menu needs every variant. Without them, each program copies the variants, and a new variant is missing from the copy (Principle 4).
 
 * **The list is a constant slice**, so nothing is allocated or freed. It is a function of the type, since a KSPL type has functions as its members and no constants.
 * **A name not found gives `.none`.** An unknown name from a file is ordinary input, and the caller decides what it means.
 * **It is not a second spelling of the cast `E::x`.** The cast reads a tag, a number; this reads a name.
-* **An enum with a payload gets neither**, since a name cannot supply the data. Asking for either is a compile error naming the variant carrying data.
+* **An enum with a payload gets none of them**, since a name or a tag cannot supply the data. Asking for one is a compile error naming the variant carrying data.
 * **A name the file already uses wins.** The file's own method or variant of that name is kept, and the compiler makes nothing for it.
-* **The lookup compares the names one by one**, since an enum holds few variants.
+* **The lookup compares the names one by one**, since an enum holds few variants. `from_tag` compares the tags the same way (the reasons are under "A cast to an enum gives one of its variants").
 
 ### A slice is a std struct, under generics' rules
 
@@ -522,6 +528,9 @@ A value that can be absent is written `T?`. It is `std/lang`'s `Option<|T|>`, fo
 * **`T!E?` is refused.** The `?` would land on the error type, and the note names both readings.
 * **The long form is refused as a type, and stands only in an expression** (`Option<|I32|>.none`), where a `?` cannot stand (Principle 6). Source the compiler writes spells the sugar back (`spell_as_written` in `ksplc/parse/desugar_slice.kspl`).
 * **A `?` after a value marks nothing.** `v: = x catch { return … }` takes the value or leaves, and `if v: = x` uses it inside a block ("Unwrapping an `Option`" in [`DESIGN-principles.md`](DESIGN-principles.md)).
+* **`none` is declared first, so a `T?` of zero bytes is absent.** A field left out of `::{}`, a global without a value and a zeroed array all hold zero bytes.
+  * Why: with `some` first, zero meant "a value is there, and it is zero". A settings literal that left a `Model?` field out then chose the first model, not "none chosen".
+  * A `T!E` keeps `ok` first, so a zeroed result reads as a success holding zero.
 
 ### `T!E` is sugar for `Result<|T, E|>`
 
@@ -1258,6 +1267,7 @@ KSPL has no `async` function and no `await`. A task that waits runs on an OS thr
 | Hundreds of connections, waiting that is almost all I/O | `std/reactor`: one thread that runs the code for whichever socket is ready |
 | Handing work and results between threads | `channel.Channel<\|T\|>`, bounded, with a close ("A channel is bounded, and its close is a value" in [`../std/docs/DESIGN-system.md`](../std/docs/DESIGN-system.md#a-channel-is-bounded-and-its-close-is-a-value)) |
 | Tasks on a microcontroller | The tasks of the OS the program runs on |
+| Steps with waits and retries on one event loop, with no tasks | A table of steps the loop drives: `Sequence<\|S\|>` in [`../lib/ksos/kernel/sequence.kspl`](../lib/ksos/kernel/sequence.kspl) ("A procedure as a table of steps" in [`../lib/ksos/docs/DESIGN-rtos.md`](../lib/ksos/docs/DESIGN-rtos.md#a-procedure-as-a-table-of-steps)) |
 
 **The cost**: each blocking task holds a stack. Tens of thousands of waiting connections need the reactor, whose callbacks the program writes by hand.
 

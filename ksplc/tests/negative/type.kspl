@@ -540,6 +540,19 @@ fn main(): I32
     if _e: = Event.from_variant_name("quit")
         return 1
     return 0
+// ==== case tag_lookup_of_payload_enum
+//< An enum with a payload variant cannot read a variant back from its tag either
+//< A variant with a payload needs its data too, which a tag does not hold.
+// EXPECT: has no 'from_tag': its variant 'message' carries data
+// EXPECT: Finished with 1 error(s)
+priv enum Event
+    quit
+    message(text: U8[])
+
+fn main(): I32
+    if _e: = Event.from_tag(0)
+        return 1
+    return 0
 // ==== case variant_where_no_enum
 //< A `.variant` where the expected type is no enum is refused, naming that type
 //< The short form takes its enum from the place. An `I32` gives none. So the message says which
